@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
+import android.util.Log
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
@@ -46,7 +47,11 @@ internal fun configurationEssai(sombre: Boolean, bloc: () -> Unit) {
 }
 
 internal fun accessibiliteEssai(compose: ComposeTestRule) {
-    if (Build.VERSION.SDK_INT < 34) return
+    val api = Build.VERSION.SDK_INT
+    if (api < 34) {
+        Log.i("AtelierEssais", "API $api : accessibilité AndroidX sautée (API 34 requise).")
+        return
+    }
     compose.enableAccessibilityChecks(
         AccessibilityValidator().setRunChecksFromRootView(true).setCaptureScreenshots(false)
             .setSuppressingResultMatcher(

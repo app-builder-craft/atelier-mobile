@@ -146,6 +146,10 @@ def verifier_interface(app, projet, preuve):
             or [statut for statut in statuts if statut != "2"] != ["1", "0"]
             or "INSTRUMENTATION_CODE: -1" not in lignes):
         raise RuntimeError("Le témoin Compose doit terminer son parcours sans échec ni saut.")
+    journal = app.adb("logcat", "-d", "-s", "-v", "raw", "AtelierEssais:I", check=False)
+    for ligne in dict.fromkeys(journal.splitlines()):
+        if ligne.startswith("API "):
+            print(ligne, flush=True)
     preuve.write_text(sortie + "\n")
     print(f"Témoin Compose : {time.monotonic()-debut:.1f} s", flush=True)
 
