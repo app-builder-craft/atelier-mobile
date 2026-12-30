@@ -100,7 +100,7 @@ class Appareil:
         if action:
             arguments += ["--es", "essai", action]
         resultat = self.shell("am", "start", "-W", "--activity-single-top", "-n",
-                              f"{PAQUET}/atelier.mobile.interfaceui.ActivitePrincipale", *arguments)
+                              f"{PAQUET}/atelier.mobile.interfaceui.ActiviteRaccord", *arguments)
         assert "Error" not in resultat, resultat
 
     def action(self, action, attendu, **extras):

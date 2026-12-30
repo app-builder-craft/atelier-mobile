@@ -127,11 +127,35 @@ def profil_courant(app, attendu):
     return f"profil:{attendu}" in app.historique().splitlines()
 
 
+def verifier_interface(app, projet, preuve):
+    debut = time.monotonic()
+    apk = projet / "interface/build/outputs/apk/androidTest/debug/interface-debug-androidTest.apk"
+    app.adb("install", "-t", str(apk), delai=60)
+    classe = "atelier.mobile.interfaceui.ParcoursTemoinTest"
+    sortie = app.shell(
+        "am", "instrument", "-w", "-r", "-e", "class", f"{classe}#accueilApresRecreation",
+        f"{PAQUET}.test/atelier.mobile.essai.LanceurEssais",
+        delai=60,
+    )
+    print(sortie, flush=True)
+    lignes = sortie.splitlines()
+    statuts = [ligne.split(": ", 1)[1] for ligne in lignes
+               if ligne.startswith("INSTRUMENTATION_STATUS_CODE: ")]
+    if (f"INSTRUMENTATION_STATUS: class={classe}" not in lignes
+            or "INSTRUMENTATION_STATUS: test=accueilApresRecreation" not in lignes
+            or [statut for statut in statuts if statut != "2"] != ["1", "0"]
+            or "INSTRUMENTATION_CODE: -1" not in lignes):
+        raise RuntimeError("Le témoin Compose doit terminer son parcours sans échec ni saut.")
+    preuve.write_text(sortie + "\n")
+    print(f"Témoin Compose : {time.monotonic()-debut:.1f} s", flush=True)
+
+
 def main():
     options = ArgumentParser(description=__doc__)
     options.add_argument("--port", type=int, help="port console de l’AVD")
     options.add_argument("--relancer-demarrage", action="store_true")
     options.add_argument("--diagnostics", type=Path)
+    options.add_argument("--temoin-interface", type=Path, help="preuve du parcours Compose exécuté")
     args = options.parse_args()
     if args.port is not None and (args.port not in range(5554, 5683, 2)):
         options.error("le port console doit être pair, entre 5554 et 5682")
@@ -155,7 +179,8 @@ def main():
         with servir(http) as port_http, servir(tls, cert, cle) as port_tls:
             projet, session = preparer(travail, ca, port_tls)
             apks = {
-                mode: compiler(travail, projet, dict(session, stockage=mode), port_http, sdk)
+                mode: compiler(travail, projet, dict(session, stockage=mode), port_http, sdk,
+                               bool(args.temoin_interface) and mode == "memoire")
                 for mode in ("appareil", "memoire")
             }
             photo = fabriquer_photo()
@@ -187,6 +212,8 @@ def main():
                         etat = http if variante == "debug" else tls
                         parcours(app, etat, apk, mode, variante, port_http, photo, travail,
                                  mode == "memoire")
+                        if args.temoin_interface and (mode, variante) == ("memoire", "debug"):
+                            verifier_interface(app, projet, args.temoin_interface)
         print(f"Total Android : {time.monotonic()-debut:.1f} s", flush=True)
 
 
