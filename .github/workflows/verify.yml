@@ -48,25 +48,59 @@ jobs:
       - name: Essayer le moteur fabriqué
         run: TMPDIR="$RUNNER_TEMP" ./essais/moteur/verifier
   android:
-    name: Android
+    name: Téléphone simulé Android ${{ matrix.api }}
     runs-on: ubuntu-latest
-    timeout-minutes: 19
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ['28', '37.2']
+    env:
+      VERSION_ANDROID: ${{ matrix.api }}
+      M3B_IMAGE: system-images/android-${{ matrix.api }}/google_apis/x86_64
     steps:
+      - name: Réserver le temps des diagnostics
+        run: |
+          # Garder 90 secondes sur les 15 minutes pour l’arrêt et les artefacts.
+          echo "FIN_PARCOURS_ANDROID=$(($(date +%s) + 810))" >> "$GITHUB_ENV"
       - *checkout
       - *java
       - *sdk
-      - name: Essayer le raccord Android
-        shell: bash
-        env:
-          TMPDIR: ${{ runner.temp }}
+      - name: Activer KVM
         run: |
-          image="$ANDROID_HOME/system-images/android-36/google_apis/x86_64"
-          if [[ ! -x "$ANDROID_HOME/emulator/emulator" || ! -f "$image/source.properties" || ! -w /dev/kvm ]]; then
-            export M3B_COMPILER_SEUL=1
-            printf '%s\n' 'Émulateur Android indisponible (programme, image API 36 ou KVM). Parcours sur appareil sauté.' \
-              | tee -a "$GITHUB_STEP_SUMMARY"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Installer l’image officielle
+        timeout-minutes: 4
+        run: |
+          # Les outils récents savent lire les identifiants de SDK à version mineure (37.2).
+          outils="$ANDROID_HOME/cmdline-tools/22.0/bin/sdkmanager"
+          if [[ ! -x "$outils" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --channel=0 --install 'cmdline-tools;22.0'
           fi
-          ./essais/android/verifier
+          "$outils" --sdk_root="$ANDROID_HOME" --channel=0 --install emulator "system-images;android-$VERSION_ANDROID;google_apis;x86_64"
+          test -s "$ANDROID_HOME/$M3B_IMAGE/source.properties"
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+      - name: Essayer le raccord Android
+        id: parcours
+        run: |
+          secondes=$((FIN_PARCOURS_ANDROID - $(date +%s)))
+          if (( secondes <= 0 )); then
+            echo "Délai épuisé avant le parcours Android." >&2
+            exit 1
+          fi
+          TMPDIR="$RUNNER_TEMP" timeout --foreground --kill-after=35s "${secondes}s" ./essais/android/verifier \
+            --relancer-demarrage --diagnostics "$RUNNER_TEMP/diagnostics-android"
+      - name: Conserver les diagnostics Android
+        if: ${{ failure() && steps.parcours.outcome == 'failure' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: diagnostics-android-${{ matrix.api }}
+          path: ${{ runner.temp }}/diagnostics-android/
+          retention-days: 7
 
   dessiner:
     name: Aides d’interface et service Luth

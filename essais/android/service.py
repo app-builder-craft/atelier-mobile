@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 
 JETON = "14|jeton-invente-m3b"
+MOT_DE_PASSE = "secret-invente"
 FICHIER = bytes(range(256)) * 171
 
 
@@ -89,7 +90,7 @@ class Requete(BaseHTTPRequestHandler):
             return self.repondre(204)
         if (methode, chemin) == ("POST", "/sessions"):
             etat.entrees.append((methode, chemin, None))
-            assert json.loads(self.lire()) == {"identifiant": "Mina", "mot_de_passe": "secret-invente"}
+            assert json.loads(self.lire()) == {"identifiant": "Mina", "mot_de_passe": MOT_DE_PASSE}
             etat.expiree = False
             return self.repondre(200, etat.session())
         assert self.headers["Authorization"] == f"Bearer {JETON}"
