@@ -17,3 +17,4 @@ dependencyResolutionManagement {
 rootProject.name = "coque-mobile"
 include(":interface", ":moteur")
 includeBuild("gradle/regles-lint")
+includeBuild("gradle/fabrication")

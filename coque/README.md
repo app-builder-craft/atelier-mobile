@@ -34,6 +34,36 @@ Pour corriger le format, lancez `./gradlew formater --no-daemon`.
 En cas d’échec de Lint, la console ne montre que la première erreur. Lisez toutes
 les autres dans le rapport texte dont elle donne le chemin.
 
+## Appeler le service depuis un écran
+
+Quand l’atelier installe `moteur/contrat.json`, Gradle produit `Service`, ses
+modèles et les constantes `Droit` dans `moteur/build/generated/moteur`. L’écran
+reçoit une instance de `Service` de l’atelier et découvre les opérations par
+l’autocomplétion Kotlin. Utilisez les fonctions `suspend` depuis le
+`ViewModel` ou une coroutine liée à l’écran. Le moteur choisit l’adresse,
+prépare la requête, contrôle les droits et décode la réponse.
+
+Exemple avec le service fictif de réservation. Chaque branche produit un état
+que l’écran peut traduire avec ses ressources.
+
+```kotlin
+suspend fun reserver(service: Service, creneau: String) =
+    when (val retour = service.reserver(Demande(creneau))) {
+        is ResultatAppel.Succes -> ReservationUi.Confirmee(retour.valeur)
+        is ResultatAppel.Refus -> ReservationUi.Refusee(retour.motif)
+        ResultatAppel.DroitManquant -> ReservationUi.Interdite
+        ResultatAppel.SessionFermee -> ReservationUi.Connexion
+        ResultatAppel.Injoignable -> ReservationUi.Indisponible
+        is ResultatAppel.HorsContrat -> ReservationUi.ReponseInvalide
+    }
+```
+
+Observez `service.session` pour afficher la personne, le menu et les droits.
+Utilisez `service.peut(Droit.RESERVER)` pour présenter une action de
+réservation. Pour un chemin de menu inconnu, ignorez l’entrée dans le
+routage de l’écran. L’ouverture et la fermeture de session sont elles aussi
+des appels typés. Le raccordement réseau Android est réservé à l’atelier.
+
 ## Dépendances
 
 - Activity Compose relie l’activité Android à l’interface Compose.
