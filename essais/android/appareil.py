@@ -47,6 +47,7 @@ class Appareil:
         self.env = env
         self.cible = ["-s", f"emulator-{console}"]
         self.console = console
+        self.repere = None
 
     def hote(self, *args, check=True, delai=10):
         try:
@@ -72,6 +73,16 @@ class Appareil:
             journal = journal.replace(secret, "[masqué]")
         return journal
 
+    def reperer(self):
+        # Sur Android 9, « logcat -c » peut laisser d’anciennes lignes. Un repère unique
+        # sépare chaque geste des réponses précédentes, sans dépendre de cet effacement.
+        self.repere = f"repere:{uuid4().hex}"
+        self.shell("log", "-p", "i", "-t", "M3bTemoin", self.repere)
+
+    def recent(self):
+        journal = self.historique()
+        return journal.rpartition(self.repere)[2] if self.repere and self.repere in journal else ""
+
     def diagnostics(self, dossier, nom):
         journal = self.historique(check=False, delai=6)
         if journal:
@@ -87,7 +98,7 @@ class Appareil:
 
     def observer(self, attendu, delai=25):
         def observe():
-            journal = self.historique()
+            journal = self.recent()
             assert f"Process: {PAQUET}," not in journal, journal
             return attendu in journal.splitlines()
         try:
@@ -104,7 +115,7 @@ class Appareil:
         assert "Error" not in resultat, resultat
 
     def action(self, action, attendu, **extras):
-        self.adb("logcat", "-c")
+        self.reperer()
         self.lancer(action, **extras)
         self.observer(f"{action}:{attendu}")
 
@@ -114,7 +125,7 @@ class Appareil:
 
     def rouvrir(self, profil):
         self.tuer()
-        self.adb("logcat", "-c")
+        self.reperer()
         self.lancer()
         self.observer(f"pret:{profil}")
 

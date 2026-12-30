@@ -124,7 +124,7 @@ def telecharger(app, travail):
 
 def profil_courant(app, attendu):
     app.lancer("profil")
-    return f"profil:{attendu}" in app.historique().splitlines()
+    return f"profil:{attendu}" in app.recent().splitlines()
 
 
 def verifier_interface(app, projet, preuve):
