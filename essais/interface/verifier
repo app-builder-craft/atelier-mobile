@@ -9,7 +9,7 @@ avertir() {
     if [[ ${GITHUB_ACTIONS:-} == true ]]; then prefixe="::warning::"; fi
     printf '%s%s\n' "$prefixe" "$1"
 }
-liens=$(grep '^|' "$guide" | grep -Eo 'https://developer[.]android[.]com/[^) ]+' || true)
+liens=$(grep -Eo 'https://developer[.]android[.]com/[^) ]+[.]md[.]txt' "$guide" || true)
 if [[ -z $liens ]]; then avertir "Aucun lien de documentation à vérifier."; fi
 while IFS= read -r lien; do
     [[ -n $lien ]] || continue

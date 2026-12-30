@@ -1,79 +1,66 @@
 # Coque Android
 
-Ouvrez ce dossier comme projet Gradle dans Android Studio. Le module `interface`
-porte l’application. Le moteur et son raccord sont fournis par l’atelier.
-
+Ouvrez ce dossier dans Android Studio. Le module `interface` porte l’application.
 Lancez `./verifier` avec le JDK 21, la plateforme Android 37.2 et les outils
-37.0.0. La commande vérifie le format, Lint, les essais JVM et la frontière,
-puis produit un APK release non signé sous `interface/build/outputs/apk/`.
-Pour corriger le format, lancez `./gradlew formater --no-daemon`. Le rapport
-texte indiqué par Lint contient la liste complète des erreurs.
+37.0.0. Vous obtenez les résultats du format, de Lint, des essais JVM et de
+la frontière, puis l’APK release non signé sous `interface/build/outputs/apk/`.
 
-[Guide de réalisation](AGENTS.md)
+## Écrire un parcours
 
-## Versions et documentation officielle
+Dans une coque raccordée, placez les parcours partagés dans
+`interface/src/essais/kotlin`. Ouvrez l’activité habituelle et utilisez ses
+libellés visibles. Programmez les réponses typées sur `parcours.faux` avant
+`ouvrir()` si l’écran appelle le service. Par exemple, avec le contrat Luth,
+`parcours.faux.luth.consulter(instrument)` programme la fiche. Après le geste,
+vérifiez la fiche affichée et le chemin de la requête dans `parcours.faux.appels`.
 
-Lancez `./versions` pour comparer le wrapper et les dépendances Gradle déclarées
-aux versions stables. Gradle Versions Plugin consulte les dépôts sans modifier
-le projet. Il intervient uniquement dans cette commande. Le BOM Compose et les
-bibliothèques qui partagent une version se mettent à jour ensemble.
+Ce témoin complet utilise l’accueil de la coque et vérifie sa recréation.
+L’atelier le joue sur la JVM et sur Android.
 
-Si une bibliothèque exige un SDK de compilation plus récent, Gradle indique la version minimale dans le diagnostic de métadonnées AAR.
+```kotlin
+package atelier.mobile.interfaceui
 
-Après une mise à jour qui touche le classpath de l’interface, régénérez le
-verrou si nécessaire avec `./gradlew :interface:dependencies --write-locks --no-daemon`,
-puis lancez `./verifier` et ajoutez le verrou mis à jour au même changement.
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithText
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import atelier.mobile.essai.ParcoursAndroid
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
 
-| Pour dessiner ou tester | Page officielle | Index de la rubrique |
-| --- | --- | --- |
-| Material 3 | [Material 3](https://developer.android.com/develop/ui/compose/designsystems/material3.md.txt) | [Systèmes de design](https://developer.android.com/develop/ui/compose/designsystems/llms.txt) |
-| Accessibilité | [Accessibilité dans Compose](https://developer.android.com/develop/ui/compose/accessibility.md.txt) | [Accessibilité](https://developer.android.com/develop/ui/compose/accessibility/llms.txt) |
-| Navigation 3 | [Navigation 3](https://developer.android.com/guide/navigation/navigation-3.md.txt) | [Navigation 3](https://developer.android.com/guide/navigation/navigation-3/llms.txt) |
-| Listes | [Listes et grilles](https://developer.android.com/develop/ui/compose/lists.md.txt) | [Développer une interface](https://developer.android.com/develop/ui/llms.txt) |
-| Formulaires | [Champs de saisie](https://developer.android.com/develop/ui/compose/text/user-input.md.txt) | [Texte dans Compose](https://developer.android.com/develop/ui/compose/text/llms.txt) |
-| Essais | [Tester dans Compose](https://developer.android.com/develop/ui/compose/testing.md.txt) | [Essais Compose](https://developer.android.com/develop/ui/compose/testing/llms.txt) |
+@RunWith(AndroidJUnit4::class)
+class ParcoursTemoinTest {
+    @get:Rule val parcours = ParcoursAndroid(ActivitePrincipale::class.java)
 
-## Éprouver les écrans raccordés au service
+    @Test
+    fun accueilApresRecreation() {
+        parcours.ouvrir()
+        val accueil = parcours.compose.onNodeWithText(parcours.texte(R.string.accueil))
+        accueil.assertIsDisplayed()
+        parcours.recreer()
+        accueil.assertIsDisplayed()
+    }
+}
+```
 
-Les parcours de `interface/src/essais/kotlin` sont communs à la JVM et à
-Android. Utilise `@RunWith(AndroidJUnit4::class)` et une règle
-`ParcoursAndroid(ActivitePrincipale::class.java)`. Dans chaque parcours, règle
-`parcours.faux` avant `parcours.ouvrir()`, puis agis sur `parcours.compose`
-avec les libellés visibles ou les descriptions d’accessibilité. Utilise le
-point d’entrée normal `obtenirService()` dans l’activité.
+## Vérifier l’interface
 
-Le dossier `moteur/build/generated/essais-moteur` contient les réponses
-fabriquées en même temps que le client. Par exemple, si le contrat est
-`luth`, `faux.luth.consulter(instrument)` met en file un succès typé.
-`faux.luth.modifier(ReponseFactice.Refus("Corrigez la saisie",
-mapOf("nom" to "Nom déjà pris")))` met en file un refus. Le même appel accepte
-`DroitManquant` (HTTP 403), `SessionFermee` (HTTP 401) ou `Coupure`.
-`attendre = 500` retarde la réponse de 500 ms. `faux.parDefaut { … }` donne
-une réponse réutilisable après la file. Sans réponse, le parcours échoue.
-Le journal `faux.appels` expose l’opération, le chemin, la requête et le
-corps texte envoyé. Pour provoquer le refus local du moteur avant tout
-envoi, construis la réponse de connexion sans le droit correspondant.
+- `./verifier` relève les opérations dans les classes compilées et les compare aux
+  requêtes reçues au transport. Chaque écriture appelée doit avoir une réponse
+  HTTP acceptée et une refusée. Le faux service reste dans les sources d’essai.
+- Les parcours tournent en clair et en sombre à 200 %. `./verifier-telephone`
+  les joue dès Android 9. AndroidX contrôle les noms et les cibles des actions
+  à partir d’Android 14.
+- Défilez avec le clavier ouvert à 200 %. Vérifiez le contraste sur le fond réel.
+  Avec TalkBack, écoutez l’ordre de lecture et le motif d’une erreur de champ.
 
-Vérifie l’effet dans l’interface et le chemin, les paramètres ou le corps
-du transport selon le parcours. Un succès affiché ne prouve pas un envoi.
-`./verifier` exige une trace de chaque opération appelée par l’interface,
-et un succès HTTP ainsi qu’un refus HTTP pour chaque écriture. Les méthodes
-HTTP GET, HEAD, OPTIONS et TRACE sont traitées comme des lectures. La
-réflexion et les appels effectués dans les bibliothèques externes sont
-hors du périmètre de lecture des classes de l’interface.
-
-La règle rejoue le parcours en clair et en sombre à 200 %, puis recrée
-l’activité. Appelle `parcours.recreer()` au point du parcours où tu veux
-vérifier une saisie ou une destination précise. `./verifier-telephone` joue
-les mêmes sources dès Android 9. Il active les contrôles AndroidX
-d’accessibilité à partir d’Android 14 et signale leur absence sur les
-versions précédentes. Chaque activité d’essai reçoit le thème et l’échelle de
-police demandés. La lisibilité, le geste TalkBack et les écrans que
-les parcours n’ouvrent pas restent à examiner.
-
-Ktor MockEngine simule les échanges du client réel. AndroidX Test exécute
-les mêmes parcours avec ActivityScenario sur les deux cibles. Robolectric
-fournit Android sur la JVM. Compose UI Test lance les gestes et ses
-contrôles Android d’accessibilité. ASM lit les instructions des classes
-compilées. Ces bibliothèques de test ou de construction restent hors de
-l’APK de l’application.
+`./versions` compare les versions stables. Si une mise à jour change le classpath
+de l’interface, régénérez son verrou avec
+`./gradlew :interface:dependencies --write-locks --no-daemon`.
+[Guide de réalisation](AGENTS.md) ·
+[Material 3](https://developer.android.com/develop/ui/compose/designsystems/material3.md.txt) ·
+[Accessibilité](https://developer.android.com/develop/ui/compose/accessibility.md.txt) ·
+[Navigation](https://developer.android.com/guide/navigation/navigation-3.md.txt) ·
+[Listes](https://developer.android.com/develop/ui/compose/lists.md.txt) ·
+[Saisie](https://developer.android.com/develop/ui/compose/text/user-input.md.txt) ·
+[Tests Compose](https://developer.android.com/develop/ui/compose/testing.md.txt)

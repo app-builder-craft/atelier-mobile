@@ -84,7 +84,8 @@ KOTLIN
 }
 
 if ($service eq "lucioles") {
-    mutant("verbe", "sortir/nominal", [$serviceKt, 'fil.appel("DELETE"', 'fil.appel("POST"']);
+    mutant("verbe", "sortir/nominal",
+        [$serviceKt, 'fil.appel("lucioles:sortir", "DELETE"', 'fil.appel("lucioles:sortir", "POST"']);
     mutant("droit", "reserver/sans-droit", [$serviceKt, 'setOf(Droit.STUDIO_RESERVER)', 'emptySet()']);
     mutant("motif", "reserver/autre-409", [$serviceKt, '-> Motif.COMMENCE', '-> Motif.OCCUPE']);
     mutant("menu", "session/menu-duplique", [$types, 'actions.toList()', 'actions.distinct()']);

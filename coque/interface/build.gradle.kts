@@ -40,7 +40,7 @@ android {
     if (avecContrats) {
         defaultConfig.testInstrumentationRunner = "atelier.mobile.essai.LanceurEssais"
         testOptions.unitTests.isIncludeAndroidResources = true
-        sourceSets.maybeCreate("testDebug").resources.srcDir("src/essais-jvm/resources")
+        sourceSets.maybeCreate("testDebug").resources.directories.add("src/essais-jvm/resources")
     }
 
     androidResources {
@@ -249,10 +249,7 @@ if (avecContrats) {
         isTransitive = false
     }
     dependencies {
-        add(
-            sdkRobolectric.name,
-            "org.robolectric:android-all-instrumented:17-robolectric-16653203-i7"
-        )
+        add(sdkRobolectric.name, libs.sdk.robolectric)
         listOf("testDebugImplementation", "androidTestImplementation").forEach { cible ->
             add(cible, platform(libs.compose.bom))
             add(cible, libs.compose.ui.test.junit4)

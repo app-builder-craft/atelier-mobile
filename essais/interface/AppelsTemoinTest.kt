@@ -17,24 +17,25 @@ import org.junit.Test
 
 class AppelsTemoinTest {
     @Test
-    fun accepteEtRefuseUnVraiEnvoi() =
-        runBlocking {
-            ServiceFactice().use { faux ->
-                val droits = listOf("creer")
-                val menu = listOf(Groupe(droits, "/catalogue", emptyList(), "Catalogue"))
-                faux.luth.entrer(Session(listOf("/catalogue"), "jeton-essai", menu, Personne("Camille")))
-                faux.luth.creer(ReponseFactice.Refus("Saisie à corriger", mapOf("nom" to "Nom requis")))
-                faux.luth.creer(Instrument(famille = "Cordes", id = "i010", nom = "Luth"))
-                val service = faux.service
-                assertTrue(service.entrer(Identifiants("camille", "essai")) is ResultatAppel.Succes)
-                val refus = envoiTemoin(service, SaisieInstrument(famille = "Cordes", nom = ""))
-                assertTrue(refus is ResultatAppel.Refus)
-                assertEquals("nom", (refus as ResultatAppel.Refus).champs.single().champ)
-                assertTrue(
-                    envoiTemoin(service, SaisieInstrument(famille = "Cordes", nom = "Luth")) is
-                        ResultatAppel.Succes,
-                )
-                assertEquals(listOf("luth:entrer", "luth:creer", "luth:creer"), faux.appels.map { it.operation })
-            }
+    fun accepteEtRefuseUnVraiEnvoi() = runBlocking {
+        ServiceFactice().use { faux ->
+            val droits = listOf("creer")
+            val chemins = listOf("/catalogue")
+            val menu = listOf(Groupe(droits, "/catalogue", emptyList(), "Catalogue"))
+            val session = Session(chemins, "jeton-essai", menu, Personne("Camille"))
+            val erreur = ReponseFactice.Refus("Saisie à corriger", mapOf("nom" to "Nom requis"))
+            faux.luth.entrer(session)
+            faux.luth.creer(erreur)
+            faux.luth.creer(Instrument(famille = "Cordes", id = "i010", nom = "Luth"))
+            val service = faux.service
+            assertTrue(service.entrer(Identifiants("camille", "essai")) is ResultatAppel.Succes)
+            val refus = envoiTemoin(service, SaisieInstrument(famille = "Cordes", nom = ""))
+            assertTrue(refus is ResultatAppel.Refus)
+            assertEquals("nom", (refus as ResultatAppel.Refus).champs.single().champ)
+            val succes = envoiTemoin(service, SaisieInstrument(famille = "Cordes", nom = "Luth"))
+            assertTrue(succes is ResultatAppel.Succes)
+            val operations = faux.appels.map { it.operation }
+            assertEquals(listOf("luth:entrer", "luth:creer", "luth:creer"), operations)
         }
+    }
 }
