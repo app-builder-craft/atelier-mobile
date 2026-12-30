@@ -1,6 +1,9 @@
 name: Vérifier la coque
 
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -18,12 +21,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Préparer le SDK du runner
-        shell: bash
+      - name: Vérifier le SDK du runner
         run: |
-          if [[ ! -s "$ANDROID_HOME/platforms/android-37.0/android.jar" || ! -x "$ANDROID_HOME/build-tools/36.1.0/aapt2" ]]; then
-            sdkmanager 'platforms;android-37.0' 'build-tools;36.1.0'
-          fi
+          test -s "$ANDROID_HOME/platforms/android-37.0/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.1.0/aapt2"
       - name: Créer et vérifier une coque temporaire
         shell: bash
         run: |
@@ -35,3 +36,13 @@ jobs:
         run: TMPDIR="$RUNNER_TEMP" ./essais/frontiere/verifier
       - name: Essayer le moteur fabriqué
         run: TMPDIR="$RUNNER_TEMP" ./essais/moteur/verifier
+      - name: Essayer le raccord Android
+        shell: bash
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          image="$ANDROID_HOME/system-images/android-36/google_apis/x86_64"
+          if [[ ! -x "$ANDROID_HOME/emulator/emulator" || ! -f "$image/source.properties" || ! -w /dev/kvm ]]; then
+            export M3B_COMPILER_SEUL=1
+          fi
+          ./essais/android/verifier

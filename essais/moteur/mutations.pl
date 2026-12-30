@@ -97,6 +97,7 @@ if ($service eq "lucioles") {
     mutant("session absente", "session/absence",
         [$fil, 'if (avant == null) return ResultatAppel.SessionFermee', ''],
         [$fil, 'avant.etapes.firstOrNull()', 'avant?.etapes?.firstOrNull()'],
+        [$fil, '!avant.vue.droitsVerifies', 'avant?.vue?.droitsVerifies == false'],
         [$fil, 'if (!avant.vue.autorise(requis))', 'if (avant != null && !avant.vue.autorise(requis))']);
     mutant("session conservée au départ", "session/deconnexion-en-panne", [$fil, 'if (fermer) remplacer(null)', '']);
     mutant("corps illisible", "session/reponse-illisible", [$fil, 'ResultatAppel.HorsContrat(code)', 'ResultatAppel.Injoignable']);
@@ -141,6 +142,6 @@ if ($service eq "lucioles") {
         [$connexion, 'Menu(libelle, route.orEmpty(), droits, suivants)',
             'Menu(libelle, route.orEmpty(), droits)']);
     mutant("accès pendant une étape", "session/code-et-obligation",
-        [$fil, 'if (!fermer && etapeCourante != action.etape) return ResultatAppel.SessionFermee', '']);
+        [$fil, 'etapeCourante != action.etape', 'false']);
     mutant("délai du renvoi", "session/expiration-et-renvoi", [$fil, 'if (action.renvoi && !attente.peutRenvoyer()) return ResultatAppel.RequeteInvalide', '']);
 }

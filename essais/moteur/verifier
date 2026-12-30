@@ -78,6 +78,9 @@ for service in verger port lucioles; do
     if [[ $service == port ]]; then
         cp "$essais/Temoin.kt" interface/src/main/java/atelier/mobile/interfaceui/
         compiler :moteur:test :interface:verifierFrontiereDebug 2>&1 | tee "$travail/$service.log"
+    elif [[ $service == verger ]]; then
+        # Le diagnostic d’exclusion n’est émis que lors de la fabrication.
+        compiler --no-build-cache :moteur:test 2>&1 | tee "$travail/$service.log"
     else
         compiler :moteur:test 2>&1 | tee "$travail/$service.log"
     fi
