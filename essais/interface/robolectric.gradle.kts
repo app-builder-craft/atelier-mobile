@@ -10,8 +10,10 @@ dependencies {
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.robolectric)
-    // Android 36 pour Robolectric 4.16.1. Gradle fournit le JAR au banc JVM.
-    androidRobolectric("org.robolectric:android-all-instrumented:16-robolectric-13921718-i7")
+    // Android 17 a retiré InputManager.getInstance(), appelé par l’Espresso transitif.
+    testRuntimeOnly(libs.espresso.core)
+    // Android 37, comme la coque. Version attendue par Robolectric 4.18.1.
+    androidRobolectric("org.robolectric:android-all-instrumented:17-robolectric-16653203-i7")
 }
 
 val sdkRobolectric = tasks.register<Sync>("preparerSdkRobolectric") {

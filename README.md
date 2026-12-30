@@ -26,3 +26,31 @@ binaire par identifiant dans le contrat du service. Le raccord garde ainsi la
 maîtrise de l’origine. Si le service ne peut fournir cette opération, le raccord
 Android devrait lire ces URL sur les origines déclarées, avec une limite d’octets
 et une vérification du type avant de rendre un `Fichier`.
+
+## À jour dans l’atelier et dans chaque application
+
+Depuis `coque/` ou une application créée, `./versions` indique les mises à jour
+stables. Les informations de version restent en dehors de `./verifier`.
+Dans l’interface, Kotlin traite les avertissements en erreurs. Si une API
+dépréciée reste indispensable, utilisez un `@Suppress("DEPRECATION")` au plus
+près de l’appel avec un commentaire qui explique sa nécessité.
+
+Dependabot examine la coque et les workflows de l’atelier chaque semaine.
+Chaque application reçoit son propre réglage. GitHub sait lire le catalogue
+Gradle standard, renouveler les quatre fichiers du wrapper et mettre à jour
+`gradle.lockfile`. L’analyse suit les chemins littéraux d’`includeBuild`, et
+cherche les catalogues à la racine du projet analysé. Les deux constructions
+incluses de la coque lisent donc le même catalogue `gradle/libs.versions.toml`.
+[Écosystèmes pris en charge](https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories),
+[collecte des fichiers Gradle](https://github.com/dependabot/dependabot-core/blob/main/gradle/lib/dependabot/gradle/file_fetcher.rb).
+
+Vérifiez la PR avec `./verifier`. Si le verrou de l’interface est incomplet,
+régénérez-le avec `./gradlew :interface:dependencies --write-locks --no-daemon`
+depuis la coque ou l’application et ajoutez le résultat à la PR. Ce rattrapage
+couvre aussi le [cas signalé d’un catalogue dans un sous-répertoire](https://github.com/dependabot/dependabot-core/issues/15309).
+
+L’essai Robolectric reçoit par Gradle le SDK instrumenté attendu par la version
+du banc. Lors d’une mise à jour de Robolectric, comparez la coordonnée dans
+`essais/interface/robolectric.gradle.kts` avec `DefaultSdkProvider` dans le
+tag de la nouvelle version. Ce fragment est assemblé par le script d’essai.
+[Source du fournisseur de SDK](https://github.com/robolectric/robolectric/blob/robolectric-4.18.1/robolectric/src/main/java/org/robolectric/plugins/DefaultSdkProvider.java).

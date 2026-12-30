@@ -1,5 +1,13 @@
 package atelier.exemple
 
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,6 +20,24 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+// À l'écran, créer la saisie avec rememberTextFieldState et passer Exemple::chercher.
+@Composable
+fun ChampRecherche(
+    saisie: TextFieldState,
+    libelle: String,
+    modifier: Modifier = Modifier,
+    chercher: (String) -> Unit
+) {
+    OutlinedTextField(
+        state = saisie,
+        modifier = modifier,
+        label = { Text(libelle) },
+        lineLimits = TextFieldLineLimits.SingleLine,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        onKeyboardAction = { chercher(saisie.text.toString()) }
+    )
+}
 
 data class Ligne(val id: String, val libelle: String)
 

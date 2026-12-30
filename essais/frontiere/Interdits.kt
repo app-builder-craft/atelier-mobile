@@ -1,3 +1,4 @@
+// Les anciennes API Android doivent elles aussi atteindre le contrôle du bytecode.
 @file:Suppress("DEPRECATION")
 
 package atelier.mobile.interfaceui
@@ -41,7 +42,7 @@ import javax.net.SocketFactory
 import javax.xml.parsers.DocumentBuilder
 
 fun reseau(contexte: Context, gestionnaire: ConnectivityManager, reseau: Network, url: String) {
-    URL(url).readText() // interdit
+    check(URL(url).readText().isNotEmpty()) // interdit
     SocketFactory.getDefault().createSocket() // interdit
     SocketChannel.open() // interdit
     gestionnaire.bindProcessToNetwork(null) // interdit
@@ -56,7 +57,7 @@ fun reseau(contexte: Context, gestionnaire: ConnectivityManager, reseau: Network
 
 fun fichiers(contexte: ComponentActivity, chemin: String) {
     Os.stat(chemin) // interdit
-    OsConstants.O_RDONLY.toString() // interdit
+    check(OsConstants.O_RDONLY.toString().isNotEmpty()) // interdit
     File(chemin) // interdit
     FileInputStream(chemin) // interdit
     FileOutputStream(chemin) // interdit
