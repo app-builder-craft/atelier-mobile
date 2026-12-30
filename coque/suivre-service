@@ -312,7 +312,7 @@ class Usages:
         self.client = self.client[:1].lower() + self.client[1:]
         multiple = sum(1 for _ in (racine / "moteur/contrats").glob("*.json")) > 1
         protocole = racine / "moteur/session.json"
-        session = json.loads(protocole.read_bytes()) if protocole.is_file() else {}
+        session = json.loads(protocole.read_bytes()) if protocole.is_file() and not protocole.is_symlink() else {}
         reference = session.get("refresh", {}).get("operation_ref", {})
         for objet in objets(session):
             if "operation_id" in objet and appartient(objet, contrat.id, multiple):
@@ -320,7 +320,10 @@ class Usages:
         for module in racine.iterdir():
             if not module.is_dir() or module.is_symlink() or module.name in {"moteur", "moteur-android"}:
                 continue
-            for source in (module / "src").rglob("*"):
+            sources = module / "src"
+            if sources.is_symlink():
+                continue
+            for source in sources.rglob("*"):
                 if source.suffix not in {".kt", ".java"} or not source.is_file() or source.is_symlink():
                     continue
                 chemin = source.relative_to(racine).as_posix()

@@ -9,11 +9,14 @@ fi
 
 atelier=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 application=$(cd -- "$1" && pwd -P)
-git_app() { git -C "$application" "$@"; }
+racine=$(git -C "$application" rev-parse --show-toplevel) ||
+    refuser 'Indiquez une application dans un dépôt Git.'
+prefixe=$(git -C "$application" rev-parse --show-prefix)
+git_app() { git -C "$racine" "$@"; }
 git_atelier() { git -C "$atelier" "$@"; }
 export GIT_OPTIONAL_LOCKS=0
-[[ $application != "$atelier" && $(git_app rev-parse --show-toplevel) == "$application" ]] ||
-    refuser 'Indiquez la racine Git de l’application, distincte de l’atelier.'
+[[ $racine != "$(git_atelier rev-parse --show-toplevel)" ]] ||
+    refuser 'Indiquez une application dans un dépôt distinct de l’atelier.'
 debut=$(git_app rev-parse --verify HEAD)
 git_app symbolic-ref -q HEAD >/dev/null || refuser 'Placez l’application sur une branche Git.'
 
@@ -31,8 +34,8 @@ exiger_propre() {
 }
 exiger_propre
 
-origine=$(git_app show "$debut:.atelier-revision" 2>/dev/null) ||
-    refuser 'Révision d’origine absente. Consultez « Applications existantes » dans le README de l’atelier.'
+origine=$(git_app show "$debut:${prefixe}.atelier-revision" 2>/dev/null) ||
+    refuser 'Révision d’origine absente. Consultez « Mettre l’application à jour » dans le README de l’atelier.'
 cible=$(git_atelier rev-parse HEAD)
 [[ $origine =~ ^[0-9a-f]+$ && ${#origine} == ${#cible} ]] &&
     git_atelier cat-file -e "$origine^{commit}" 2>/dev/null &&
@@ -41,7 +44,11 @@ cible=$(git_atelier rev-parse HEAD)
 liste=$(git_atelier show "$cible:proprietaires")
 motifs=() roles=()
 while read -r role motif; do
-    case "$role" in ''|'#'*) continue ;; esac
+    case "$role" in
+        ''|'#'*) continue ;;
+        atelier|application|partage) [[ -n $motif ]] || refuser 'Motif de propriété manquant.' ;;
+        *) refuser "Propriétaire inconnu : $role" ;;
+    esac
     motifs+=("$motif") roles+=("$role")
 done <<< "$liste"
 
@@ -77,9 +84,11 @@ arbre() {
         while IFS= read -r -d '' entree; do
             chemin=${entree#*$'\t'}
             possesseur "$chemin"
-            [[ $role == application ]] || printf '%s\0' "$entree"
+            [[ $role == application ]] ||
+                printf '%s\t%s%s\0' "${entree%%$'\t'*}" "$prefixe" "$chemin"
         done < "$travail/chemins"
-        printf '100644 blob %s\t.atelier-revision\0' "$(printf '%s\n' "$revision" | bac hash-object -w --stdin)"
+        printf '100644 blob %s\t%s.atelier-revision\0' \
+            "$(printf '%s\n' "$revision" | bac hash-object -w --stdin)" "$prefixe"
     } | bac update-index -z --index-info
     bac write-tree
 }
@@ -93,10 +102,10 @@ fi
 
 # Une modification locale sur un fichier livré par l’atelier exige une décision.
 # Les ajouts propres à l’application n’apparaissent pas dans ce filtre Git.
-bac diff --name-only --no-renames --diff-filter=DMRT -z "$avant" "$debut" -- ':!.atelier-revision' > "$travail/ecarts"
+bac diff --name-only --no-renames --diff-filter=DMRT -z "$avant" "$debut" -- ":(exclude,literal)${prefixe}.atelier-revision" > "$travail/ecarts"
 blocage=0
 while IFS= read -r -d '' chemin; do
-    possesseur "$chemin"
+    possesseur "${chemin#"$prefixe"}"
     case "$role" in
         atelier) printf 'Fichier atelier modifié dans l’application : %q\n' "$chemin" >&2; blocage=1 ;;
         partage)
@@ -116,16 +125,16 @@ fi
 # Protéger aussi les fichiers ignorés par Git aux destinations entrantes.
 bac diff --name-only --no-renames --diff-filter=AMT -z "$avant" "$apres" > "$travail/entrants"
 while IFS= read -r -d '' chemin; do
-    possesseur "$chemin"
-    if [[ -e $application/$chemin || -L $application/$chemin ]]; then
-        if ! git_app cat-file -e "$debut:$chemin" 2>/dev/null ||
+    possesseur "${chemin#"$prefixe"}"
+    if [[ -e $racine/$chemin || -L $racine/$chemin ]]; then
+        if [[ $(git_app cat-file -t "$debut:$chemin" 2>/dev/null || true) != blob ]] ||
             { [[ $role == atelier ]] && ! bac cat-file -e "$avant:$chemin" 2>/dev/null; }; then
             refuser "Chemin entrant déjà occupé dans l’application : $chemin."
         fi
     fi
     while [[ $chemin == */* ]]; do
         chemin=${chemin%/*}
-        if [[ -L $application/$chemin || (-e $application/$chemin && ! -d $application/$chemin) ]]; then
+        if [[ -L $racine/$chemin || (-e $racine/$chemin && ! -d $racine/$chemin) ]]; then
             refuser "Parent d’un chemin entrant déjà occupé dans l’application : $chemin."
         fi
     done
