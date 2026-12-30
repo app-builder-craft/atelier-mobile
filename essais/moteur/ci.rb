@@ -1,10 +1,10 @@
-require 'open3'
 require 'tmpdir'
 require 'yaml'
 
 jobs = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true).fetch('jobs')
 verify = jobs.fetch('verify')
-obligatoires = %w[coque moteur android]
+obligatoires = jobs.keys - ['verify']
+raise 'Tâches attendues' unless (%w[coque moteur android dessiner] - obligatoires).empty?
 raise 'Tâches parallèles attendues' unless obligatoires.all? { |nom| !jobs.fetch(nom).key?('needs') }
 duree_essais = obligatoires.map { |nom| jobs.fetch(nom).fetch('timeout-minutes') }.max
 raise 'Vingt minutes pour les essais et verify' if duree_essais + verify.fetch('timeout-minutes') > 20
@@ -31,23 +31,40 @@ verts.each_key do |nom|
   raise "Sabotage #{nom} non détecté" if detecte(sabotage, verts)
 end
 
-etape_android = jobs.fetch('android').fetch('steps').last.fetch('run')
+android = jobs.fetch('android')
+raise 'Quinze minutes pour chaque téléphone' if android.fetch('timeout-minutes') > 15
+strategie = android.fetch('strategy')
+raise 'Deux versions Android indépendantes requises' unless strategie.fetch('fail-fast') == false &&
+  strategie.fetch('matrix').fetch('api').sort == %w[28 37.2]
+essai = android.fetch('steps').find { |etape| etape['id'] == 'parcours' }
+raise 'Le parcours Android doit être obligatoire' if android['continue-on-error'] ||
+  !essai || essai.key?('if') || essai['continue-on-error'] ||
+  !essai.fetch('run').include?('./essais/android/verifier')
 Dir.mktmpdir do |repertoire|
   Dir.chdir(repertoire) do
     Dir.mkdir('essais')
     Dir.mkdir('essais/android')
-    File.write('essais/android/verifier', "#!/usr/bin/env bash\ntest \"\$M3B_COMPILER_SEUL\" == 1\n")
+    File.write('essais/android/verifier', <<~BASH)
+      #!/usr/bin/env bash
+      echo appel >> appels
+      exit "$STATUT"
+    BASH
     File.chmod(0o755, 'essais/android/verifier')
-    fichiers = { 'ANDROID_HOME' => repertoire, 'GITHUB_STEP_SUMMARY' => 'resume' }
-    controle = lambda do |source|
-      sortie, statut = Open3.capture2e(fichiers, 'bash', '-eo', 'pipefail', '-c', source)
-      statut.success? && File.exist?('resume') && File.read('resume') == sortie &&
-        sortie.include?('Parcours sur appareil sauté.')
+    controle = "timeout() { shift 3; \"$@\"; }\n" + essai.fetch('run')
+    environnement = {
+      'RUNNER_TEMP' => repertoire,
+      'FIN_PARCOURS_ANDROID' => (Time.now.to_i + 60).to_s,
+    }
+    %w[0 1].each do |statut|
+      resultat = system(environnement.merge('STATUT' => statut),
+                        'bash', '-eo', 'pipefail', '-c', controle)
+      raise 'Le workflow ignore le résultat du parcours Android' unless resultat == (statut == '0')
     end
-    raise 'Émulateur absent sans mention' unless controle.call(etape_android)
-    File.delete('resume')
-    sabotage = etape_android.sub('tee -a "$GITHUB_STEP_SUMMARY"', 'cat')
-    raise 'Sabotage du résumé non détecté' if controle.call(sabotage)
+    if system(environnement.merge('FIN_PARCOURS_ANDROID' => '0', 'STATUT' => '0'),
+              'bash', '-eo', 'pipefail', '-c', controle, out: File::NULL, err: File::NULL)
+      raise 'Un parcours sans temps restant passe'
+    end
+    raise 'Le parcours est sauté ou rejoué par le workflow' unless File.readlines('appels').size == 2
   end
 end
-puts 'VERT verify et émulateur absent, sabotages détectés'
+puts 'VERT verify et matrice Android, sabotages détectés'

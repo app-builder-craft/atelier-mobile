@@ -2,11 +2,14 @@ package atelier.mobile.android
 
 import io.ktor.client.engine.okhttp.OkHttp
 import java.io.IOException
+import okhttp3.ConnectionPool
 import okhttp3.RequestBody
 import okio.BufferedSink
 
 internal fun transportHttp(hotesLocaux: Set<String>) = OkHttp.create {
+    val connexions = ConnectionPool()
     config {
+        connectionPool(connexions)
         followRedirects(false)
         followSslRedirects(false)
     }
@@ -19,6 +22,8 @@ internal fun transportHttp(hotesLocaux: Set<String>) = OkHttp.create {
         if (requete.method in setOf("GET", "HEAD", "OPTIONS", "TRACE")) {
             chaine.proceed(requete)
         } else {
+            // Le service a pu fermer une connexion inactive. Une écriture ne se rejoue pas.
+            connexions.evictAll()
             val corps = EnvoiUnique(requete.body ?: RequestBody.EMPTY)
             chaine.proceed(requete.newBuilder().method(requete.method, corps).build())
         }
