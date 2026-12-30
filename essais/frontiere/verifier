@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+essai=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+atelier=$(cd -- "$essai/../.." && pwd -P)
+travail=$(mktemp -d "${TMPDIR:-/tmp}/frontiere.XXXXXX")
+trap 'rm -rf -- "$travail"' EXIT
+
+"$atelier/creer.sh" 'Coque de frontière' example.frontiere.mobile "$travail/coque"
+cd -- "$travail/coque"
+sources=interface/src/main/java/atelier/mobile/interfaceui
+journal="$travail/frontiere.log"
+
+cp "$essai/Interdits.kt" "$sources/"
+resultat=0
+if ./gradlew :interface:verifierFrontiereDebug --console=plain --no-daemon >"$journal" 2>&1; then
+    printf 'La frontière a accepté Interdits.kt.\n' >&2
+    resultat=1
+elif ! awk '
+    FNR == NR {
+        if (/\/\/ interdit$/) { attendues[FNR] = 1; total++ }
+        next
+    }
+    /\(Interdits\.kt:[0-9]+\)$/ {
+        ligne = $0
+        sub(/^.*\(Interdits\.kt:/, "", ligne)
+        sub(/\)$/, "", ligne)
+        delete attendues[ligne]
+    }
+    END {
+        for (ligne in attendues) {
+            print "Interdits.kt:" ligne " aurait dû être signalée." > "/dev/stderr"
+            manque = 1
+        }
+        exit !total || manque
+    }
+' "$essai/Interdits.kt" "$journal"; then
+    cat "$journal" >&2
+    resultat=1
+fi
+rm -- "$sources/Interdits.kt"
+
+cp "$essai/Permis.kt" "$sources/"
+if ! ./gradlew :interface:verifierFrontiereDebug --console=plain --no-daemon >"$journal" 2>&1; then
+    printf 'Échec du contrôle de Permis.kt.\n' >&2
+    cat "$journal" >&2
+    resultat=1
+fi
+
+if (( resultat == 0 )); then
+    printf 'Toutes les lignes interdites ont été signalées. Tous les usages permis passent.\n'
+fi
+exit "$resultat"

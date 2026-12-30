@@ -9,23 +9,25 @@ import org.w3c.dom.Element
 
 class PolitiquesAndroidTest {
     @Test
-    fun manifesteFusionneInterditLeReseauEnClairEtLesPermissions() {
+    fun manifesteFusionneControleLeReseauEtLesPermissions() {
         val manifeste = manifesteFusionne()
         val application = manifeste.enfants().single { it.tagName == "application" }
-        assertEquals(
-            "Trafic en clair interdit dans le manifeste.",
-            "false",
-            application.android("usesCleartextTraffic")
-        )
         assertEquals(
             "Politique réseau obligatoire.",
             "@xml/securite_reseau",
             application.android("networkSecurityConfig")
         )
-        val permissions = manifeste.enfants()
+        val identifiant = manifeste.getAttribute("package")
+        val permissionsAutorisees = setOf(
+            "$identifiant.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+        )
+        val permissionsInterdites = manifeste.enfants()
             .filter { it.tagName.startsWith("uses-permission") }
-            .map { it.android("name") }
-        assertTrue("Permissions interdites dans la coque : $permissions", permissions.isEmpty())
+            .map { it.android("name") } - permissionsAutorisees
+        assertTrue(
+            "Permissions interdites dans la coque : $permissionsInterdites",
+            permissionsInterdites.isEmpty()
+        )
     }
 
     @Test

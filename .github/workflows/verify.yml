@@ -31,3 +31,5 @@ jobs:
           trap 'rm -rf -- "$travail"' EXIT
           ./creer.sh 'Coque de contrôle' example.temoin.mobile "$travail/projet"
           "$travail/projet/verifier"
+      - name: Essayer la frontière
+        run: TMPDIR="$RUNNER_TEMP" ./essais/frontiere/verifier

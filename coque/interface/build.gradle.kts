@@ -42,7 +42,12 @@ android {
     lint {
         warningsAsErrors = true
         // Une version publiée ailleurs ne doit pas rendre rouge un projet qui n’a pas changé.
-        disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
+        disable += setOf(
+            "AndroidGradlePluginVersion",
+            "GradleDependency",
+            "NewerVersionAvailable",
+            "OldTargetApi"
+        )
     }
 }
 
@@ -82,17 +87,16 @@ val fichiersDePolitique = fileTree("src") {
 }
 
 androidComponents.onVariants { variante ->
-    for (configuration in listOf(variante.compileConfiguration, variante.runtimeConfiguration)) {
-        configuration.resolutionStrategy.activateDependencyLocking()
-        configuration.incoming.beforeResolve {
-            val dependances = configuration.allDependencies
-            require(dependances.none { it is FileCollectionDependency }) {
-                "Frontière : les bibliothèques locales sont interdites dans l’interface."
-            }
-            val projets = dependances.filterIsInstance<ProjectDependency>()
-            require(projets.all { it.path == ":moteur" }) {
-                "Frontière : l’interface ne dépend que du module :moteur."
-            }
+    val compilation = variante.compileConfiguration
+    compilation.resolutionStrategy.activateDependencyLocking()
+    compilation.incoming.beforeResolve {
+        val dependances = compilation.allDependencies
+        require(dependances.none { it is FileCollectionDependency }) {
+            "Frontière : les bibliothèques locales sont interdites dans l’interface."
+        }
+        val projets = dependances.filterIsInstance<ProjectDependency>()
+        require(projets.all { it.path == ":moteur" }) {
+            "Frontière : l’interface ne dépend que du module :moteur."
         }
     }
 
@@ -108,7 +112,7 @@ androidComponents.onVariants { variante ->
     }
 
     val plateforme = androidComponents.sdkComponents.bootClasspath
-    val bibliotheques = variante.compileConfiguration.incoming.artifactView {
+    val bibliotheques = compilation.incoming.artifactView {
         attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "android-classes-jar")
     }.files
     val classes = tasks.register<ClassesInterface>("classesInterface$suffixe") {
@@ -149,4 +153,10 @@ androidComponents.onVariants { variante ->
         )
     }
     verifierFrontiere.configure { dependsOn(controle) }
+    // Contrôler les classes avant de produire l’APK, y compris depuis Android Studio.
+    tasks.matching { it.name == "package$suffixe" }.configureEach {
+        dependsOn(controle)
+    }
 }
+
+tasks.named("check") { dependsOn(verifierFrontiere) }

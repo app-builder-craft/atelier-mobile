@@ -8,16 +8,28 @@ Placez les textes français et les descriptions d’accessibilité dans
 `interface/src/main/res/values/strings.xml` et lisez-les avec `stringResource`.
 Le fond est bord à bord. Gardez les contenus utiles dans les marges de sécurité.
 
-Le module `moteur` est réservé à l’atelier. Passez par son API publique lorsqu’elle
-sera fournie pour les appels, la session, les droits et les données. Laissez à
-l’atelier le manifeste de sécurité, les politiques XML, le catalogue, le verrou
-Gradle et les contrôles. Les modules partagent le processus et les permissions
-Android. La frontière est vérifiée à la construction.
+Dessinez avec des données fictives et passez les actions par des callbacks.
+Par exemple, `Accueil(donneesFictives, surAide = { navigateur.openUri(urlAide) })`
+délègue l’ouverture au navigateur avec `LocalUriHandler.current`.
 
-Avec le JDK 21, la plateforme Android 37.0 et les outils 36.1.0, lancez
-`./verifier`. Cette commande contrôle le format Kotlin, traite les avertissements
-Lint comme des erreurs, exécute les essais JVM, examine les références de
-l’interface et produit un APK release non signé et réduit par R8.
+Le module `moteur` est réservé à l’atelier. Utilisez son API publique quand elle
+existe. Confiez-lui le réseau, y compris les médias distants, et l’accès aux
+fichiers, préférences, bases et contenus du téléphone. Vous pouvez choisir une
+photo, transmettre son `Uri`, ouvrir un lien, partager, formater une date et
+conserver l’état de l’écran avec `rememberSaveable` ou `ViewModel`. Le moteur
+lit le contenu de l’`Uri`. Laissez à l’atelier le manifeste de sécurité, les
+politiques XML et les contrôles.
+
+La liste d’interdits repère les erreurs d’une IA pressée et reste contournable par un pirate.
+
+Si un écran exige une bibliothèque, déclarez-la dans
+`gradle/libs.versions.toml` et ajoutez son alias dans `interface/build.gradle.kts`.
+Lancez `./gradlew :interface:dependencies --write-locks --no-daemon` puis relisez
+le verrou de compilation avant de le livrer.
+
+Avant de livrer, lancez `./verifier` avec le JDK 21, la plateforme Android 37.0
+et les outils 36.1.0. La commande vérifie le format, Lint, les essais JVM et la
+frontière. Elle produit un APK release non signé et réduit par R8.
 Pour corriger le format, lancez `./gradlew formater --no-daemon`.
 En cas d’échec de Lint, la console ne montre que la première erreur. Lisez toutes
 les autres dans le rapport texte dont elle donne le chemin.
