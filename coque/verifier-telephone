@@ -2,12 +2,15 @@
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+if [[ -z "$sdk" && -r local.properties ]]; then
+    sdk=$(sed -n 's/^[[:space:]]*sdk\.dir[[:space:]]*=[[:space:]]*//p' local.properties | tail -n 1)
+fi
 adb=adb
-if [[ -n "$sdk" ]]; then adb="$sdk/platform-tools/adb"; fi
+if [[ -n "$sdk" && -x "$sdk/platform-tools/adb" ]]; then adb="$sdk/platform-tools/adb"; fi
 if command -v "$adb" >/dev/null; then
     while read -r serie etat _; do
         [[ $etat == device && ( -z ${ANDROID_SERIAL:-} || $serie == "$ANDROID_SERIAL" ) ]] || continue
-        api=$("$adb" -s "$serie" shell getprop ro.build.version.sdk | tr -d '\r')
+        api=$("$adb" -s "$serie" shell getprop ro.build.version.sdk | tr -d '\r') || continue
         if [[ $api =~ ^[0-9]+$ ]] && (( api >= 28 && api < 34 )); then
             printf '%s (API %s) : parcours exécutés, contrôles AndroidX d’accessibilité ignorés (API 34 requise).\n' "$serie" "$api"
         fi
