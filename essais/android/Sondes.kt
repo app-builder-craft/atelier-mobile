@@ -21,7 +21,10 @@ suspend fun Context.politiqueTemoin(port: Int): String = withContext(Dispatchers
     }
     val politique = NetworkSecurityPolicy.getInstance()
     val local = politique.isCleartextTrafficPermitted("127.0.0.1")
-    val public = politique.isCleartextTrafficPermitted("example.test")
+    // Une règle sur 127.0.0.1 annule l’autorisation implicite d’Android 17 pour toute la boucle locale.
+    val public = listOf("example.test", "localhost", "ip6-localhost").any {
+        politique.isCleartextTrafficPermitted(it)
+    }
     val connexion = URL("http://127.0.0.1:$port/politique").openConnection() as HttpURLConnection
     val statut = try {
         connexion.connectTimeout = 2000
