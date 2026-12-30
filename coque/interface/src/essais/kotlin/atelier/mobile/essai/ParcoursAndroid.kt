@@ -45,36 +45,39 @@ class ParcoursAndroid<A : ComponentActivity>(private val activite: Class<A>) : T
     override fun apply(base: Statement, description: Description): Statement =
         object : Statement() {
             override fun evaluate() {
-                for (sombre in listOf(false, true)) {
-                    val application = ApplicationProvider.getApplicationContext<ApplicationEssais>()
-                    configurationEssai(application, sombre) {
-                        ServiceFactice().use {
-                            faux = it
-                            application.service = faux.service
-                            compose = createEmptyComposeRule()
-                            try {
-                            val parcours = object : Statement() {
-                                override fun evaluate() {
-                                    accessibiliteEssai(compose)
-                                    base.evaluate()
-                                    controler(sombre)
-                                    recreer()
-                                    controler(sombre)
-                                }
-                            }
-                            compose.apply(parcours, description).evaluate()
-                        } finally {
-                            try {
-                                scenario?.close()
-                            } finally {
-                                scenario = null
-                                application.service = null
-                            }
-                        }
+                for (sombre in listOf(false, true)) jouer(base, description, sombre)
+            }
+        }
+
+    private fun jouer(base: Statement, description: Description, sombre: Boolean) {
+        val application = ApplicationProvider.getApplicationContext<ApplicationEssais>()
+        configurationEssai(application, sombre) {
+            ServiceFactice().use {
+                faux = it
+                application.service = faux.service
+                compose = createEmptyComposeRule()
+                val parcours = object : Statement() {
+                    override fun evaluate() {
+                        accessibiliteEssai(compose)
+                        base.evaluate()
+                        controler(sombre)
+                        recreer()
+                        controler(sombre)
+                    }
+                }
+                try {
+                    compose.apply(parcours, description).evaluate()
+                } finally {
+                    try {
+                        scenario?.close()
+                    } finally {
+                        scenario = null
+                        application.service = null
                     }
                 }
             }
         }
+    }
 
     private fun controler(sombre: Boolean) {
         requireNotNull(scenario).onActivity {

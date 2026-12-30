@@ -32,7 +32,7 @@ android {
     if (avecContrats) {
         defaultConfig.testInstrumentationRunner = "atelier.mobile.essai.LanceurEssais"
         testOptions.unitTests.isIncludeAndroidResources = true
-        sourceSets.maybeCreate("testDebug")
+        sourceSets.maybeCreate("testDebug").resources.srcDir("src/essais-jvm/resources")
     }
 
     androidResources {
@@ -196,7 +196,6 @@ androidComponents.onVariants { variante ->
         val jvm = variante.hostTests[HostTestBuilder.UNIT_TEST_TYPE]
         val appareil = variante.androidTest
         jvm?.sources?.kotlin?.addStaticSourceDirectory("src/essais-jvm/kotlin")
-        jvm?.sources?.resources?.addStaticSourceDirectory("src/essais-jvm/resources")
         appareil?.sources?.kotlin?.addStaticSourceDirectory("src/essais-android/kotlin")
         listOfNotNull(jvm, appareil).forEach { test ->
             test.sources.kotlin?.addStaticSourceDirectory("src/essais/kotlin")

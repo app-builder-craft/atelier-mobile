@@ -16,8 +16,8 @@ import com.google.android.apps.common.testing.accessibility.framework.Accessibil
 import com.google.android.apps.common.testing.accessibility.framework.checks.SpeakableTextPresentCheck
 import com.google.android.apps.common.testing.accessibility.framework.checks.TouchTargetSizeCheck
 import com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityValidator
-import org.hamcrest.Matchers.anyOf
-import org.hamcrest.Matchers.not
+import org.hamcrest.CoreMatchers.anyOf
+import org.hamcrest.CoreMatchers.not
 
 class LanceurEssais : AndroidJUnitRunner() {
     override fun newApplication(cl: ClassLoader, className: String, context: Context): Application =
