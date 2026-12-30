@@ -78,3 +78,22 @@ puis lancez `./verifier` et ajoutez le verrou mis à jour au même changement.
 | Listes | [Listes et grilles](https://developer.android.com/develop/ui/compose/lists.md.txt) | [Développer une interface](https://developer.android.com/develop/ui/llms.txt) |
 | Formulaires | [Champs de saisie](https://developer.android.com/develop/ui/compose/text/user-input.md.txt) | [Texte dans Compose](https://developer.android.com/develop/ui/compose/text/llms.txt) |
 | Essais | [Tester dans Compose](https://developer.android.com/develop/ui/compose/testing.md.txt) | [Essais Compose](https://developer.android.com/develop/ui/compose/testing/llms.txt) |
+
+## Rendre le contrôle obligatoire sur GitHub
+
+La coque livre `.github/workflows/verify.yml`. Sur chaque demande de fusion,
+la tâche `verify` lance `./verifier` avec Java 21 et le SDK Android du
+runner. Commitez ce fichier dans le dépôt de l’application puis ouvrez une
+PR d’essai pour que GitHub enregistre le contrôle. Une personne qui administre
+le dépôt ouvre ensuite **Settings → Branches**, ajoute une règle de
+protection pour la branche cible (par exemple `main`), exige les demandes de
+fusion et active **Require status checks to pass before merging**. Elle
+sélectionne `verify` de GitHub Actions et enregistre la règle. Gardez ce nom
+unique parmi les tâches du dépôt.
+
+Si le contrôle doit s’imposer aussi aux administrateurs, activez **Do not
+allow bypassing the above settings**. Vérifiez la règle avec une PR qui fait
+échouer `./verifier`, puis avec sa correction. Réservez la revue des
+changements au workflow et aux contrôles à leurs responsables. Ces réglages
+se font dans le dépôt de l’application avec votre accord.
+[Configuration d’une règle de protection](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule).

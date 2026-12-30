@@ -34,13 +34,13 @@ case "$destination/" in
         ;;
 esac
 
+revision=$(git -C "$atelier" rev-parse HEAD)
 mkdir -- "$destination"
 trap 'rm -rf -- "$destination"' EXIT
 trap 'exit 1' HUP INT TERM
-tar -C "$atelier/coque" --exclude=build --exclude=.gradle --exclude=.kotlin \
-    --exclude=local.properties --exclude=.idea --exclude=.DS_Store -cf - . |
-    tar -C "$destination" -xf -
-cp "$atelier/.gitignore" "$destination/.gitignore"
+git -C "$atelier" archive --format=tar "$revision:coque" | tar -C "$destination" -xf -
+git -C "$atelier" show "$revision:.gitignore" > "$destination/.gitignore"
+printf '%s\n' "$revision" > "$destination/.atelier-revision"
 
 NOM_COQUE=$nom perl -i -pe '
     BEGIN {

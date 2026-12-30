@@ -1,0 +1,25 @@
+# Chemins relatifs à l'application, motifs Bash. La première règle l'emporte.
+partage gradle/libs.versions.toml
+partage interface/build.gradle.kts
+partage interface/src/main/AndroidManifest.xml
+partage interface/gradle.lockfile
+application moteur/contrats/*
+application moteur/session.json
+atelier moteur/*
+atelier moteur-android/*
+atelier gradle/*
+atelier gradlew
+atelier gradlew.bat
+atelier build.gradle.kts
+atelier settings.gradle.kts
+atelier .editorconfig
+atelier verifier
+atelier interface/frontiere*.signatures
+atelier interface/src/test/java/atelier/mobile/interfaceui/PolitiquesAndroidTest.kt
+atelier AGENTS.md
+atelier README.md
+atelier .agents/skills/*
+atelier aides/*
+atelier .github/workflows/verify.yml
+# Écrans, ressources, identité, gradle.properties, autres fichiers et réglages.
+application *

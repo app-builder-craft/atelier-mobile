@@ -59,3 +59,14 @@ associée, reprenez la coordonnée de `DefaultSdkProvider` pour le niveau
 choisi dans le tag de Robolectric. Changez `sdk` seulement lorsque vous
 souhaitez aussi changer le niveau exercé.
 [Source du fournisseur de SDK](https://github.com/robolectric/robolectric/blob/robolectric-4.18.1/robolectric/src/main/java/org/robolectric/plugins/DefaultSdkProvider.java).
+
+## Mettre l’application à jour
+
+Depuis l’atelier, lancez `./mettre-a-jour "/chemin/Projet/Appli Android"`
+pour lire le plan, puis relancez avec `--appliquer`. Le dépôt doit être
+propre. Résolvez un conflit avec `git cherry-pick --continue` après
+`git add`, ou annulez avec `git cherry-pick --abort`.
+
+Pour une ancienne application, identifiez le commit exact de sa coque et
+commitez son SHA dans `.atelier-revision` à la racine de l’application.
+Lancez ensuite `./verifier` depuis l’application.
