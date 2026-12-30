@@ -14,14 +14,14 @@ require(adressesLocales.keys.all { nom -> contrats.any { it.nameWithoutExtension
 val adresses = adressesLocales.map { (nom, adresse) ->
     val uri = URI(adresse)
     require(
-        uri.scheme == "http" && uri.host in setOf("10.0.2.2", "127.0.0.1") &&
+        uri.scheme == "http" && uri.host == "127.0.0.1" &&
             uri.port in 1..65535 && uri.rawUserInfo == null &&
             uri.rawQuery == null && uri.rawFragment == null &&
             uri.rawPath.matches(Regex("(/[A-Za-z0-9._~-]+)*/?")) &&
             uri.normalize().rawPath == uri.rawPath &&
             uri.rawPath.split('/').none { it in setOf(".", "..") }
     ) {
-        "adresseLocale.$nom : HTTP local (10.0.2.2 ou 127.0.0.1), port et chemin canonique"
+        "adresseLocale.$nom : HTTP local (127.0.0.1), port et chemin canonique"
     }
     "$nom=${uri.toASCIIString().trimEnd('/')}"
 }

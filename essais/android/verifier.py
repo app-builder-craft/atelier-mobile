@@ -177,6 +177,10 @@ def main():
                     else:
                         break
 
+                # Le téléphone joint les deux services par sa propre boucle locale.
+                for port in (port_http, port_tls):
+                    app.adb("reverse", "--no-rebind", f"tcp:{port}", f"tcp:{port}")
+
                 for mode, variantes in apks.items():
                     for variante, apk in variantes.items():
                         print(f"Essai {mode}/{variante}", flush=True)
