@@ -16,7 +16,8 @@ internal class ActionSession(
     val defi: Boolean = false,
     val expiration: Int? = null,
     val renvoi: Boolean = false,
-    val attente: String? = null
+    val attente: String? = null,
+    val actualiser: Boolean = false
 )
 
 internal class Defi(

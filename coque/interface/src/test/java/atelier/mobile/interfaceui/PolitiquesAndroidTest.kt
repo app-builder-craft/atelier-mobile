@@ -8,53 +8,70 @@ import org.junit.Test
 import org.w3c.dom.Element
 
 class PolitiquesAndroidTest {
+    private val avecContrats = System.getProperty("avecContrats").toBoolean()
+    private val reseauLocal = System.getProperty("reseauLocal").toBoolean()
+
     @Test
     fun manifesteFusionneControleLeReseauEtLesPermissions() {
         val manifeste = manifesteFusionne()
         val application = manifeste.enfants().single { it.tagName == "application" }
         assertEquals(
             "Politique réseau obligatoire.",
-            "@xml/securite_reseau",
+            if (reseauLocal) "@xml/securite_reseau_locale" else "@xml/securite_reseau",
             application.android("networkSecurityConfig")
         )
         val identifiant = manifeste.getAttribute("package")
-        val permissionsAutorisees = setOf(
-            "$identifiant.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
-        )
-        val permissionsInterdites = manifeste.enfants()
+        val permissionInterne = "$identifiant.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+        val internet = "android.permission.INTERNET"
+        val permissions = manifeste.enfants()
             .filter { it.tagName.startsWith("uses-permission") }
-            .map { it.android("name") } - permissionsAutorisees
-        assertTrue(
-            "Permissions interdites dans la coque : $permissionsInterdites",
-            permissionsInterdites.isEmpty()
-        )
+            .map { it.android("name") }.toSet()
+        val attendues = if (avecContrats) {
+            setOf(
+                permissionInterne,
+                internet
+            )
+        } else {
+            setOf(permissionInterne)
+        }
+        assertEquals("Liste explicite des permissions", attendues, permissions)
     }
 
     @Test
-    fun configurationReseauInterditLeTraficEnClair() {
-        for (fichier in ressources("securite_reseau")) {
-            val reseau = racine(fichier)
-            val regles = reseau.getElementsByTagName("*")
-            val base = reseau.enfants().filter { it.tagName == "base-config" }
-            assertEquals(
-                "Une configuration réseau de base obligatoire dans $fichier.",
-                1,
-                base.size
-            )
-            assertEquals(
-                "Trafic en clair interdit dans $fichier.",
-                "false",
-                base.single().getAttribute("cleartextTrafficPermitted")
-            )
-            for (i in 0 until regles.length) {
-                val regle = regles.item(i) as Element
-                if (regle.hasAttribute("cleartextTrafficPermitted")) {
-                    assertEquals(
-                        "Trafic en clair interdit dans $fichier.",
-                        "false",
-                        regle.getAttribute("cleartextTrafficPermitted")
-                    )
+    fun seulLeDebugConfigureAccepteLeTraficLocal() {
+        val fichiers = ressources("securite_reseau")
+        for (fichier in fichiers) verifierReseau(fichier, emptySet())
+        val locale = File("src/local/res/xml/securite_reseau_locale.xml")
+        assertEquals(listOf(locale), ressources("securite_reseau_locale", locale))
+        verifierReseau(locale, setOf("10.0.2.2", "127.0.0.1"))
+    }
+
+    private fun verifierReseau(fichier: File, hotesLocaux: Set<String>) {
+        val reseau = racine(fichier)
+        val regles = reseau.enfants()
+        val base = regles.single { it.tagName == "base-config" }
+        assertEquals("false", base.getAttribute("cleartextTrafficPermitted"))
+        val clairs = regles.filter {
+            it != base &&
+                it.getAttribute("cleartextTrafficPermitted") == "true"
+        }
+        assertEquals(if (hotesLocaux.isEmpty()) 0 else 1, clairs.size)
+        assertEquals(
+            hotesLocaux,
+            clairs.flatMap { regle ->
+                assertEquals("domain-config", regle.tagName)
+                regle.enfants().map {
+                    assertEquals("domain", it.tagName)
+                    assertEquals("false", it.getAttribute("includeSubdomains"))
+                    it.textContent.trim()
                 }
+            }.toSet()
+        )
+        val tous = reseau.getElementsByTagName("*")
+        for (i in 0 until tous.length) {
+            val regle = tous.item(i) as Element
+            if (regle.hasAttribute("cleartextTrafficPermitted") && regle !in clairs) {
+                assertEquals("false", regle.getAttribute("cleartextTrafficPermitted"))
             }
         }
     }
@@ -100,8 +117,11 @@ class PolitiquesAndroidTest {
         }
     }
 
-    private fun ressources(nom: String): List<File> {
-        assertTrue("Ressource obligatoire : $nom.", File("src/main/res/xml/$nom.xml").isFile)
+    private fun ressources(
+        nom: String,
+        principale: File = File("src/main/res/xml/$nom.xml")
+    ): List<File> {
+        assertTrue("Ressource obligatoire : $nom.", principale.isFile)
         return File("src").walkTopDown().filter {
             val dossier = it.parentFile
             it.name == "$nom.xml" && dossier?.name?.startsWith("xml") == true &&

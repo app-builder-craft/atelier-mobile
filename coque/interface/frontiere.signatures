@@ -1,5 +1,7 @@
 @defaultMessage L’interface passe par le moteur pour le réseau et le stockage.
 
+android.security.keystore.**
+
 # Réseau. Uri reste une valeur que l’interface peut transmettre.
 java.net.**
 javax.net.**

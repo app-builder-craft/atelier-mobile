@@ -17,7 +17,7 @@ internal fun type(ref: JsonObject): String = when (ref.txt("kind")) {
         "datetime" -> "Instant"
         "json" -> "ValeurJson"
         "null" -> "Nothing"
-        "binary" -> "Fichier"
+        "binary" -> "PieceJointe"
         else -> error("type inconnu : $nom")
     }
 }

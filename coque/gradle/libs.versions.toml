@@ -13,6 +13,7 @@ forbiddenApis = "3.11"
 junit = "4.13.2"
 
 [plugins]
+android-library = { id = "com.android.library", version.ref = "agp" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
@@ -30,6 +31,7 @@ forbidden-apis = { module = "de.thetaphi:forbiddenapis", version.ref = "forbidde
 lint-api = { module = "com.android.tools.lint:lint-api", version.ref = "lint" }
 lint-regles = { module = "atelier:regles-lint", version = "1" }
 ktor-core = { module = "io.ktor:ktor-client-core", version = "3.6.3" }
+ktor-okhttp = { module = "io.ktor:ktor-client-okhttp", version = "3.6.3" }
 ktor-mock = { module = "io.ktor:ktor-client-mock", version = "3.6.3" }
 coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version = "1.11.0" }
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version = "1.13.0" }

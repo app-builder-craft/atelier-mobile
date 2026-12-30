@@ -169,9 +169,9 @@ internal class Contrat(
             sujet
         }
         val constructeur = if (multiple) {
-            "class Client internal constructor(private val fil: Fil<$sujetQualifie, Droit>) {"
+            "class Client internal constructor(private val fil: Fil<$sujetQualifie, Droit>, private val adresseService: String) {"
         } else {
-            service(sujet, ", " + q(base))
+            service(session, listOf(this))
         }
         return enTete(paquet, multiple) + """
             |
@@ -203,7 +203,7 @@ internal class Contrat(
             "Map", "Any", "Pair", "ActionSession", "Connexion", "Defi", "Reponse", "ValeurJson",
             "JsonElement", "JsonNull", "JsonObject", "JsonArray", "JsonPrimitive", "Serializable",
             "SerialName", "Optionnelle", "IntJson", "DoubleJson", "BooleanJson", "Union",
-            "ListSerializer", "MapSerializer"
+            "ListSerializer", "MapSerializer", "PieceJointe", "Conservation", "StockageSession"
         )
     }
 }
@@ -213,19 +213,52 @@ internal fun cheminValide(chemin: String) =
         it.matches(Regex("[A-Za-z0-9._~-]+")) && it !in setOf(".", "..")
     } && "//" !in chemin
 
-internal fun service(sujet: String, base: String = "") = """
-    |class Service private constructor(moteur: HttpClientEngine) {
-    |    internal companion object {
-    |        @JvmSynthetic
-    |        fun creer(moteur: HttpClientEngine) = Service(moteur)
-    |    }
-    |    private val fil = Fil<$sujet, Droit>(moteur$base)
-    |    val session: StateFlow<SessionActive<$sujet, Droit>?> = fil.session
-    |    val etape: StateFlow<EtapeConnexion?> = fil.etape
-    |    fun peut(droit: Droit): Boolean = fil.peut(droit)
-    |    @JvmSynthetic
-    |    internal fun fermerTransport() = fil.fermer()
-""".trimMargin()
+internal fun service(session: Session?, clients: List<Contrat>): String {
+    val sujet = session?.let { "${it.proprietaire.paquet}.${it.sujet}" } ?: "Nothing"
+    val adresses = clients.joinToString(", ") { "${q(it.identifiant)} to ${q(it.base)}" }
+    val conservation = if (session?.surAppareil == true) {
+        "stockage?.let { Conservation(it, ${session.serialiseur}, adresses) }"
+    } else {
+        "null"
+    }
+    val reprise = session?.appelReprise?.let {
+        "suspend fun actualiserSession() = $it"
+    }.orEmpty()
+    val repriseAutomatique = if (session?.appelReprise != null) {
+        "if (session.value?.droitsVerifies == false) actualiserSession()"
+    } else {
+        ""
+    }
+    return """
+        |class Service private constructor(
+        |    moteur: HttpClientEngine,
+        |    private val adresses: Map<String, String>,
+        |    stockage: StockageSession?
+        |) {
+        |    companion object {
+        |        private val adressesParDefaut = mapOf($adresses)
+        |        val appareil: Boolean = ${session?.surAppareil == true}
+        |        @JvmSynthetic
+        |        internal fun creer(moteur: HttpClientEngine) = raccorder(moteur, emptyMap(), null)
+        |
+        |        @JvmSynthetic
+        |        fun raccorder(moteur: HttpClientEngine, adresses: Map<String, String>, stockage: StockageSession?): Service {
+        |            require(adresses.keys.all { it in adressesParDefaut })
+        |            return Service(moteur, adressesParDefaut + adresses, stockage)
+        |        }
+        |    }
+        |    private val fil = Fil<$sujet, Droit>(moteur, $conservation)
+        |    val session: StateFlow<SessionActive<$sujet, Droit>?> = fil.session
+        |    val etape: StateFlow<EtapeConnexion?> = fil.etape
+        |    fun peut(droit: Droit): Boolean = fil.peut(droit)
+        |    suspend fun fermerSession() = fil.oublier()
+        |    $reprise
+        |    @JvmSynthetic
+        |    suspend fun reprendreSession() { $repriseAutomatique }
+        |    @JvmSynthetic
+        |    internal fun fermerTransport() = fil.fermer()
+    """.trimMargin()
+}
 
 internal fun enTete(paquet: String, importeMoteur: Boolean = false) = """
     |@file:kotlinx.serialization.UseSerializers(

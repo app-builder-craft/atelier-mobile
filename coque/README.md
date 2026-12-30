@@ -13,7 +13,7 @@ Par exemple, `Accueil(donneesFictives, surAide = { navigateur.openUri(urlAide) }
 délègue l’ouverture au navigateur avec `LocalUriHandler.current`.
 
 Le module `moteur` est réservé à l’atelier. Utilisez son API publique quand elle
-existe. Confiez-lui le réseau, y compris les médias distants, et l’accès aux
+existe. Confiez au raccord Android le réseau, y compris les médias distants, et l’accès aux
 fichiers, préférences, bases et contenus du téléphone. Vous pouvez choisir une
 photo, transmettre son `Uri`, ouvrir un lien, partager, formater une date et
 conserver l’état de l’écran avec `rememberSaveable` ou `ViewModel`. Le moteur
@@ -38,13 +38,21 @@ les autres dans le rapport texte dont elle donne le chemin.
 
 L’atelier place les contrats dans `moteur/contrats/<nom>.json`. Gradle
 fabrique les clients, les modèles et les droits à chaque changement.
-L’écran reçoit `Service` et appelle ses fonctions `suspend` depuis un
-`ViewModel` ou une coroutine liée à l’écran. Avec plusieurs contrats,
-utilisez `service.reservations.reserver(Demande(...))` et le paquet du service.
+À l’entrée de l’application, appelez `context.obtenirService()` (import
+`atelier.mobile.android.obtenirService`) depuis une coroutine et transmettez
+le `Service` obtenu à l’écran ou au `ViewModel`. Il est commun à toute
+l’application. Avec plusieurs contrats, utilisez
+`service.reservations.reserver(Demande(...))` et le paquet du service.
 
-Construisez les formulaires avec les champs et les `Fichier` attendus.
-Un téléchargement renvoie un `Fichier` avec les octets, le type MIME et
-le nom fourni par le serveur.
+Passez l’`Uri` du sélecteur de photos à `context.lirePhoto(uri)`. Le résultat
+est une `PieceJointe` à passer au formulaire ou à l’opération de dépôt.
+Présentez un échec si la préparation renvoie `null`. Le raccord lit la
+photo au moment de l’envoyer, avec une limite de 10 Mio par photo.
+Un téléchargement renvoie un `Fichier` (jusqu’à 16 Mio). Lancez
+`ActivityResultContracts.CreateDocument(fichier.type)` avec `fichier.nom`
+comme nom proposé, puis transmettez l’`Uri` choisi et le fichier à
+`context.enregistrerFichier(uri, fichier)`. Les deux fonctions sont
+dans `atelier.mobile.android`.
 
 ```kotlin
 suspend fun reserver(service: Service, creneau: String) =
@@ -68,8 +76,28 @@ Le journal de fabrication explique chaque opération écartée.
 `moteur/session.json` décrit la session commune. Observez `service.session`
 pour la personne, l’arbre de menu et les droits, et `service.etape` pour
 afficher la saisie d’un code ou une obligation avant de continuer. Utilisez
-`service.peut(Droit.RESERVATIONS_CREER)` pour présenter une action. Le
-raccordement réseau Android est réservé à l’atelier.
+`service.peut(Droit.RESERVATIONS_CREER)` pour présenter une action.
+
+`stockage` vaut `"memoire"` par défaut. Pour `"appareil"`, déclarez aussi
+`"refresh": {"operation_ref": {"operation_id": "sessionCourante"}}` dans
+`session.json` (avec les identifiants et champs de producteur requis par
+la version du protocole). Cette opération est un GET Bearer authentifié
+sans arguments, qui rend une projection de session complète, jeton compris.
+Au démarrage, l’aperçu chiffré rend la personne et le menu dès l’obtention
+du service. Tant que `session.droitsVerifies` est faux, attendez la
+réponse serveur avant de proposer une action protégée. Après une coupure,
+l’écran peut appeler `service.actualiserSession()`. Un 401 efface l’aperçu.
+Utilisez la sortie prévue par le protocole, ou `service.fermerSession()`
+pour une sortie locale.
+
+### Construire pour un service local
+
+Les contrats portent les adresses HTTPS de publication. Avec un contrat
+`port.json`, passez `-PadresseLocale.port=http://10.0.2.2:8080` à Gradle
+pour joindre la machine hôte depuis l’émulateur en debug. Sur un téléphone
+de mise au point, `127.0.0.1` est aussi accepté avec un port relié par
+`adb reverse`. Les variantes release utilisent les adresses des contrats.
+La permission `INTERNET` est fournie par le raccord lorsqu’il y a un contrat.
 
 ## Dépendances
 
@@ -78,6 +106,7 @@ raccordement réseau Android est réservé à l’atelier.
 - Compose Foundation fournit la disposition, les marges et le thème système.
 - Compose UI fournit les modificateurs et l’accès Compose aux ressources Android.
 - Material 3 fournit le thème clair et sombre, la surface et la typographie.
+- OkHttp assure le transport Android des clients Ktor lorsqu’un contrat est présent.
 - JUnit exécute les essais sur la JVM, sans appareil.
 - ktlint vérifie et corrige le format des sources et scripts Kotlin.
 - Forbidden APIs contrôle les références réseau et stockage dans le bytecode de l’interface.

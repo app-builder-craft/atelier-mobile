@@ -9,7 +9,19 @@ private val emplacement = Regex("\\{([A-Za-z_][A-Za-z_0-9.-]*)}")
 internal fun Contrat.operation(op: JsonObject): String {
     val id = op.txt("id")
     val fonction = membre(id)
-    require(id !in setOf("session", "etape", "peut", "fermerTransport", "fil")) {
+    require(
+        id !in
+            setOf(
+                "session",
+                "etape",
+                "peut",
+                "fermerTransport",
+                "fil",
+                "fermerSession",
+                "actualiserSession",
+                "reprendreSession"
+            )
+    ) {
         "nom réservé : $id"
     }
     val role = session?.role(this, id)
@@ -43,7 +55,10 @@ internal fun Contrat.operation(op: JsonObject): String {
         val type = type(ref)
         val position = param.txt("in")
         val nomArgument = if (nomsRepetees.getValue(cle) > 1 ||
-            ("body" in requete && cle in setOf("corps", "nom", "octets", "code", "reference"))
+            (
+                "body" in requete &&
+                    cle in setOf("corps", "nom", "octets", "code", "reference", "fichier")
+                )
         ) {
             val prefixe = if (position == "path") "chemin" else "requete"
             prefixe + cle.replaceFirstChar(Char::uppercaseChar)
@@ -100,6 +115,7 @@ internal fun Contrat.operation(op: JsonObject): String {
         if (position < chemin.length) add(q(chemin.substring(position)))
     }.joinToString(" + ")
 
+    var pieceSimple = false
     val contenu = requete["body"]?.let {
         val corps = it as JsonObject
         val modele = modeles.getValue(corps.txt("model_id"))
@@ -128,9 +144,9 @@ internal fun Contrat.operation(op: JsonObject): String {
                     "multipart : objet à champs déclarés requis"
                 }
                 if (obligatoire && modele.binaireSimple()) {
-                    argument("nom", "String")
-                    argument("octets", "ByteArray")
-                    "piece(${q(modele.champs().single().txt("name"))}, nom, octets)"
+                    argument("fichier", "PieceJointe")
+                    pieceSimple = true
+                    "formulaire(${q(modele.champs().single().txt("name"))} to fichier)"
                 } else {
                     val n = utiliser(modele.txt("id"), json = false)
                     argument("corps", n + if (obligatoire) "" else "? = null")
@@ -177,7 +193,13 @@ internal fun Contrat.operation(op: JsonObject): String {
     val types = branches.map { it.first }.distinct()
     accepte(types.size == 1) { "succès de types différents : $types" }
     val signature = arguments.entries.joinToString(", ") { "${it.key}: ${it.value}" }
-    val adresse = if (multiple) "adresse = ${q(base)}, " else ""
+    val adresse = if (multiple) {
+        "this.adresseService"
+    } else {
+        "this.adresses.getValue(${q(
+            identifiant
+        )})"
+    }
     val action = role?.action?.let { "action = $it, " }.orEmpty()
     val motiver = motiver(id, responses)
     val preparation = if (contenu != "null" || query.isNotEmpty()) {
@@ -198,12 +220,23 @@ internal fun Contrat.operation(op: JsonObject): String {
     }
     val rep = if ("rep." in decoder) "rep" else "_"
     val resultat = if (decoder == "Unit") "{}" else "{ $rep ->\n        $decoder\n    }"
+    val surcharge = if (pieceSimple) {
+        val autres = arguments.filterKeys { it != membre("fichier") }
+        val parametresOctets = (
+            autres.map { "${it.key}: ${it.value}" } +
+                listOf("nom: String", "octets: ByteArray")
+            ).joinToString(", ")
+        val transfert = (autres.keys + "Fichier(nom, octets)").joinToString(", ")
+        "\n\nsuspend fun $fonction($parametresOctets) = $fonction($transfert)"
+    } else {
+        ""
+    }
     return """
         |suspend fun $fonction($signature): ResultatAppel<${types.single()}, Motif> =
         |    fil.appel(${q(op.txt("method"))}, { $cheminKotlin }, $droit, ${role?.sortie == true},
-        |        Motif.SansMotif, $motiver, $adresse${action}statutAttendu = $simple$preparation,
+        |        Motif.SansMotif, $motiver, adresse = $adresse, ${action}statutAttendu = $simple$preparation,
         |    ) $resultat
-    """.trimMargin()
+    """.trimMargin() + surcharge
 }
 
 private fun Contrat.succes(rep: JsonObject, role: RoleSession?): Pair<String, String> {

@@ -5,30 +5,35 @@ import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.prepareRequest
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsBytes
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.ParametersBuilder
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentType
+import io.ktor.utils.io.readBuffer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.io.readByteArray
 
-internal class Fil<P, D>(moteur: HttpClientEngine, private val base: String = "") {
+internal class Fil<P, D>(moteur: HttpClientEngine, private val conservation: Conservation<P, D>?) {
     private val http = HttpClient(moteur) {
         followRedirects = false
         expectSuccess = false
     }
     private val verrou = Mutex()
-    private val vue = MutableStateFlow<SessionActive<P, D>?>(null)
+    private var connexion = conservation?.lire()
+    private val vue = MutableStateFlow(connexion?.vue)
     private val progression = MutableStateFlow<EtapeConnexion?>(null)
     val session = vue.asStateFlow()
     val etape = progression.asStateFlow()
-    private var connexion: Connexion<P, D>? = null
     private var defi: Defi? = null
     private var generation = 0L
 
@@ -36,7 +41,20 @@ internal class Fil<P, D>(moteur: HttpClientEngine, private val base: String = ""
 
     fun fermer() = http.close()
 
-    private fun remplacer(nouvelle: Connexion<P, D>?, attente: Defi? = null) {
+    suspend fun oublier() = verrou.withLock { remplacer(null) }
+
+    private suspend fun remplacer(nouvelle: Connexion<P, D>?, attente: Defi? = null) {
+        if (conservation == null) {
+            publier(nouvelle, attente)
+        } else {
+            withContext(Dispatchers.IO + NonCancellable) {
+                conservation.enregistrer(nouvelle)
+                publier(nouvelle, attente)
+            }
+        }
+    }
+
+    private fun publier(nouvelle: Connexion<P, D>?, attente: Defi?) {
         connexion = nouvelle
         defi = attente
         generation++
@@ -52,7 +70,7 @@ internal class Fil<P, D>(moteur: HttpClientEngine, private val base: String = ""
         fermer: Boolean,
         sansMotif: M,
         motiver: (Int, String) -> M,
-        adresse: String = base,
+        adresse: String,
         action: ActionSession = ActionSession(),
         statutAttendu: Int?,
         preparer: (
@@ -76,7 +94,11 @@ internal class Fil<P, D>(moteur: HttpClientEngine, private val base: String = ""
             if (requis != null) {
                 if (avant == null) return ResultatAppel.SessionFermee
                 val etapeCourante = avant.etapes.firstOrNull()
-                if (!fermer && etapeCourante != action.etape) return ResultatAppel.SessionFermee
+                if (!fermer && !action.actualiser &&
+                    (!avant.vue.droitsVerifies || etapeCourante != action.etape)
+                ) {
+                    return ResultatAppel.SessionFermee
+                }
                 if (!avant.vue.autorise(requis)) return ResultatAppel.DroitManquant
             }
             avant to generation
@@ -110,7 +132,10 @@ internal class Fil<P, D>(moteur: HttpClientEngine, private val base: String = ""
                             true
                         }
                         if (!encoreCourante) return@execute ResultatAppel.SessionFermee
-                        val octets = rep.bodyAsBytes()
+                        val limite = 16L * 1024 * 1024 + 1
+                        val paquet = rep.bodyAsChannel().readBuffer(limite)
+                        require(paquet.size < limite)
+                        val octets = paquet.readByteArray()
                         val lue = Reponse<P, D>(
                             code,
                             rep.contentType()?.withoutParameters()?.toString(),

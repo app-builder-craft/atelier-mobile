@@ -1,5 +1,6 @@
 package atelier.mobile.moteur
 
+import io.ktor.client.request.forms.InputProvider
 import io.ktor.client.request.forms.MultiPartFormDataContent
 import io.ktor.client.request.forms.formData
 import io.ktor.http.ContentDisposition
@@ -9,6 +10,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.ParametersBuilder
 import io.ktor.http.content.TextContent
 import io.ktor.http.encodeURLParameter
+import kotlinx.io.asSource
+import kotlinx.io.buffered
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.json.JsonArray
@@ -192,20 +195,22 @@ internal fun formulaire(vararg champs: Pair<String, Any?>) = MultiPartFormDataCo
 
                 is Iterable<*> -> valeur.filterNotNull().forEach { ajouter(cle, it) }
 
-                is Fichier -> {
+                is PieceJointe -> {
                     val nom = requireNotNull(valeur.nom)
                     require(nom.isNotBlank() && nom.none { it.isISOControl() || it in "\"\\/" })
-                    append(
-                        cle,
-                        valeur.octets,
-                        Headers.build {
-                            append(HttpHeaders.ContentDisposition, "filename=\"$nom\"")
-                            append(
-                                HttpHeaders.ContentType,
-                                ContentType.parse(valeur.type).toString()
-                            )
-                        }
-                    )
+                    val entetes = Headers.build {
+                        append(HttpHeaders.ContentDisposition, "filename=\"$nom\"")
+                        append(HttpHeaders.ContentType, ContentType.parse(valeur.type).toString())
+                    }
+                    when (valeur) {
+                        is Fichier -> append(cle, valeur.octets, entetes)
+
+                        is PieceJointe.Flux -> append(
+                            cle,
+                            InputProvider { valeur.ouvrir().asSource().buffered() },
+                            entetes
+                        )
+                    }
                 }
 
                 is JsonPrimitive -> append(cle, if (valeur == JsonNull) "null" else valeur.content)
@@ -216,9 +221,6 @@ internal fun formulaire(vararg champs: Pair<String, Any?>) = MultiPartFormDataCo
         champs.forEach { (cle, valeur) -> if (valeur != null) ajouter(cle, valeur) }
     }
 )
-
-internal fun piece(cle: String, nom: String, octets: ByteArray) =
-    formulaire(cle to Fichier(nom, octets))
 
 internal fun corpsDefi(
     cle: String,

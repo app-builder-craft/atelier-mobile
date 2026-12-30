@@ -1,5 +1,6 @@
 package atelier.mobile.moteur
 
+import java.io.InputStream
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -28,11 +29,19 @@ sealed interface Champ<out T> {
     class Present<T>(val valeur: T?) : Champ<T>
 }
 
-class Fichier(
-    val nom: String?,
-    val octets: ByteArray,
-    val type: String = "application/octet-stream"
-)
+sealed class PieceJointe(val nom: String?, val type: String) {
+    internal class Flux(nom: String, type: String, val ouvrir: () -> InputStream) :
+        PieceJointe(nom, type)
+
+    companion object {
+        @JvmSynthetic
+        fun depuisFlux(nom: String, type: String, ouvrir: () -> InputStream): PieceJointe =
+            Flux(nom, type, ouvrir)
+    }
+}
+
+class Fichier(nom: String?, val octets: ByteArray, type: String = "application/octet-stream") :
+    PieceJointe(nom, type)
 
 sealed interface EtapeConnexion {
     class CodeRecu internal constructor(val dureeSecondes: Long?, val delaiSecondes: Long? = null) :
@@ -54,7 +63,8 @@ class Menu internal constructor(
 class SessionActive<out P, out D> internal constructor(
     val personne: P,
     menu: List<Menu>,
-    droits: Set<D>
+    droits: Set<D>,
+    val droitsVerifies: Boolean = true
 ) {
     private val menuRecu = menu.toList()
     private val droitsRecus = droits.toSet()

@@ -5,6 +5,12 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 
 internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
+    val surAppareil = when (doc.option("stockage") ?: "memoire") {
+        "memoire" -> false
+        "appareil" -> true
+        else -> error("stockage : memoire ou appareil attendu")
+    }
+
     private val version = doc.txt("schema_version")
     private val complet = "storage" in doc || "protected_operations" in doc || version == "1.1.0"
 
@@ -62,6 +68,12 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
         champ(proprietaire, modele, sujet)
     }
     val sujet = type(sujetRef)
+    val serialiseur = "${proprietaire.paquet}.$sujet.serializer()"
+    private val reprise = doc["refresh"]?.jsonObject?.let(::producteur)
+    val appelReprise = reprise?.let {
+        val client = if (it.op.contrat.multiple) "${membre(it.op.contrat.identifiant)}." else ""
+        "$client${membre(it.op.id)}()"
+    }
     private val etapes = if (complet ||
         "stages" in doc
     ) {
@@ -128,6 +140,27 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
                         }.orEmpty()
                         "run { ${test}rep.terminer() }"
                     }
+                })
+            )
+        }
+        require(!surAppareil || reprise != null) { "stockage appareil : refresh obligatoire" }
+        reprise?.let {
+            it.op.exigerAcces("authenticated")
+            val operation = it.op.operation
+            val requete = operation.obj("request")
+            require(
+                operation.txt("method") == "GET" && requete.liste("parameters").isEmpty() &&
+                    "body" !in requete && operation.liste("responses").count { rep ->
+                        rep.txt("outcome") == "success"
+                    } == 1
+            ) { "refresh : GET sans arguments et à succès unique requis" }
+            require(verifierProjection(it.op.contrat, it.modele) == sujetRef) {
+                "projection de refresh incompatible avec le sujet"
+            }
+            ajouter(
+                it.op,
+                RoleSession(action = "ActionSession(actualiser = true)", reponse = { c, _, brut ->
+                    "rep.ouvrir(${projectionDepuis(c)}(${requireNotNull(brut)}))"
                 })
             )
         }

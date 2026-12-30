@@ -64,7 +64,11 @@ abstract class Produire : DefaultTask() {
             require(
                 clients.none {
                     it.identifiant in
-                        setOf("session", "etape", "fil", "creer", "peut", "fermerTransport")
+                        setOf(
+                            "session", "etape", "fil", "creer", "peut", "fermerTransport",
+                            "adresses", "raccorder", "appareil", "fermerSession",
+                            "actualiserSession", "reprendreSession"
+                        )
                 }
             ) {
                 "nom de service réservé"
@@ -101,10 +105,11 @@ abstract class Produire : DefaultTask() {
 }
 
 private fun entree(clients: List<Contrat>, session: Session?, droits: Map<String, String>): String {
-    val sujet = session?.let { "${it.proprietaire.paquet}.${it.sujet}" } ?: "Nothing"
     val declarations = clients.joinToString("\n    ") {
-        "val ${membre(it.identifiant)} = ${it.paquet}.Client(fil)"
+        "val ${membre(
+            it.identifiant
+        )} = ${it.paquet}.Client(fil, adresses.getValue(${q(it.identifiant)}))"
     }
     return enTete("atelier.mobile.moteur") + enumDroits(droits) +
-        "\n${service(sujet)}\n    $declarations\n}\n"
+        "\n${service(session, clients)}\n    $declarations\n}\n"
 }
