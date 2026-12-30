@@ -154,7 +154,9 @@ if ($service eq "lucioles") {
         [$fil, 'connectTimeoutMillis = 15_000', "connectTimeoutMillis = 15_000\n            requestTimeoutMillis = 15_000"]);
     mutant("silence sans délai", "transport/muet",
         [$fil, 'socketTimeoutMillis = 15_000', 'socketTimeoutMillis = 30_000']);
-    mutant("relance OkHttp", "transport/sans-relance", [$transport, 'isOneShot() = true', 'isOneShot() = false']);
+    mutant("relance OkHttp", "transport/sans-relance",
+        [$transport, 'isOneShot() = true', 'isOneShot() = false'], [$transport, 'connexions.evictAll()', '']);
+    mutant("écriture sur connexion inactive", "transport/ecriture-apres-pause", [$transport, 'connexions.evictAll()', '']);
     mutant("renvoi sur 503", "transport/503-sans-relance",
         [$transport, 'isOneShot() = true', 'isOneShot() = false']);
     mutant("lecture jamais rejouée", "transport/lecture-apres-pause",

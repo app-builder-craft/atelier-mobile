@@ -12,3 +12,17 @@ Il est repris de l'[atelier front](https://github.com/app-builder-craft/atelier-
 6. L'application suit le service quand il change.
 
 Ce que fait une application vient toujours de son besoin, jamais de l'atelier. Ce dépôt ne contient aucune application : ses essais utilisent des exemples inventés.
+
+`./verifier-aides-google` compare les copies épinglées au dépôt Google et affiche
+les écarts. Les chemins et les arbres épinglés sont dans le guide de la coque.
+La mise à jour se fait après revue et construction.
+
+Pour afficher une image distante, si le contrat propose une réponse binaire
+`image/png` ou `image/jpeg`, le moteur renvoie déjà un `Fichier`. L’interface
+peut décoder ses octets hors du fil principal, à la taille utile, puis afficher
+le bitmap avec Compose. Le téléchargement entier tient en mémoire. Si le
+service fournit seulement une URL, le plus petit ajout est une opération
+binaire par identifiant dans le contrat du service. Le raccord garde ainsi la
+maîtrise de l’origine. Si le service ne peut fournir cette opération, le raccord
+Android devrait lire ces URL sur les origines déclarées, avec une limite d’octets
+et une vérification du type avant de rendre un `Fichier`.

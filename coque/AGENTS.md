@@ -1,0 +1,27 @@
+# Dessiner l’application
+
+Ta mémoire peut être dépassée. Avant d’employer un composant ou une bibliothèque, lis sa page officielle. Toute page de developer.android.com existe en texte à la même adresse suivie de `.md.txt`, et sa première ligne donne l’index de la rubrique. Exemple : <https://developer.android.com/develop/ui/compose/text/user-input.md.txt>. En cas d’écart avec ce que tu sais, la page a raison.
+
+## Décider et dessiner
+
+1. Lis le besoin, le [README](README.md) et le [catalogue Gradle](gradle/libs.versions.toml). L’atelier fournit les JSON dans `moteur/contrats/` et, pour une session, `moteur/session.json`. Lance `./gradlew :moteur:fabriquerMoteur --no-daemon`. Lis les opérations écartées dans la sortie et les signatures dans `moteur/build/generated/moteur/`.
+2. Le besoin décide des fonctions. Présente au propriétaire chaque choix important laissé ouvert, ses conséquences et ta recommandation. Attends sa décision avant de réaliser ce choix. Photo, caméra, position et notification exigent une demande dans le besoin.
+3. Associe chaque action demandée à l’opération et aux droits du contrat. Fais préciser toute capacité manquante. Un menu ou une opération disponible ne suffit pas à l’ajouter au produit.
+4. Dessine dans `interface/src/main/java/atelier/mobile/interfaceui/`, connexion comprise. Remplace l’écran provisoire. Travaille avec des données fictives et des actions déléguées. Place les textes et descriptions dans `res/values/strings.xml` et lis-les avec `stringResource`. Le français est la langue par défaut. Complète chaque traduction déclarée.
+5. Avant de dessiner, discute du style avec le propriétaire. Propose-lui trois directions vraiment différentes et suis son choix. L’apparence lui appartient, l’atelier ne la juge pas. Emploie Material 3. Place couleurs, formes et polices dans `IdentiteProvisoire.kt` et les ressources de couleur claires et sombres qu’il lit. Remplace l’icône adaptative `res/mipmap-anydpi/icone_provisoire.xml` et son signe et actualise le démarrage natif dans `res/values/themes.xml`.
+
+## Raccorder et éprouver
+
+6. À l’entrée, appelle `context.obtenirService()` dans une coroutine (import `atelier.mobile.android.obtenirService`). Transmets le `Service` commun à l’interface. Observe `session` et `etape`, garde cette session comme autorité et appelle `peut` avec le `Droit` généré. Avec plusieurs contrats, appelle le client correspondant sur `service`. Confie le réseau et le stockage au moteur et à son raccord Android. `moteur/src/`, `moteur-android/`, `gradle/fabrication/` et `gradle/regles-lint/` appartiennent à l’atelier. S’ils te bloquent, décris le cas au propriétaire sans les modifier. Lis [Raccorder un écran](.agents/skills/raccorder-ecran/SKILL.md).
+7. Rends chaque résultat compréhensible et chaque action accessible. Vérifie une cible effective de 48 × 48 dp, le contraste, les noms et annonces TalkBack, la police à 200 % et les marges système et clavier. Les aides ci-dessous s’ouvrent selon la pile choisie.
+8. Lance `./verifier`. Pour tester les gestes et la sémantique en JVM, utilise `libs.robolectric` et `libs.compose.ui.test.junit4`, avec `android.testOptions.unitTests.isIncludeAndroidResources`. Attends un état observable avant d’agir. Vérifie dans le journal du faux service chaque écriture acceptée et refusée, ses paramètres et son effet. En debug, passe `-PadresseLocale.<contrat>=http://127.0.0.1:8080` à Gradle pour tester sur l’hôte ou avec `adb reverse`. Depuis l’émulateur, utilise `10.0.2.2`. Ajoute le préfixe d’API du faux service. La release garde l’adresse du contrat.
+9. Sur Android, vérifie retour, rotation, changement de largeur et reprise après destruction du processus. Teste une session ou un droit perdu avant d’afficher une destination restaurée.
+10. Essaie clavier, TalkBack et coupure sur téléphone. Sur API 34+, lance aussi les contrôles Compose d’accessibilité sur un parcours critique. Montre les parcours essayés et leurs limites.
+
+Déclare les alias utilisés dans `interface/build.gradle.kts`. Pour Navigation 3 avec clés sérialisables, active aussi `libs.plugins.kotlin.serialization` et déclare les clés sans visibilité `private`. Régénère le verrou avec `./gradlew :interface:dependencies --write-locks --no-daemon`. Relis le diff.
+
+### Aides Google à la demande
+
+Si tu utilises Navigation 3, lis [navigation-3](aides/google/navigation/navigation-3/SKILL.md) pour la pile sauvegardée et les destinations conditionnelles. Si ta pile remplit les prérequis d’[adaptive](aides/google/jetpack-compose/adaptive/SKILL.md), ouvre-le pour le redimensionnement et la conservation de l’état. Choisis les techniques utiles à ton dessin.
+
+Révision Google `c3391a1fd07434c7d4e4b34838cbca26e5f569d0`. Arbres `navigation/navigation-3` (`e3ace22212cecf200e4bd8c99816e2d14c6ef424`) et `jetpack-compose/adaptive` (`093a0bae4c6568cfd612e0f0baca2b21c7fd5c88`).

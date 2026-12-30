@@ -1,0 +1,1431 @@
+{
+  "contract": {
+    "description": "Catalogue fictif d’instruments.",
+    "id": "luth",
+    "status": "reference",
+    "title": "Luth",
+    "version": "1.0.0"
+  },
+  "kind": "backend-contract",
+  "models": [
+    {
+      "description": "Entree",
+      "evidence": [
+        {
+          "locator": "#/components/schemas/Entree",
+          "source_id": "luth"
+        }
+      ],
+      "fields": [
+        {
+          "description": "Sans description dans la source : actions",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Entree/properties/actions",
+              "source_id": "luth"
+            }
+          ],
+          "name": "actions",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "items": {
+              "kind": "primitive",
+              "name": "string"
+            },
+            "kind": "array"
+          }
+        },
+        {
+          "description": "Sans description dans la source : chemin",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Entree/properties/chemin",
+              "source_id": "luth"
+            }
+          ],
+          "name": "chemin",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          }
+        },
+        {
+          "description": "Sans description dans la source : titre",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Entree/properties/titre",
+              "source_id": "luth"
+            }
+          ],
+          "name": "titre",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          }
+        }
+      ],
+      "id": "entree",
+      "kind": "object",
+      "status": "reference"
+    },
+    {
+      "description": "ErreurChamp",
+      "evidence": [
+        {
+          "locator": "#/components/schemas/ErreurChamp",
+          "source_id": "luth"
+        }
+      ],
+      "fields": [
+        {
+          "description": "Sans description dans la source : field",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/ErreurChamp/properties/field",
+              "source_id": "luth"
+            }
+          ],
+          "name": "field",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          }
+        },
+        {
+          "description": "Sans description dans la source : message",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/ErreurChamp/properties/message",
+              "source_id": "luth"
+            }
+          ],
+          "name": "message",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          }
+        }
+      ],
+      "id": "erreur-champ",
+      "kind": "object",
+      "status": "reference"
+    },
+    {
+      "description": "Groupe",
+      "evidence": [
+        {
+          "locator": "#/components/schemas/Groupe",
+          "source_id": "luth"
+        }
+      ],
+      "fields": [
+        {
+          "description": "Sans description dans la source : actions",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Groupe/properties/actions",
+              "source_id": "luth"
+            }
+          ],
+          "name": "actions",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "items": {
+              "kind": "primitive",
+              "name": "string"
+            },
+            "kind": "array"
+          }
+        },
+        {
+          "description": "Sans description dans la source : chemin",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Groupe/properties/chemin",
+              "source_id": "luth"
+            }
+          ],
+          "name": "chemin",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          }
+        },
+        {
+          "description": "Sans description dans la source : enfants",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Groupe/properties/enfants",
+              "source_id": "luth"
+            }
+          ],
+          "name": "enfants",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "items": {
+              "kind": "model",
+              "model_id": "entree"
+            },
+            "kind": "array"
+          }
+        },
+        {
+          "description": "Sans description dans la source : titre",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Groupe/properties/titre",
+              "source_id": "luth"
+            }
+          ],
+          "name": "titre",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          }
+        }
+      ],
+      "id": "groupe",
+      "kind": "object",
+      "status": "reference"
+    },
+    {
+      "description": "Identifiants",
+      "evidence": [
+        {
+          "locator": "#/components/schemas/Identifiants",
+          "source_id": "luth"
+        }
+      ],
+      "fields": [
+        {
+          "description": "Sans description dans la source : identifiant",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Identifiants/properties/identifiant",
+              "source_id": "luth"
+            }
+          ],
+          "name": "identifiant",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          }
+        },
+        {
+          "description": "Sans description dans la source : motDePasse",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Identifiants/properties/motDePasse",
+              "source_id": "luth"
+            }
+          ],
+          "name": "motDePasse",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          }
+        }
+      ],
+      "id": "identifiants",
+      "kind": "object",
+      "status": "reference"
+    },
+    {
+      "description": "Instrument",
+      "evidence": [
+        {
+          "locator": "#/components/schemas/Instrument",
+          "source_id": "luth"
+        }
+      ],
+      "fields": [
+        {
+          "description": "Sans description dans la source : famille",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Instrument/properties/famille",
+              "source_id": "luth"
+            }
+          ],
+          "name": "famille",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          }
+        },
+        {
+          "description": "Sans description dans la source : id",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Instrument/properties/id",
+              "source_id": "luth"
+            }
+          ],
+          "name": "id",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          }
+        },
+        {
+          "description": "Sans description dans la source : nom",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Instrument/properties/nom",
+              "source_id": "luth"
+            }
+          ],
+          "name": "nom",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          }
+        }
+      ],
+      "id": "instrument",
+      "kind": "object",
+      "status": "reference"
+    },
+    {
+      "description": "PageInstruments",
+      "evidence": [
+        {
+          "locator": "#/components/schemas/PageInstruments",
+          "source_id": "luth"
+        }
+      ],
+      "fields": [
+        {
+          "description": "Sans description dans la source : instruments",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/PageInstruments/properties/instruments",
+              "source_id": "luth"
+            }
+          ],
+          "name": "instruments",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "items": {
+              "kind": "model",
+              "model_id": "instrument"
+            },
+            "kind": "array"
+          }
+        },
+        {
+          "constraints": {
+            "minimum": 1
+          },
+          "description": "Sans description dans la source : suivante",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/PageInstruments/properties/suivante",
+              "source_id": "luth"
+            }
+          ],
+          "name": "suivante",
+          "nullable": true,
+          "required": true,
+          "type": {
+            "kind": "primitive",
+            "name": "integer"
+          }
+        }
+      ],
+      "id": "page-instruments",
+      "kind": "object",
+      "status": "reference"
+    },
+    {
+      "description": "Personne",
+      "evidence": [
+        {
+          "locator": "#/components/schemas/Personne",
+          "source_id": "luth"
+        }
+      ],
+      "fields": [
+        {
+          "description": "Sans description dans la source : nom",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Personne/properties/nom",
+              "source_id": "luth"
+            }
+          ],
+          "name": "nom",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          }
+        }
+      ],
+      "id": "personne",
+      "kind": "object",
+      "status": "reference"
+    },
+    {
+      "description": "Probleme",
+      "evidence": [
+        {
+          "locator": "#/components/schemas/Probleme",
+          "source_id": "luth"
+        }
+      ],
+      "fields": [
+        {
+          "description": "Sans description dans la source : errors",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Probleme/properties/errors",
+              "source_id": "luth"
+            }
+          ],
+          "name": "errors",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "items": {
+              "kind": "model",
+              "model_id": "erreur-champ"
+            },
+            "kind": "array"
+          }
+        },
+        {
+          "description": "Sans description dans la source : message",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Probleme/properties/message",
+              "source_id": "luth"
+            }
+          ],
+          "name": "message",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          }
+        },
+        {
+          "description": "Sans description dans la source : type",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Probleme/properties/type",
+              "source_id": "luth"
+            }
+          ],
+          "name": "type",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          }
+        }
+      ],
+      "id": "probleme",
+      "kind": "object",
+      "status": "reference"
+    },
+    {
+      "description": "Profil",
+      "evidence": [
+        {
+          "locator": "#/components/schemas/Profil",
+          "source_id": "luth"
+        }
+      ],
+      "fields": [
+        {
+          "description": "Sans description dans la source : chemins",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Profil/properties/chemins",
+              "source_id": "luth"
+            }
+          ],
+          "name": "chemins",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "items": {
+              "kind": "primitive",
+              "name": "string"
+            },
+            "kind": "array"
+          }
+        },
+        {
+          "description": "Sans description dans la source : menu",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Profil/properties/menu",
+              "source_id": "luth"
+            }
+          ],
+          "name": "menu",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "items": {
+              "kind": "model",
+              "model_id": "groupe"
+            },
+            "kind": "array"
+          }
+        },
+        {
+          "description": "Sans description dans la source : personne",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Profil/properties/personne",
+              "source_id": "luth"
+            }
+          ],
+          "name": "personne",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "kind": "model",
+            "model_id": "personne"
+          }
+        }
+      ],
+      "id": "profil",
+      "kind": "object",
+      "status": "reference"
+    },
+    {
+      "description": "SaisieInstrument",
+      "evidence": [
+        {
+          "locator": "#/components/schemas/SaisieInstrument",
+          "source_id": "luth"
+        }
+      ],
+      "fields": [
+        {
+          "description": "Sans description dans la source : famille",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/SaisieInstrument/properties/famille",
+              "source_id": "luth"
+            }
+          ],
+          "name": "famille",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          }
+        },
+        {
+          "description": "Sans description dans la source : nom",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/SaisieInstrument/properties/nom",
+              "source_id": "luth"
+            }
+          ],
+          "name": "nom",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          }
+        }
+      ],
+      "id": "saisie-instrument",
+      "kind": "object",
+      "status": "reference"
+    },
+    {
+      "description": "Session",
+      "evidence": [
+        {
+          "locator": "#/components/schemas/Session",
+          "source_id": "luth"
+        }
+      ],
+      "fields": [
+        {
+          "description": "Sans description dans la source : chemins",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Session/properties/chemins",
+              "source_id": "luth"
+            }
+          ],
+          "name": "chemins",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "items": {
+              "kind": "primitive",
+              "name": "string"
+            },
+            "kind": "array"
+          }
+        },
+        {
+          "description": "Sans description dans la source : jeton",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Session/properties/jeton",
+              "source_id": "luth"
+            }
+          ],
+          "name": "jeton",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          }
+        },
+        {
+          "description": "Sans description dans la source : menu",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Session/properties/menu",
+              "source_id": "luth"
+            }
+          ],
+          "name": "menu",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "items": {
+              "kind": "model",
+              "model_id": "groupe"
+            },
+            "kind": "array"
+          }
+        },
+        {
+          "description": "Sans description dans la source : personne",
+          "evidence": [
+            {
+              "locator": "#/components/schemas/Session/properties/personne",
+              "source_id": "luth"
+            }
+          ],
+          "name": "personne",
+          "nullable": false,
+          "required": true,
+          "type": {
+            "kind": "model",
+            "model_id": "personne"
+          }
+        }
+      ],
+      "id": "session",
+      "kind": "object",
+      "status": "reference"
+    }
+  ],
+  "operations": [
+    {
+      "access": {
+        "mode": "public",
+        "permissions": [],
+        "security_scheme_ids": []
+      },
+      "description": "Ouvrir la session.",
+      "evidence": [
+        {
+          "locator": "#/paths//connexion/post",
+          "source_id": "luth"
+        }
+      ],
+      "id": "entrer",
+      "method": "POST",
+      "path": "/connexion",
+      "request": {
+        "body": {
+          "evidence": [
+            {
+              "locator": "#/paths//connexion/post/requestBody",
+              "source_id": "luth"
+            }
+          ],
+          "media_types": [
+            "application/json"
+          ],
+          "model_id": "identifiants",
+          "required": true
+        },
+        "parameters": []
+      },
+      "responses": [
+        {
+          "body": {
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "locator": "#/paths//connexion/post/responses/200/content/application/json",
+                "source_id": "luth"
+              }
+            ],
+            "media_type": "application/json",
+            "model_id": "session"
+          },
+          "description": "Session ouverte",
+          "evidence": [
+            {
+              "locator": "#/paths//connexion/post/responses/200",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "success",
+          "status": 200
+        },
+        {
+          "description": "Identifiants refusés",
+          "evidence": [
+            {
+              "locator": "#/paths//connexion/post/responses/401",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "error",
+          "status": 401
+        }
+      ],
+      "service_id": "luth",
+      "status": "reference"
+    },
+    {
+      "access": {
+        "mode": "authenticated",
+        "permissions": [],
+        "security_scheme_ids": [
+          "session"
+        ]
+      },
+      "description": "Chercher par nom, quatre résultats par page.",
+      "evidence": [
+        {
+          "locator": "#/paths//instruments/get",
+          "source_id": "luth"
+        }
+      ],
+      "id": "chercher",
+      "method": "GET",
+      "path": "/instruments",
+      "request": {
+        "parameters": [
+          {
+            "description": "Sans description dans la source : nom",
+            "evidence": [
+              {
+                "locator": "#/paths//instruments/get/parameters/0",
+                "source_id": "luth"
+              }
+            ],
+            "in": "query",
+            "name": "nom",
+            "required": false,
+            "type": {
+              "kind": "primitive",
+              "name": "string"
+            }
+          },
+          {
+            "constraints": {
+              "minimum": 1
+            },
+            "description": "Sans description dans la source : page",
+            "evidence": [
+              {
+                "locator": "#/paths//instruments/get/parameters/1",
+                "source_id": "luth"
+              }
+            ],
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "type": {
+              "kind": "primitive",
+              "name": "integer"
+            }
+          }
+        ]
+      },
+      "responses": [
+        {
+          "body": {
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "locator": "#/paths//instruments/get/responses/200/content/application/json",
+                "source_id": "luth"
+              }
+            ],
+            "media_type": "application/json",
+            "model_id": "page-instruments"
+          },
+          "description": "Page ordonnée par identifiant",
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/get/responses/200",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "success",
+          "status": 200
+        },
+        {
+          "description": "Page invalide",
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/get/responses/400",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "error",
+          "status": 400
+        },
+        {
+          "description": "Session fermée",
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/get/responses/401",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "error",
+          "status": 401
+        }
+      ],
+      "service_id": "luth",
+      "status": "reference"
+    },
+    {
+      "access": {
+        "mode": "authorized",
+        "permissions": [
+          "/catalogue#creer"
+        ],
+        "security_scheme_ids": [
+          "session"
+        ]
+      },
+      "description": "Créer un instrument.",
+      "evidence": [
+        {
+          "locator": "#/paths//instruments/post",
+          "source_id": "luth"
+        }
+      ],
+      "id": "creer",
+      "method": "POST",
+      "path": "/instruments",
+      "request": {
+        "body": {
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/post/requestBody",
+              "source_id": "luth"
+            }
+          ],
+          "media_types": [
+            "application/json"
+          ],
+          "model_id": "saisie-instrument",
+          "required": true
+        },
+        "parameters": []
+      },
+      "responses": [
+        {
+          "body": {
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "locator": "#/paths//instruments/post/responses/201/content/application/json",
+                "source_id": "luth"
+              }
+            ],
+            "media_type": "application/json",
+            "model_id": "instrument"
+          },
+          "description": "Fiche enregistrée",
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/post/responses/201",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "success",
+          "status": 201
+        },
+        {
+          "description": "Session fermée",
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/post/responses/401",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "error",
+          "status": 401
+        },
+        {
+          "description": "Droit absent",
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/post/responses/403",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "error",
+          "status": 403
+        },
+        {
+          "body": {
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "locator": "#/paths//instruments/post/responses/422/content/application/problem+json",
+                "source_id": "luth"
+              }
+            ],
+            "media_type": "application/problem+json",
+            "model_id": "probleme"
+          },
+          "description": "Saisie refusée",
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/post/responses/422",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "error",
+          "status": 422
+        }
+      ],
+      "service_id": "luth",
+      "status": "reference"
+    },
+    {
+      "access": {
+        "mode": "authenticated",
+        "permissions": [],
+        "security_scheme_ids": [
+          "session"
+        ]
+      },
+      "description": "Lire la fiche par identifiant.",
+      "evidence": [
+        {
+          "locator": "#/paths//instruments/{id}/get",
+          "source_id": "luth"
+        }
+      ],
+      "id": "consulter",
+      "method": "GET",
+      "path": "/instruments/{id}",
+      "request": {
+        "parameters": [
+          {
+            "description": "Sans description dans la source : id",
+            "evidence": [
+              {
+                "locator": "#/paths//instruments/{id}/get/parameters/0",
+                "source_id": "luth"
+              }
+            ],
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "type": {
+              "kind": "primitive",
+              "name": "string"
+            }
+          }
+        ]
+      },
+      "responses": [
+        {
+          "body": {
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "locator": "#/paths//instruments/{id}/get/responses/200/content/application/json",
+                "source_id": "luth"
+              }
+            ],
+            "media_type": "application/json",
+            "model_id": "instrument"
+          },
+          "description": "Fiche",
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/{id}/get/responses/200",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "success",
+          "status": 200
+        },
+        {
+          "description": "Session fermée",
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/{id}/get/responses/401",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "error",
+          "status": 401
+        },
+        {
+          "description": "Instrument inconnu",
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/{id}/get/responses/404",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "error",
+          "status": 404
+        }
+      ],
+      "service_id": "luth",
+      "status": "reference"
+    },
+    {
+      "access": {
+        "mode": "authorized",
+        "permissions": [
+          "/catalogue#modifier"
+        ],
+        "security_scheme_ids": [
+          "session"
+        ]
+      },
+      "description": "Modifier un instrument.",
+      "evidence": [
+        {
+          "locator": "#/paths//instruments/{id}/put",
+          "source_id": "luth"
+        }
+      ],
+      "id": "modifier",
+      "method": "PUT",
+      "path": "/instruments/{id}",
+      "request": {
+        "body": {
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/{id}/put/requestBody",
+              "source_id": "luth"
+            }
+          ],
+          "media_types": [
+            "application/json"
+          ],
+          "model_id": "saisie-instrument",
+          "required": true
+        },
+        "parameters": [
+          {
+            "description": "Sans description dans la source : id",
+            "evidence": [
+              {
+                "locator": "#/paths//instruments/{id}/put/parameters/0",
+                "source_id": "luth"
+              }
+            ],
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "type": {
+              "kind": "primitive",
+              "name": "string"
+            }
+          }
+        ]
+      },
+      "responses": [
+        {
+          "body": {
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "locator": "#/paths//instruments/{id}/put/responses/200/content/application/json",
+                "source_id": "luth"
+              }
+            ],
+            "media_type": "application/json",
+            "model_id": "instrument"
+          },
+          "description": "Fiche enregistrée",
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/{id}/put/responses/200",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "success",
+          "status": 200
+        },
+        {
+          "description": "Session fermée",
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/{id}/put/responses/401",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "error",
+          "status": 401
+        },
+        {
+          "description": "Droit absent",
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/{id}/put/responses/403",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "error",
+          "status": 403
+        },
+        {
+          "description": "Instrument inconnu",
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/{id}/put/responses/404",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "error",
+          "status": 404
+        },
+        {
+          "body": {
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "locator": "#/paths//instruments/{id}/put/responses/422/content/application/problem+json",
+                "source_id": "luth"
+              }
+            ],
+            "media_type": "application/problem+json",
+            "model_id": "probleme"
+          },
+          "description": "Saisie refusée",
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/{id}/put/responses/422",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "error",
+          "status": 422
+        }
+      ],
+      "service_id": "luth",
+      "status": "reference"
+    },
+    {
+      "access": {
+        "mode": "authorized",
+        "permissions": [
+          "/catalogue#supprimer"
+        ],
+        "security_scheme_ids": [
+          "session"
+        ]
+      },
+      "description": "Supprimer un instrument.",
+      "evidence": [
+        {
+          "locator": "#/paths//instruments/{id}/delete",
+          "source_id": "luth"
+        }
+      ],
+      "id": "supprimer",
+      "method": "DELETE",
+      "path": "/instruments/{id}",
+      "request": {
+        "parameters": [
+          {
+            "description": "Sans description dans la source : id",
+            "evidence": [
+              {
+                "locator": "#/paths//instruments/{id}/delete/parameters/0",
+                "source_id": "luth"
+              }
+            ],
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "type": {
+              "kind": "primitive",
+              "name": "string"
+            }
+          }
+        ]
+      },
+      "responses": [
+        {
+          "description": "Fiche supprimée",
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/{id}/delete/responses/204",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "success",
+          "status": 204
+        },
+        {
+          "description": "Session fermée",
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/{id}/delete/responses/401",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "error",
+          "status": 401
+        },
+        {
+          "description": "Droit absent",
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/{id}/delete/responses/403",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "error",
+          "status": 403
+        },
+        {
+          "description": "Instrument inconnu",
+          "evidence": [
+            {
+              "locator": "#/paths//instruments/{id}/delete/responses/404",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "error",
+          "status": 404
+        }
+      ],
+      "service_id": "luth",
+      "status": "reference"
+    },
+    {
+      "access": {
+        "mode": "authenticated",
+        "permissions": [],
+        "security_scheme_ids": [
+          "session"
+        ]
+      },
+      "description": "Relire le menu et les droits.",
+      "evidence": [
+        {
+          "locator": "#/paths//session/get",
+          "source_id": "luth"
+        }
+      ],
+      "id": "profil",
+      "method": "GET",
+      "path": "/session",
+      "request": {
+        "parameters": []
+      },
+      "responses": [
+        {
+          "body": {
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "locator": "#/paths//session/get/responses/200/content/application/json",
+                "source_id": "luth"
+              }
+            ],
+            "media_type": "application/json",
+            "model_id": "profil"
+          },
+          "description": "Profil courant",
+          "evidence": [
+            {
+              "locator": "#/paths//session/get/responses/200",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "success",
+          "status": 200
+        },
+        {
+          "description": "Session fermée",
+          "evidence": [
+            {
+              "locator": "#/paths//session/get/responses/401",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "error",
+          "status": 401
+        }
+      ],
+      "service_id": "luth",
+      "status": "reference"
+    },
+    {
+      "access": {
+        "mode": "authenticated",
+        "permissions": [],
+        "security_scheme_ids": [
+          "session"
+        ]
+      },
+      "description": "Fermer la session.",
+      "evidence": [
+        {
+          "locator": "#/paths//session/delete",
+          "source_id": "luth"
+        }
+      ],
+      "id": "sortir",
+      "method": "DELETE",
+      "path": "/session",
+      "request": {
+        "parameters": []
+      },
+      "responses": [
+        {
+          "description": "Session fermée",
+          "evidence": [
+            {
+              "locator": "#/paths//session/delete/responses/204",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "success",
+          "status": 204
+        },
+        {
+          "description": "Session fermée",
+          "evidence": [
+            {
+              "locator": "#/paths//session/delete/responses/401",
+              "source_id": "luth"
+            }
+          ],
+          "outcome": "error",
+          "status": 401
+        }
+      ],
+      "service_id": "luth",
+      "status": "reference"
+    }
+  ],
+  "schema_version": "1.0.0",
+  "security_schemes": [
+    {
+      "description": "Sans description dans la source : session",
+      "evidence": [
+        {
+          "locator": "#/components/securitySchemes/session",
+          "source_id": "luth"
+        }
+      ],
+      "id": "session",
+      "kind": "bearer",
+      "status": "reference"
+    }
+  ],
+  "services": [
+    {
+      "base_urls": [
+        {
+          "environment": "server-1",
+          "url": "https://luth.example/api/"
+        }
+      ],
+      "description": "Catalogue fictif d’instruments.",
+      "evidence": [
+        {
+          "locator": "#/servers",
+          "source_id": "luth"
+        },
+        {
+          "locator": "x-atelier-reading {\"mode\":\"tolerant\",\"operations\":{\"declared\":8,\"compiled\":8,\"excluded\":0},\"rules\":{\"missing-description\":33},\"ignored_keywords\":{\"format\":2},\"unused_models\":0,\"access_undescribed\":0,\"excluded\":[]}",
+          "source_id": "luth"
+        },
+        {
+          "locator": "read:service --service",
+          "source_id": "luth"
+        }
+      ],
+      "id": "luth",
+      "status": "reference"
+    }
+  ],
+  "sources": [
+    {
+      "authority": "observational",
+      "id": "luth",
+      "kind": "openapi",
+      "sha256": "55eb19ec8d1a734d0ba17af759aa568f4b46d05c87ef6c0f12fdcd85b78a350d",
+      "snapshot_uri": "openapi.json",
+      "status": "reference"
+    }
+  ]
+}

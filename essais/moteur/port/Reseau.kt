@@ -138,19 +138,15 @@ suspend fun serveurMuet(): Boolean {
 }
 
 suspend fun ecritureUnique(): Boolean {
-    var portLecture = 0
-    var portEcriture = 0
     val ecritures = AtomicInteger()
     return avecServeur({ req ->
         when (req.requestURI.path) {
             "/navires" -> {
-                portLecture = req.remoteAddress.port
                 req.repondre(200, """{"navires":[]}""")
             }
             "/ordre" -> {
                 check(req.requestBody.readAllBytes().decodeToString() == """{"id":"7"}""")
-                if (ecritures.incrementAndGet() == 1) portEcriture = req.remoteAddress.port
-                else req.repondre(204)
+                if (ecritures.incrementAndGet() > 1) req.repondre(204)
                 // close() coupe la première écriture après avoir lu son corps, sans réponse.
             }
             else -> error("Route inattendue")
@@ -158,7 +154,7 @@ suspend fun ecritureUnique(): Boolean {
     }) { service ->
         check(service.parcourir() is ResultatAppel.Succes)
         val retour = service.modifier(Ordre("7"))
-        retour === ResultatAppel.Injoignable && ecritures.get() == 1 && portLecture == portEcriture
+        retour === ResultatAppel.Injoignable && ecritures.get() == 1
     }
 }
 
@@ -198,7 +194,7 @@ private fun repondrePuisFermer(client: Socket) = client.use {
     Thread.sleep(200)
 }
 
-suspend fun lectureApresPause(): Boolean {
+private suspend fun apresPause(appeler: suspend (Service) -> ResultatAppel<*, *>): Boolean {
     val serveur = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
     thread(isDaemon = true) {
         while (true) {
@@ -211,10 +207,14 @@ suspend fun lectureApresPause(): Boolean {
     try {
         check(service.entrer(Entree("luc", "test")) is ResultatAppel.Succes)
         delay(1.seconds)
-        return service.parcourir() is ResultatAppel.Succes
+        return appeler(service) is ResultatAppel.Succes
     } finally {
         service.fermerTransport()
         moteur.close()
         serveur.close()
     }
 }
+
+suspend fun lectureApresPause() = apresPause { it.parcourir() }
+
+suspend fun ecritureApresPause() = apresPause { it.modifier(Ordre("7")) }

@@ -44,6 +44,7 @@ androidx.compose.ui:ui-util:1.12.1=debugCompileClasspath,releaseCompileClasspath
 androidx.compose.ui:ui:1.12.1=debugCompileClasspath,releaseCompileClasspath
 androidx.compose:compose-bom:2026.09.00=debugCompileClasspath,releaseCompileClasspath
 androidx.core:core-ktx:1.18.0=debugCompileClasspath,releaseCompileClasspath
+androidx.core:core-splashscreen:1.2.0=debugCompileClasspath,releaseCompileClasspath
 androidx.core:core-viewtree:1.0.0=debugCompileClasspath,releaseCompileClasspath
 androidx.core:core:1.18.0=debugCompileClasspath,releaseCompileClasspath
 androidx.lifecycle:lifecycle-common-jvm:2.9.4=debugCompileClasspath,releaseCompileClasspath

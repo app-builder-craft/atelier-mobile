@@ -1,0 +1,535 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Luth",
+    "version": "1.0.0",
+    "description": "Catalogue fictif d’instruments."
+  },
+  "servers": [
+    {
+      "url": "https://luth.example/api"
+    }
+  ],
+  "security": [
+    {
+      "session": []
+    }
+  ],
+  "paths": {
+    "/connexion": {
+      "post": {
+        "operationId": "entrer",
+        "description": "Ouvrir la session.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Identifiants"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session ouverte",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Identifiants refusés"
+          }
+        }
+      }
+    },
+    "/session": {
+      "get": {
+        "operationId": "profil",
+        "description": "Relire le menu et les droits.",
+        "responses": {
+          "200": {
+            "description": "Profil courant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profil"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session fermée"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "sortir",
+        "description": "Fermer la session.",
+        "responses": {
+          "204": {
+            "description": "Session fermée"
+          },
+          "401": {
+            "description": "Session fermée"
+          }
+        }
+      }
+    },
+    "/instruments": {
+      "get": {
+        "operationId": "chercher",
+        "description": "Chercher par nom, quatre résultats par page.",
+        "parameters": [
+          {
+            "name": "nom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page ordonnée par identifiant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageInstruments"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Page invalide"
+          },
+          "401": {
+            "description": "Session fermée"
+          }
+        }
+      },
+      "post": {
+        "operationId": "creer",
+        "description": "Créer un instrument.",
+        "security": [
+          {
+            "session": [
+              "/catalogue#creer"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaisieInstrument"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Fiche enregistrée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Instrument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session fermée"
+          },
+          "403": {
+            "description": "Droit absent"
+          },
+          "422": {
+            "description": "Saisie refusée",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instruments/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "consulter",
+        "description": "Lire la fiche par identifiant.",
+        "responses": {
+          "200": {
+            "description": "Fiche",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Instrument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session fermée"
+          },
+          "404": {
+            "description": "Instrument inconnu"
+          }
+        }
+      },
+      "put": {
+        "operationId": "modifier",
+        "description": "Modifier un instrument.",
+        "security": [
+          {
+            "session": [
+              "/catalogue#modifier"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaisieInstrument"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Fiche enregistrée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Instrument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session fermée"
+          },
+          "403": {
+            "description": "Droit absent"
+          },
+          "404": {
+            "description": "Instrument inconnu"
+          },
+          "422": {
+            "description": "Saisie refusée",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "supprimer",
+        "description": "Supprimer un instrument.",
+        "security": [
+          {
+            "session": [
+              "/catalogue#supprimer"
+            ]
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Fiche supprimée"
+          },
+          "401": {
+            "description": "Session fermée"
+          },
+          "403": {
+            "description": "Droit absent"
+          },
+          "404": {
+            "description": "Instrument inconnu"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Identifiants": {
+        "type": "object",
+        "required": [
+          "identifiant",
+          "motDePasse"
+        ],
+        "properties": {
+          "identifiant": {
+            "type": "string"
+          },
+          "motDePasse": {
+            "type": "string"
+          }
+        },
+        "description": "Identifiants"
+      },
+      "Personne": {
+        "type": "object",
+        "required": [
+          "nom"
+        ],
+        "properties": {
+          "nom": {
+            "type": "string"
+          }
+        },
+        "description": "Personne"
+      },
+      "Entree": {
+        "type": "object",
+        "required": [
+          "titre",
+          "chemin",
+          "actions"
+        ],
+        "properties": {
+          "titre": {
+            "type": "string"
+          },
+          "chemin": {
+            "type": "string"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "Entree"
+      },
+      "Groupe": {
+        "type": "object",
+        "required": [
+          "titre",
+          "chemin",
+          "actions",
+          "enfants"
+        ],
+        "properties": {
+          "titre": {
+            "type": "string"
+          },
+          "chemin": {
+            "type": "string"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "enfants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Entree"
+            }
+          }
+        },
+        "description": "Groupe"
+      },
+      "Profil": {
+        "type": "object",
+        "required": [
+          "personne",
+          "menu",
+          "chemins"
+        ],
+        "properties": {
+          "personne": {
+            "$ref": "#/components/schemas/Personne"
+          },
+          "menu": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Groupe"
+            }
+          },
+          "chemins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "Profil"
+      },
+      "Session": {
+        "type": "object",
+        "required": [
+          "jeton",
+          "personne",
+          "menu",
+          "chemins"
+        ],
+        "properties": {
+          "jeton": {
+            "type": "string"
+          },
+          "personne": {
+            "$ref": "#/components/schemas/Personne"
+          },
+          "menu": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Groupe"
+            }
+          },
+          "chemins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "Session"
+      },
+      "Instrument": {
+        "type": "object",
+        "required": [
+          "id",
+          "nom",
+          "famille"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nom": {
+            "type": "string"
+          },
+          "famille": {
+            "type": "string"
+          }
+        },
+        "description": "Instrument"
+      },
+      "SaisieInstrument": {
+        "type": "object",
+        "required": [
+          "nom",
+          "famille"
+        ],
+        "properties": {
+          "nom": {
+            "type": "string"
+          },
+          "famille": {
+            "type": "string"
+          }
+        },
+        "description": "SaisieInstrument"
+      },
+      "PageInstruments": {
+        "type": "object",
+        "required": [
+          "instruments",
+          "suivante"
+        ],
+        "properties": {
+          "instruments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Instrument"
+            }
+          },
+          "suivante": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 1
+          }
+        },
+        "description": "PageInstruments"
+      },
+      "ErreurChamp": {
+        "type": "object",
+        "required": [
+          "field",
+          "message"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "description": "ErreurChamp"
+      },
+      "Probleme": {
+        "type": "object",
+        "required": [
+          "type",
+          "message",
+          "errors"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErreurChamp"
+            }
+          }
+        },
+        "description": "Probleme"
+      }
+    }
+  }
+}

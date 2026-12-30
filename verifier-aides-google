@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+travail=$(mktemp -d)
+trap 'rm -rf -- "$travail"' EXIT
+git clone --quiet --depth 1 https://github.com/android/skills.git "$travail/amont"
+git -C "$travail/amont" log -1 --format='Google %H'
+etat=0
+for chemin in LICENSE.txt navigation/navigation-3 jetpack-compose/adaptive; do
+    diff -ruN "coque/aides/google/$chemin" "$travail/amont/$chemin" || {
+        resultat=$?
+        if [[ $resultat != 1 ]]; then exit "$resultat"; fi
+        etat=1
+    }
+done
+if [[ $etat == 0 ]]; then printf 'Les aides et leur licence sont identiques.\n'; fi
+exit "$etat"

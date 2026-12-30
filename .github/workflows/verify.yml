@@ -68,18 +68,32 @@ jobs:
           fi
           ./essais/android/verifier
 
+  dessiner:
+    name: Aides d’interface et service Luth
+    runs-on: ubuntu-latest
+    timeout-minutes: 19
+    steps:
+      - *checkout
+      - *java
+      - *sdk
+      - name: Essayer le service Luth
+        run: ./essais/luth/verifier
+      - name: Construire et essayer les aides sur la JVM
+        run: TMPDIR="$RUNNER_TEMP" ./essais/interface/verifier
+
   verify:
     name: verify
-    needs: [coque, moteur, android]
+    needs: [coque, moteur, android, dessiner]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
-      - name: Exiger la réussite des trois tâches
+      - name: Exiger la réussite des quatre tâches
         env:
           COQUE: ${{ needs.coque.result }}
           MOTEUR: ${{ needs.moteur.result }}
           ANDROID: ${{ needs.android.result }}
+          DESSINER: ${{ needs.dessiner.result }}
         run: |
-          printf 'Coque et frontière : %s\nMoteur : %s\nAndroid : %s\n' "$COQUE" "$MOTEUR" "$ANDROID"
-          [[ "$COQUE" == success && "$MOTEUR" == success && "$ANDROID" == success ]]
+          printf 'Coque et frontière : %s\nMoteur : %s\nAndroid : %s\nDessiner : %s\n' "$COQUE" "$MOTEUR" "$ANDROID" "$DESSINER"
+          [[ "$COQUE" == success && "$MOTEUR" == success && "$ANDROID" == success && "$DESSINER" == success ]]

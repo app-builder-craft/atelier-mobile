@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+essai=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+travail=$(mktemp -d)
+trap 'rm -rf -- "$travail"' EXIT
+"$essai/preparer" "$travail/coque"
+cd "$travail/coque"
+./gradlew :interface:dependencies --write-locks --no-daemon --console=plain > "$travail/dependances.log" 2>&1 || {
+    tail -80 "$travail/dependances.log" >&2
+    exit 1
+}
+./gradlew :verifierFormat :interface:testDebugUnitTest :interface:assembleRelease --no-daemon --console=plain
