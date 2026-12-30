@@ -26,6 +26,10 @@ android {
         manifestPlaceholders["reseau"] = "@xml/securite_reseau"
     }
 
+    androidResources {
+        generateLocaleConfig = true
+    }
+
     buildFeatures {
         compose = true
     }
@@ -67,6 +71,7 @@ dependencies {
     implementation(project(":moteur-android"))
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)
+    implementation(libs.splashscreen)
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
     implementation(libs.compose.ui)
