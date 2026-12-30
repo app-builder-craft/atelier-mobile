@@ -6,7 +6,8 @@ jobs = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true).fetch('jobs')
 verify = jobs.fetch('verify')
 obligatoires = %w[coque moteur android]
 raise 'Tâches parallèles attendues' unless obligatoires.all? { |nom| !jobs.fetch(nom).key?('needs') }
-raise 'Vingt minutes par tâche au plus' unless jobs.values.all? { |job| job.fetch('timeout-minutes') <= 20 }
+duree_essais = obligatoires.map { |nom| jobs.fetch(nom).fetch('timeout-minutes') }.max
+raise 'Vingt minutes pour les essais et verify' if duree_essais + verify.fetch('timeout-minutes') > 20
 raise 'Tâche verify obligatoire' unless verify.fetch('name') == 'verify' &&
   verify.fetch('needs').sort == obligatoires.sort && verify.fetch('if') == '${{ always() }}'
 etape = verify.fetch('steps').last

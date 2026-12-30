@@ -12,7 +12,7 @@ jobs:
   coque:
     name: Coque et frontière
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 19
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,7 +40,7 @@ jobs:
   moteur:
     name: Moteur
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 19
     steps:
       - *checkout
       - *java
@@ -50,7 +50,7 @@ jobs:
   android:
     name: Android
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 19
     steps:
       - *checkout
       - *java
@@ -73,7 +73,7 @@ jobs:
     needs: [coque, moteur, android]
     if: ${{ always() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 1
     steps:
       - name: Exiger la réussite des trois tâches
         env:
