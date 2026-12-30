@@ -8,7 +8,6 @@ import com.android.build.api.variant.ScopedArtifacts
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    id("atelier.fabrication-moteur") apply false
 }
 
 val avecContrats = rootProject.fileTree("moteur/contrats") { include("*.json") }.files.isNotEmpty()
