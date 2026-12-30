@@ -249,6 +249,10 @@ if (avecContrats) {
         isTransitive = false
     }
     dependencies {
+        constraints {
+            // AndroidX Test partage les dépendances installées dans l’application debug.
+            add("debugImplementation", "androidx.concurrent:concurrent-futures:1.2.0")
+        }
         add(sdkRobolectric.name, libs.sdk.robolectric)
         listOf("testDebugImplementation", "androidTestImplementation").forEach { cible ->
             add(cible, platform(libs.compose.bom))
