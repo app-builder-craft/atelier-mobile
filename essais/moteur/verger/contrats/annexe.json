@@ -1,0 +1,141 @@
+{
+  "schema_version": "1.2.0",
+  "kind": "backend-contract",
+  "contract": {
+    "id": "annexe-api",
+    "title": "annexe",
+    "version": "1.0.0",
+    "status": "planned",
+    "description": "Service fictif."
+  },
+  "sources": [
+    {
+      "id": "verger-prevu",
+      "kind": "openapi",
+      "authority": "declared",
+      "status": "planned",
+      "snapshot_uri": "port.yaml",
+      "sha256": "85d2878c35c5ca1e56d78a71cd809baaa495453d1081ad6a9a6f8594620a760b"
+    }
+  ],
+  "services": [
+    {
+      "description": "Service d’essai",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "annexe",
+      "status": "planned",
+      "base_urls": [
+        {
+          "environment": "demo",
+          "url": "https://annexe.example/"
+        }
+      ]
+    }
+  ],
+  "security_schemes": [
+    {
+      "description": "Jeton",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "jeton",
+      "kind": "bearer",
+      "status": "planned"
+    }
+  ],
+  "models": [
+    {
+      "description": "etat",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "etat",
+      "status": "planned",
+      "kind": "object",
+      "fields": [
+        {
+          "description": "ok",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "ok",
+          "type": {
+            "kind": "primitive",
+            "name": "boolean"
+          },
+          "required": true,
+          "nullable": false
+        }
+      ]
+    }
+  ],
+  "operations": [
+    {
+      "description": "consulter",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "consulter",
+      "status": "planned",
+      "method": "GET",
+      "path": "/casiers",
+      "service_id": "annexe",
+      "access": {
+        "mode": "authorized",
+        "permissions": [
+          "/casiers#lire"
+        ],
+        "security_scheme_ids": [
+          "jeton"
+        ]
+      },
+      "tags": [],
+      "request": {
+        "parameters": []
+      },
+      "responses": [
+        {
+          "description": "Réponse",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "status": 200,
+          "outcome": "success",
+          "body": {
+            "model_id": "etat",
+            "media_type": "application/json",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "verger-prevu",
+                "locator": "#/preuve"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

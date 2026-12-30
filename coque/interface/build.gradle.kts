@@ -7,6 +7,9 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val avecContrats = rootProject.fileTree("moteur/contrats") { include("*.json") }.files.isNotEmpty()
+val avecAdressesLocales = providers.gradlePropertiesPrefixedBy("adresseLocale.").get().isNotEmpty()
+
 android {
     namespace = "atelier.mobile.interfaceui"
     compileSdk {
@@ -20,6 +23,7 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1
         versionName = "1.0"
+        manifestPlaceholders["reseau"] = "@xml/securite_reseau"
     }
 
     buildFeatures {
@@ -60,7 +64,7 @@ dependencyLocking {
 }
 
 dependencies {
-    implementation(project(":moteur"))
+    implementation(project(":moteur-android"))
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)
     implementation(libs.compose.foundation)
@@ -81,12 +85,18 @@ abstract class ClassesInterface : Jar() {
 }
 
 val verifierFrontiere = tasks.register("verifierFrontiere")
-val signatures = layout.projectDirectory.file("frontiere.signatures")
+val signatures = files("frontiere.signatures")
+if (avecContrats) signatures.from("frontiere-service.signatures")
 val fichiersDePolitique = fileTree("src") {
-    include("**/res/xml*/securite_reseau.xml", "**/res/xml*/exclusions_sauvegarde.xml")
+    include("**/res/xml*/securite_reseau*.xml", "**/res/xml*/exclusions_sauvegarde.xml")
 }
 
 androidComponents.onVariants { variante ->
+    val reseauLocal = variante.buildType == "debug" && avecContrats && avecAdressesLocales
+    if (reseauLocal) {
+        variante.manifestPlaceholders.put("reseau", "@xml/securite_reseau_locale")
+        variante.sources.res?.addStaticSourceDirectory("src/local/res")
+    }
     val compilation = variante.compileConfiguration
     compilation.resolutionStrategy.activateDependencyLocking()
     compilation.incoming.beforeResolve {
@@ -95,8 +105,8 @@ androidComponents.onVariants { variante ->
             "Frontière : les bibliothèques locales sont interdites dans l’interface."
         }
         val projets = dependances.filterIsInstance<ProjectDependency>()
-        require(projets.all { it.path == ":moteur" }) {
-            "Frontière : l’interface ne dépend que du module :moteur."
+        require(projets.all { it.path == ":moteur-android" }) {
+            "Frontière : l’interface ne dépend que du module :moteur-android."
         }
     }
 
@@ -106,6 +116,16 @@ androidComponents.onVariants { variante ->
         inputs.file(manifeste)
         inputs.files(fichiersDePolitique)
         systemProperty("manifeste", manifeste.get().asFile)
+        systemProperty("avecContrats", avecContrats)
+        systemProperty(
+            "reseauLocal",
+            reseauLocal
+        )
+        inputs.property("avecContrats", avecContrats)
+        inputs.property(
+            "reseauLocal",
+            reseauLocal
+        )
         testLogging {
             exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         }
@@ -136,14 +156,12 @@ androidComponents.onVariants { variante ->
     val controle = tasks.register<JavaExec>("verifierFrontiere$suffixe") {
         classpath = forbiddenApis
         mainClass = "de.thetaphi.forbiddenapis.cli.CliMain"
-        inputs.file(signatures)
+        inputs.files(signatures)
         inputs.file(archive)
         inputs.files(plateforme, bibliotheques).withPropertyName("classpathAndroid")
         argumentProviders.add(
             CommandLineArgumentProvider {
-                listOf(
-                    "--signaturesfile",
-                    signatures.asFile.path,
+                signatures.files.flatMap { listOf("--signaturesfile", it.path) } + listOf(
                     "--classpath",
                     files(plateforme, bibliotheques).asPath,
                     "--dir",

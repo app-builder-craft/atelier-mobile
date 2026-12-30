@@ -1,0 +1,37 @@
+package atelier.mobile.android
+
+import android.content.Context
+import atelier.mobile.moteur.Service
+import java.net.URI
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private var service: Service? = null
+private val verrou = Any()
+
+/** Fournit le service commun et charge son aperçu local avant le premier écran. */
+suspend fun Context.obtenirService(): Service = withContext(Dispatchers.IO) {
+    synchronized(verrou) {
+        service ?: applicationContext.creerService().also { cree ->
+            service = cree
+            CoroutineScope(Dispatchers.IO).launch { cree.reprendreSession() }
+        }
+    }
+}
+
+private fun Context.creerService(): Service {
+    val adresses = BuildConfig.ADRESSES_LOCALES.split(' ').filter { it.isNotEmpty() }
+        .associate { it.substringBefore('=') to it.substringAfter('=') }
+    val hotesLocaux = adresses.values.map { URI(it).host }.toSet()
+    val stockage = SessionChiffree(noBackupFilesDir)
+    if (!Service.appareil) stockage.effacer()
+    return Service.raccorder(
+        transportHttp(hotesLocaux),
+        adresses,
+        stockage.takeIf {
+            Service.appareil
+        }
+    )
+}

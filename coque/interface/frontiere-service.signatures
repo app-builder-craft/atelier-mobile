@@ -1,0 +1,8 @@
+@defaultMessage L’interface passe par le moteur pour le réseau et le stockage.
+
+# Construction et raccordement réservés à l’atelier.
+atelier.mobile.moteur.Service$Companion#raccorder(io.ktor.client.engine.HttpClientEngine,java.util.Map,atelier.mobile.moteur.StockageSession)
+atelier.mobile.moteur.Service#reprendreSession(kotlin.coroutines.Continuation)
+atelier.mobile.moteur.PieceJointe$Companion#depuisFlux(java.lang.String,java.lang.String,kotlin.jvm.functions.Function0)
+atelier.mobile.moteur.StockageSession
+io.ktor.client.engine.**

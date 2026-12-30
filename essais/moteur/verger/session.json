@@ -1,0 +1,132 @@
+{
+  "schema_version": "1.1.0",
+  "kind": "session-protocol",
+  "storage": "tab",
+  "producer": {
+    "operation_ref": {
+      "contract_id": "verger-api",
+      "operation_id": "entrer"
+    },
+    "response_status": 200,
+    "result_model_id": "enveloppe"
+  },
+  "projection": {
+    "token_pointer": "/donnees/session/jeton",
+    "subject_pointer": "/donnees/session/sujet",
+    "menu_pointer": "/donnees/session/menus",
+    "allowed_paths_pointer": "/donnees/session/chemins"
+  },
+  "menu": {
+    "label_pointer": "/titre",
+    "path_pointer": "/chemin",
+    "actions_pointer": "/actions",
+    "children_pointer": "/enfants"
+  },
+  "stages": [
+    {
+      "id": "secret-a-changer",
+      "predicate": {
+        "pointer": "/donnees/session/changer",
+        "operator": "is-true"
+      },
+      "completion": {
+        "producer": {
+          "operation_ref": {
+            "contract_id": "verger-api",
+            "operation_id": "actualiser"
+          },
+          "response_status": 200,
+          "result_model_id": "etat"
+        },
+        "effect": "clear-and-reconnect",
+        "result_condition": {
+          "pointer": "/ok",
+          "equals": true
+        }
+      }
+    }
+  ],
+  "protected_operations": [
+    {
+      "contract_id": "verger-api",
+      "operation_id": "actualiser",
+      "service_id": "verger",
+      "method": "POST",
+      "path": "/actualiser",
+      "security_scheme_id": "jeton"
+    },
+    {
+      "contract_id": "verger-api",
+      "operation_id": "sortir",
+      "service_id": "verger",
+      "method": "DELETE",
+      "path": "/sortir",
+      "security_scheme_id": "jeton"
+    },
+    {
+      "contract_id": "verger-api",
+      "operation_id": "consulter",
+      "service_id": "verger",
+      "method": "GET",
+      "path": "/arbres/{cle}",
+      "security_scheme_id": "jeton"
+    },
+    {
+      "contract_id": "annexe-api",
+      "operation_id": "consulter",
+      "service_id": "annexe",
+      "method": "GET",
+      "path": "/casiers",
+      "security_scheme_id": "jeton"
+    }
+  ],
+  "logout_operation_ref": {
+    "contract_id": "verger-api",
+    "operation_id": "sortir"
+  },
+  "challenge": {
+    "envelope_pointer": "/donnees",
+    "username_field": "nom",
+    "password_field": "secret",
+    "challenge_status": 200,
+    "challenge_model_id": "enveloppe",
+    "session_model_id": "enveloppe",
+    "selection": {
+      "mode": "members",
+      "challenge_pointer": "/donnees/defi",
+      "session_pointer": "/donnees/session"
+    },
+    "reference": {
+      "source": "response",
+      "pointer": "/donnees/defi"
+    },
+    "lifetime_seconds_pointer": "/donnees/duree",
+    "verification": {
+      "producer": {
+        "operation_ref": {
+          "contract_id": "verger-api",
+          "operation_id": "confirmer"
+        },
+        "response_status": 200,
+        "result_model_id": "enveloppe"
+      },
+      "reference_field": "reprise",
+      "code_field": "code",
+      "length": 4,
+      "numeric": true,
+      "expired_status": 410
+    },
+    "resend": {
+      "producer": {
+        "operation_ref": {
+          "contract_id": "verger-api",
+          "operation_id": "renvoyer"
+        },
+        "response_status": 200,
+        "result_model_id": "etat"
+      },
+      "reference_field": "reprise",
+      "delay_seconds_pointer": "/secondes"
+    }
+  }
+}

@@ -1,29 +1,33 @@
 name: Vérifier la coque
 
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
-  verify:
-    name: verify
+  coque:
+    name: Coque et frontière
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 19
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - &java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
-      - name: Préparer le SDK du runner
-        shell: bash
+      - &sdk
+        name: Vérifier le SDK du runner
         run: |
-          if [[ ! -s "$ANDROID_HOME/platforms/android-37.0/android.jar" || ! -x "$ANDROID_HOME/build-tools/36.1.0/aapt2" ]]; then
-            sdkmanager 'platforms;android-37.0' 'build-tools;36.1.0'
-          fi
+          test -s "$ANDROID_HOME/platforms/android-37.0/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.1.0/aapt2"
       - name: Créer et vérifier une coque temporaire
         shell: bash
         run: |
@@ -33,3 +37,49 @@ jobs:
           "$travail/projet/verifier"
       - name: Essayer la frontière
         run: TMPDIR="$RUNNER_TEMP" ./essais/frontiere/verifier
+  moteur:
+    name: Moteur
+    runs-on: ubuntu-latest
+    timeout-minutes: 19
+    steps:
+      - *checkout
+      - *java
+      - *sdk
+      - name: Essayer le moteur fabriqué
+        run: TMPDIR="$RUNNER_TEMP" ./essais/moteur/verifier
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 19
+    steps:
+      - *checkout
+      - *java
+      - *sdk
+      - name: Essayer le raccord Android
+        shell: bash
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          image="$ANDROID_HOME/system-images/android-36/google_apis/x86_64"
+          if [[ ! -x "$ANDROID_HOME/emulator/emulator" || ! -f "$image/source.properties" || ! -w /dev/kvm ]]; then
+            export M3B_COMPILER_SEUL=1
+            printf '%s\n' 'Émulateur Android indisponible (programme, image API 36 ou KVM). Parcours sur appareil sauté.' \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          ./essais/android/verifier
+
+  verify:
+    name: verify
+    needs: [coque, moteur, android]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Exiger la réussite des trois tâches
+        env:
+          COQUE: ${{ needs.coque.result }}
+          MOTEUR: ${{ needs.moteur.result }}
+          ANDROID: ${{ needs.android.result }}
+        run: |
+          printf 'Coque et frontière : %s\nMoteur : %s\nAndroid : %s\n' "$COQUE" "$MOTEUR" "$ANDROID"
+          [[ "$COQUE" == success && "$MOTEUR" == success && "$ANDROID" == success ]]
