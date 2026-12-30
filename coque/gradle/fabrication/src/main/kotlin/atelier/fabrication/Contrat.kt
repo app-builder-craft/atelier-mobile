@@ -69,6 +69,11 @@ internal class Contrat(
             "sorte ou version du contrat non prise en charge"
         }
     }
+    val proprietaireJvm = "atelier/mobile/moteur/" +
+        if (multiple) "$identifiant/Client" else "Service"
+    val appels = linkedMapOf<String, String>()
+    val reponsesEssai = mutableListOf<String>()
+
     val id = doc.obj("contract").txt("id")
     var session: Session? = null
     lateinit var droits: Map<String, String>

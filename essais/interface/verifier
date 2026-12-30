@@ -9,4 +9,16 @@ cd "$travail/coque"
     tail -80 "$travail/dependances.log" >&2
     exit 1
 }
-./gradlew :verifierFormat :interface:testDebugUnitTest :interface:assembleRelease --no-daemon --console=plain
+./gradlew :verifierFormat :interface:verifierAppels :interface:assembleRelease --no-daemon --console=plain
+
+# Jouer uniquement le témoin Compose. La déclaration et le scénario programmés
+# ne prouvent plus aucun envoi lorsque le test qui envoie réellement est écarté.
+if ./gradlew :interface:testDebugUnitTest --tests '*SemantiqueTest' :interface:verifierAppels \
+    --no-daemon --console=plain > "$travail/appels.log" 2>&1; then
+    printf '%s\n' 'Le contrôle a accepté une écriture sans envoi.' >&2
+    exit 1
+fi
+if ! grep -q 'luth:creer.*EnvoiTemoinKt.*accepté et refusé' "$travail/appels.log"; then
+    tail -80 "$travail/appels.log" >&2
+    exit 1
+fi

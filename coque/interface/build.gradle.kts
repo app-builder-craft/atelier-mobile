@@ -1,10 +1,14 @@
+import atelier.fabrication.Produire
+import atelier.fabrication.VerifierAppels
 import com.android.build.api.artifact.ScopedArtifact
 import com.android.build.api.artifact.SingleArtifact
+import com.android.build.api.variant.HostTestBuilder
 import com.android.build.api.variant.ScopedArtifacts
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    id("atelier.fabrication-moteur") apply false
 }
 
 val avecContrats = rootProject.fileTree("moteur/contrats") { include("*.json") }.files.isNotEmpty()
@@ -90,6 +94,14 @@ abstract class ClassesInterface : Jar() {
 }
 
 val verifierFrontiere = tasks.register("verifierFrontiere")
+val verifierAppels = tasks.register<VerifierAppels>("verifierAppels") {
+    onlyIf { avecContrats }
+}
+val fabrication = if (avecContrats) {
+    evaluationDependsOn(":moteur").tasks.named<Produire>("fabriquerMoteur")
+} else {
+    null
+}
 val signatures = files("frontiere.signatures")
 if (avecContrats) signatures.from("frontiere-service.signatures")
 val fichiersDePolitique = fileTree("src") {
@@ -158,6 +170,32 @@ androidComponents.onVariants { variante ->
         )
 
     val archive = classes.flatMap { it.archiveFile }
+    if (avecContrats) verifierAppels.configure { this.classes.from(archive) }
+    if (avecContrats && variante.buildType == "debug") {
+        val testJvm = "test${suffixe}UnitTest"
+        val journaux = layout.buildDirectory.dir("essais/appels")
+        tasks.withType<Test>().matching { it.name == testJvm }.configureEach {
+            outputs.dir(journaux)
+            systemProperty("atelier.journaux", journaux.get().asFile.absolutePath)
+            doFirst {
+                val dossier = journaux.get().asFile
+                dossier.deleteRecursively()
+                dossier.mkdirs()
+            }
+        }
+        verifierAppels.configure {
+            operations.set(fabrication!!.flatMap { it.operations })
+            this.journaux.set(journaux)
+            dependsOn(testJvm)
+        }
+        val jvm = variante.hostTests[HostTestBuilder.UNIT_TEST_TYPE]
+        listOfNotNull(jvm, variante.androidTest).forEach { test ->
+            test.sources.kotlin?.addGeneratedSourceDirectory(
+                fabrication!!,
+                Produire::essais
+            )
+        }
+    }
     val controle = tasks.register<JavaExec>("verifierFrontiere$suffixe") {
         classpath = forbiddenApis
         mainClass = "de.thetaphi.forbiddenapis.cli.CliMain"
@@ -183,3 +221,5 @@ androidComponents.onVariants { variante ->
 }
 
 tasks.named("check") { dependsOn(verifierFrontiere) }
+
+if (avecContrats) apply(from = "essais.gradle.kts")

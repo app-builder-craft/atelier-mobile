@@ -70,6 +70,9 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
     val sujet = type(sujetRef)
     val serialiseur = "${proprietaire.paquet}.$sujet.serializer()"
     private val reprise = doc["refresh"]?.jsonObject?.let(::producteur)
+    val repriseIndex = reprise?.let {
+        "${it.op.contrat.proprietaireJvm} ${membre(it.op.id).trim('`')}"
+    }
     val appelReprise = reprise?.let {
         val client = if (it.op.contrat.multiple) "${membre(it.op.contrat.identifiant)}." else ""
         "$client${membre(it.op.id)}()"

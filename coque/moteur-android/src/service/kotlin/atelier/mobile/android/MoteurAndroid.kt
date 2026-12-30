@@ -11,9 +11,14 @@ import kotlinx.coroutines.withContext
 private var service: Service? = null
 private val verrou = Any()
 
+/** Un hôte peut fournir le client à utiliser pour cette application. */
+interface FournisseurService {
+    val service: Service?
+}
+
 /** Fournit le service commun et charge son aperçu local avant le premier écran. */
 suspend fun Context.obtenirService(): Service = withContext(Dispatchers.IO) {
-    synchronized(verrou) {
+    (applicationContext as? FournisseurService)?.service ?: synchronized(verrou) {
         service ?: applicationContext.creerService().also { cree ->
             service = cree
             CoroutineScope(Dispatchers.IO).launch { cree.reprendreSession() }

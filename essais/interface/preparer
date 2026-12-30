@@ -11,7 +11,7 @@ script="$projet/interface/build.gradle.kts"
 sed '/alias(libs.plugins.kotlin.compose)/a\
     alias(libs.plugins.kotlin.serialization)
 ' "$script" > "$script.tmp"
-cat "$essai/dependances.gradle.kts" "$essai/robolectric.gradle.kts" >> "$script.tmp"
+cat "$essai/dependances.gradle.kts" >> "$script.tmp"
 mv "$script.tmp" "$script"
 sources="$projet/interface/src/main/java/atelier/mobile/interfaceui"
 tests="$projet/interface/src/test/java/atelier/mobile/interfaceui"
@@ -21,3 +21,5 @@ cp "$atelier/coque/.agents/skills/raccorder-ecran/Exemple.kt" "$sources/exemple/
 cp "$essai/Compatibilite.kt" "$sources/"
 cp "$essai/ExempleTest.kt" "$tests/"
 cp "$essai/SemantiqueTest.kt" "$testsDebug/"
+cp "$essai/EnvoiTemoin.kt" "$sources/"
+cp "$essai/AppelsTemoinTest.kt" "$testsDebug/"

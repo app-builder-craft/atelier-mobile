@@ -43,28 +43,31 @@ internal fun JsonObject.tableau() = JsonObject(
         filterKeys { it == "items_nullable" }
 )
 
-internal fun Contrat.serialiseur(ref: JsonObject): String = when (ref.txt("kind")) {
-    "model" -> serialiseurModele(modeles.getValue(ref.txt("model_id")))
+internal fun Contrat.serialiseur(ref: JsonObject, ecrire: Boolean = false): String =
+    when (ref.txt("kind")) {
+        "model" -> serialiseurModele(modeles.getValue(ref.txt("model_id")), ecrire)
 
-    "array" -> "ListSerializer(${serialiseur(
-        ref.obj("items")
-    )}${if ("items_nullable" in ref) ".nullable" else ""})"
+        "array" -> "ListSerializer(${serialiseur(
+            ref.obj("items"),
+            ecrire
+        )}${if ("items_nullable" in ref) ".nullable" else ""})"
 
-    else -> when (val t = type(ref)) {
-        "Int", "Double", "Boolean" -> "${t}Json"
-        else -> "$t.serializer()"
+        else -> when (val t = type(ref)) {
+            "Int", "Double", "Boolean" -> if (ecrire) "$t.serializer()" else "${t}Json"
+            else -> "$t.serializer()"
+        }
     }
-}
 
-internal fun Contrat.serialiseurModele(modele: JsonObject): String = when (modele.txt("kind")) {
-    "array" -> serialiseur(modele.tableau())
+internal fun Contrat.serialiseurModele(modele: JsonObject, ecrire: Boolean = false): String =
+    when (modele.txt("kind")) {
+        "array" -> serialiseur(modele.tableau(), ecrire)
 
-    "scalar" -> serialiseur(modele.obj("type"))
+        "scalar" -> serialiseur(modele.obj("type"), ecrire)
 
-    else -> (modele["additional_properties"] as? JsonObject)?.let {
-        "MapSerializer(String.serializer(), ${serialiseur(it)})"
-    } ?: "${nom(modele.txt("id"))}.serializer()"
-}
+        else -> (modele["additional_properties"] as? JsonObject)?.let {
+            "MapSerializer(String.serializer(), ${serialiseur(it, ecrire)})"
+        } ?: "${nom(modele.txt("id"))}.serializer()"
+    }
 
 internal fun Contrat.modele(modele: JsonObject): String {
     val n = nom(modele.txt("id"))

@@ -9,5 +9,8 @@ Navigation 3, un `ViewModel` de destination et une stratégie adaptive.
 Pour examiner la copie, lance `./essais/interface/preparer /chemin/neuf`.
 Le script active les alias optionnels pour les éprouver ensemble. Un produit
 reprend seulement les alias requis par son code et écrit ses scénarios.
-Le fichier `robolectric.gradle.kts` montre comment fournir le SDK JVM par Gradle.
+Le script `interface/essais.gradle.kts` de la coque fournit le SDK JVM par Gradle.
 L’essai Compose est dans `src/testDebug`, avec son activité hôte en debug.
+
+Le témoin d’envoi essaie le transport factice généré. Le second passage écarte
+ce scénario et doit signaler les deux issues manquantes de son écriture.

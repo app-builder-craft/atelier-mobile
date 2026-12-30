@@ -12,6 +12,7 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.ParametersBuilder
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentType
+import io.ktor.util.AttributeKey
 import io.ktor.utils.io.toByteArray
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +25,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+
+private val operationAtelier = AttributeKey<String>("atelier.operation")
 
 internal class Fil<P, D>(moteur: HttpClientEngine, private val conservation: Conservation<P, D>?) {
     private val http = HttpClient(moteur) {
@@ -79,6 +82,7 @@ internal class Fil<P, D>(moteur: HttpClientEngine, private val conservation: Con
         }.await()
 
     suspend fun <T, M> appel(
+        operation: String,
         verbe: String,
         chemin: () -> String,
         requis: Set<D>?,
@@ -127,6 +131,7 @@ internal class Fil<P, D>(moteur: HttpClientEngine, private val conservation: Con
             val (query, corps) = preparer(reference)
             try {
                 http.prepareRequest(destination) {
+                    attributes.put(operationAtelier, operation)
                     method = HttpMethod.parse(verbe)
                     envoi?.let { bearerAuth(it.jeton) }
                     url.encodedParameters.query()
