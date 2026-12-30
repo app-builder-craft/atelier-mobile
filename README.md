@@ -69,4 +69,13 @@ propre. Résolvez un conflit avec `git cherry-pick --continue` après
 
 Pour une ancienne application, identifiez le commit exact de sa coque et
 commitez son SHA dans `.atelier-revision` à la racine de l’application.
-Lancez ensuite `./verifier` depuis l’application.
+Lancez ensuite `./verifier` depuis l’application. Dans un dépôt commun,
+installez le workflow d’application sous `.github/workflows/` à la racine
+du dépôt et faites lancer `./verifier` dans le dossier Android.
+
+## Suivre un service
+
+Depuis l’application, lancez `./suivre-service luth "/chemin/Nouveau contrat.json"`
+pour voir les changements. Relancez avec `--adopter` pour remplacer le seul
+contrat choisi. Adaptez les appels et les parcours concernés, puis lancez
+`./verifier`.

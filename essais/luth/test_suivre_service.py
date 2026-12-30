@@ -17,7 +17,8 @@ class SuivreService(unittest.TestCase):
     def setUp(self):
         travail = tempfile.TemporaryDirectory()
         self.addCleanup(travail.cleanup)
-        self.racine = Path(travail.name)
+        self.projet = Path(travail.name) / "Projet commun"
+        self.racine = self.projet / "Appli Android"
         self.contrats = self.racine / "moteur/contrats"
         self.contrats.mkdir(parents=True)
         self.avant = self.contrats / "luth.json"
@@ -184,6 +185,44 @@ suspend fun afficher(api: Service) { api.autre.consulter("bidon") }
         for mauvais in ({"openapi": "3.1.0"}, self.base | {"contract": {"id": "autre"}}):
             self.lancer(mauvais, "--adopter", attendu=2)
             self.assertEqual(json.loads(self.avant.read_bytes()), doc)
+
+    def test_ignore_les_voisins_et_les_liens(self):
+        voisin = self.projet / "Backend"
+        sources = voisin / "src"
+        sources.mkdir(parents=True)
+        (sources / "Voisin.kt").write_text("suspend fun lire(api: Service) { api.supprimer(1) }")
+        lien = self.racine / "module"
+        lien.mkdir()
+        (lien / "src").symlink_to(sources, target_is_directory=True)
+        contrat = voisin / "luth.json"
+        contrat.write_bytes(self.avant.read_bytes())
+        doc = copy.deepcopy(self.base)
+        doc["operations"] = [op for op in doc["operations"] if op["id"] != "supprimer"]
+        rapport = self.lancer(doc)
+        self.assertIn("Sans référence repérée", rapport)
+        self.assertNotIn("Voisin.kt", rapport)
+        self.lancer(doc, "--adopter")
+        self.assertEqual(json.loads(contrat.read_bytes()), self.base)
+
+        self.avant.unlink()
+        self.avant.symlink_to(contrat)
+        self.lancer(doc, "--adopter", attendu=2)
+        self.assertTrue(self.avant.is_symlink())
+        self.assertEqual(json.loads(contrat.read_bytes()), self.base)
+
+        self.avant.unlink()
+        shutil.rmtree(self.contrats)
+        self.contrats.symlink_to(voisin, target_is_directory=True)
+        self.lancer(doc, "--adopter", attendu=2)
+        self.assertEqual(json.loads(contrat.read_bytes()), self.base)
+
+    def test_session_liee_hors_de_l_application(self):
+        voisin = self.projet / "session.json"
+        shutil.copyfile(ESSAI / "session.json", voisin)
+        (self.contrats.parent / "session.json").symlink_to(voisin)
+        doc = copy.deepcopy(self.base)
+        self.operation(doc, "profil")["method"] = "POST"
+        self.assertIn("Sans référence repérée", self.lancer(doc))
 
     def test_echec_du_remplacement(self):
         mod = runpy.run_path(str(self.commande))

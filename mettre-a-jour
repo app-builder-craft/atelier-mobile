@@ -63,6 +63,9 @@ possesseur() {
     refuser "Chemin sans propriétaire : $1"
 }
 
+possesseur .gitignore
+possesseur .atelier-revision
+
 # Deux arbres Git réduits aux chemins de l’atelier et aux chemins partagés.
 # L’aperçu construit les objets dans un dossier temporaire, hors de l’application.
 travail=$(mktemp -d)
@@ -77,9 +80,10 @@ bac() {
 }
 
 arbre() {
-    local revision=$1 entree chemin
-    bac read-tree --empty
-    git_atelier ls-tree -rz "$revision:coque" > "$travail/chemins"
+    local revision=$1 entree chemin marque
+    bac read-tree --empty || return
+    git_atelier ls-tree -rz "$revision:coque" > "$travail/chemins" || return
+    marque=$(printf '%s\n' "$revision" | bac hash-object -w --stdin) || return
     {
         while IFS= read -r -d '' entree; do
             chemin=${entree#*$'\t'}
@@ -88,8 +92,8 @@ arbre() {
                 printf '%s\t%s%s\0' "${entree%%$'\t'*}" "$prefixe" "$chemin"
         done < "$travail/chemins"
         printf '100644 blob %s\t%s.atelier-revision\0' \
-            "$(printf '%s\n' "$revision" | bac hash-object -w --stdin)" "$prefixe"
-    } | bac update-index -z --index-info
+            "$marque" "$prefixe"
+    } | bac update-index -z --index-info || return
     bac write-tree
 }
 
