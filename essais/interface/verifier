@@ -3,6 +3,27 @@ set -euo pipefail
 essai=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 travail=$(mktemp -d)
 trap 'rm -rf -- "$travail"' EXIT
+guide="$essai/../../coque/README.md"
+avertir() {
+    local prefixe=""
+    if [[ ${GITHUB_ACTIONS:-} == true ]]; then prefixe="::warning::"; fi
+    printf '%s%s\n' "$prefixe" "$1"
+}
+liens=$(grep '^|' "$guide" | grep -Eo 'https://developer[.]android[.]com/[^) ]+' || true)
+if [[ -z $liens ]]; then avertir "Aucun lien de documentation à vérifier."; fi
+while IFS= read -r lien; do
+    [[ -n $lien ]] || continue
+    if reponse=$(curl --silent --show-error --location --connect-timeout 3 --max-time 8 \
+        --output /dev/null --write-out '%{http_code} %{content_type}' "$lien"); then
+        case "$reponse" in
+            "200 text/markdown"*) printf 'Documentation vérifiée : %s\n' "$lien" ;;
+            2*|404*|410*) avertir "Documentation Markdown introuvable ($reponse) : $lien" ;;
+            *) avertir "Vérification distante indisponible ($reponse) : $lien" ;;
+        esac
+    else
+        avertir "Réseau indisponible, adresse non vérifiée : $lien"
+    fi
+done <<< "$liens"
 "$essai/preparer" "$travail/coque"
 cd "$travail/coque"
 ./gradlew :interface:dependencies --write-locks --no-daemon --console=plain > "$travail/dependances.log" 2>&1 || {
@@ -10,3 +31,13 @@ cd "$travail/coque"
     exit 1
 }
 ./gradlew :verifierFormat :interface:testDebugUnitTest :interface:assembleRelease --no-daemon --console=plain
+
+cp "$essai/EcranDeprecie.kt" interface/src/main/java/atelier/mobile/interfaceui/
+if ./gradlew :interface:compileDebugKotlin --no-daemon --console=plain > "$travail/deprecation.log" 2>&1; then
+    printf '%s\n' 'Le compilateur a accepté l’API dépréciée.' >&2
+    exit 1
+fi
+grep -E 'EcranDeprecie[.]kt:.*BasicTextField.*deprecated.*TextFieldState' "$travail/deprecation.log" || {
+    cat "$travail/deprecation.log" >&2
+    exit 1
+}

@@ -1,0 +1,30 @@
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: "/coque"
+    schedule:
+      interval: weekly
+    assignees: ["soumailakouda"]
+    groups:
+      outils-android:
+        patterns: ["com.android.*", "gradle-wrapper"]
+      compose:
+        patterns: ["androidx.compose:*", "androidx.compose.material3:*"]
+      kotlin:
+        patterns: ["org.jetbrains.kotlin:*", "org.jetbrains.kotlin.*:*"]
+      ktor:
+        patterns: ["io.ktor:*"]
+      coroutines:
+        patterns: ["org.jetbrains.kotlinx:kotlinx-coroutines-*"]
+      navigation:
+        patterns: ["androidx.navigation3:*", "androidx.lifecycle:*", "androidx.compose.material3.adaptive:*"]
+      essais-android:
+        patterns: ["org.robolectric:*"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    assignees: ["soumailakouda"]
+    groups:
+      actions:
+        patterns: ["*"]
