@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+essai=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+if [[ $# != 1 || $(node -p 'process.version') != v26.13.1 ]]; then
+    printf 'Avec Node 26.13.1 dans PATH : %s <atelier-front>\n' "$0" >&2
+    exit 2
+fi
+cd -- "$1"
+exec bun run read:service --openapi "$essai/openapi.json" --service luth --out "$essai/contrats/luth.json"
