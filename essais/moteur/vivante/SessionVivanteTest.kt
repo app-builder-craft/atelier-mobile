@@ -121,7 +121,11 @@ class SessionVivanteTest {
                         }
 
                         reseau.value = false
-                        attendre { faux.flux.get() == 0 }
+                        check(withTimeoutOrNull(3_000) {
+                            attendre { faux.flux.get() == 0 }
+                            delay(300)
+                            faux.flux.get() == 0
+                        } == true) { "La perte du réseau doit fermer le flux" }
                         faux.changer(droit = false, signaler = false)
                         check(withTimeoutOrNull(5_000) {
                             attendre { service.session.value == null && service.sessionSuspendue.value }
