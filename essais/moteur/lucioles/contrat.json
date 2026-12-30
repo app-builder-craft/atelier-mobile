@@ -1,0 +1,1147 @@
+{
+  "schema_version": "1.0.0",
+  "kind": "backend-contract",
+  "contract": {
+    "id": "studio-lucioles-api",
+    "title": "Studio des lucioles",
+    "version": "0.1.0",
+    "status": "reference",
+    "description": "Service fictif pour une liste de créneaux de 30 minutes. Les débuts sont en UTC. Les paramètres de requête inconnus sont ignorés. Les corps JSON de requête sont fermés. Les créneaux et en-têtes protègent l’identité du titulaire d’une réservation et les données de l’autre client."
+  },
+  "sources": [
+    {
+      "id": "studio-lucioles-prevu",
+      "kind": "openapi",
+      "authority": "observational",
+      "status": "reference",
+      "snapshot_uri": "studio.yaml",
+      "sha256": "6cdb59b611c7dd84a2bb71c0cb7b5e274cdd9ad0f9513347057e3514f9191bdb"
+    }
+  ],
+  "services": [
+    {
+      "id": "studio-lucioles",
+      "status": "reference",
+      "description": "Service fictif pour une liste de créneaux de 30 minutes. Les débuts sont en UTC. Les paramètres de requête inconnus sont ignorés. Les corps JSON de requête sont fermés. Les créneaux et en-têtes protègent l’identité du titulaire d’une réservation et les données de l’autre client.",
+      "base_urls": [
+        {
+          "environment": "demo",
+          "url": "https://studio-lucioles.example/"
+        }
+      ],
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/servers"
+        },
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "x-atelier-reading {\"mode\":\"tolerant\",\"operations\":{\"declared\":4,\"compiled\":4,\"excluded\":0},\"rules\":{},\"ignored_keywords\":{\"additionalProperties\":7},\"unused_models\":0,\"access_undescribed\":0}"
+        }
+      ]
+    }
+  ],
+  "security_schemes": [
+    {
+      "id": "jeton",
+      "kind": "bearer",
+      "status": "reference",
+      "description": "Jeton individuel opaque obtenu par entrer.",
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/components/securitySchemes/Jeton"
+        }
+      ]
+    }
+  ],
+  "models": [
+    {
+      "id": "creneau",
+      "status": "reference",
+      "description": "Créneau et état vu par la personne connectée.",
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/components/schemas/Creneau"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "creneau",
+          "description": "Référence du créneau.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "constraints": {
+            "min_length": 1
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Creneau/properties/creneau"
+            }
+          ]
+        },
+        {
+          "name": "debut",
+          "description": "Début UTC en Z.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "datetime"
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Creneau/properties/debut"
+            }
+          ]
+        },
+        {
+          "name": "etat",
+          "description": "État vu par la personne connectée.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "allowed_values": [
+            "libre",
+            "réservé",
+            "réservé par moi"
+          ],
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Creneau/properties/etat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "demande",
+      "status": "reference",
+      "description": "Le client et la personne viennent exclusivement de la session.",
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/components/schemas/Demande"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "creneau",
+          "description": "Référence du créneau.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "constraints": {
+            "min_length": 1
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Demande/properties/creneau"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "entree",
+      "status": "reference",
+      "description": "Identifiants fictifs de la personne.",
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/components/schemas/Entree"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "identifiant",
+          "description": "Identifiant de la personne.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "constraints": {
+            "min_length": 1
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Entree/properties/identifiant"
+            }
+          ]
+        },
+        {
+          "name": "mot_de_passe",
+          "description": "Mot de passe.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "constraints": {
+            "min_length": 1
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Entree/properties/mot_de_passe"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "entree-menu",
+      "status": "reference",
+      "description": "Entrée de menu et actions permises, fournies par le service.",
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/components/schemas/EntreeMenu"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "actions",
+          "description": "Le membre reçoit reserver et le lecteur reçoit un tableau vide.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "primitive",
+              "name": "string"
+            }
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/EntreeMenu/properties/actions"
+            }
+          ]
+        },
+        {
+          "name": "chemin",
+          "description": "Chemin de la page.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/EntreeMenu/properties/chemin"
+            }
+          ]
+        },
+        {
+          "name": "titre",
+          "description": "Libellé du menu.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/EntreeMenu/properties/titre"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "liste",
+      "status": "reference",
+      "description": "Créneaux futurs du client de la session.",
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/components/schemas/Liste"
+        }
+      ],
+      "kind": "array",
+      "items": {
+        "kind": "model",
+        "model_id": "creneau"
+      }
+    },
+    {
+      "id": "personne",
+      "status": "reference",
+      "description": "Personne connectée.",
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/components/schemas/Personne"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "identifiant",
+          "description": "Identifiant de la personne.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "constraints": {
+            "min_length": 1
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Personne/properties/identifiant"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "probleme",
+      "status": "reference",
+      "description": "Refus au format RFC 9457. L’écran traduit `type`. Aucun membre ne divulgue de donnée d’autrui ni de détail interne.",
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/components/schemas/Probleme"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "detail",
+          "description": "Précision publique.",
+          "required": false,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Probleme/properties/detail"
+            }
+          ]
+        },
+        {
+          "name": "instance",
+          "description": "Référence de cette occurrence.",
+          "required": false,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Probleme/properties/instance"
+            }
+          ]
+        },
+        {
+          "name": "status",
+          "description": "Statut HTTP repris dans le corps.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "integer"
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Probleme/properties/status"
+            }
+          ]
+        },
+        {
+          "name": "title",
+          "description": "Résumé lisible du refus.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Probleme/properties/title"
+            }
+          ]
+        },
+        {
+          "name": "type",
+          "description": "Motif stable du refus.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "allowed_values": [
+            "urn:studio:identification",
+            "urn:studio:interdit",
+            "urn:studio:introuvable",
+            "urn:studio:occupe",
+            "urn:studio:commence",
+            "urn:studio:invalide",
+            "urn:studio:trop-de-tentatives",
+            "urn:studio:erreur-interne"
+          ],
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Probleme/properties/type"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reservation",
+      "status": "reference",
+      "description": "Confirmation, identique à chaque reprise.",
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/components/schemas/Reservation"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "creneau",
+          "description": "Référence du créneau.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "constraints": {
+            "min_length": 1
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Reservation/properties/creneau"
+            }
+          ]
+        },
+        {
+          "name": "etat",
+          "description": "État pour la personne connectée.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "allowed_values": [
+            "réservé par moi"
+          ],
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Reservation/properties/etat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "session",
+      "status": "reference",
+      "description": "Session ouverte, avec la personne, son menu et ses chemins permis.",
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/components/schemas/Session"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "chemins",
+          "description": "Chemins de page permis.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "primitive",
+              "name": "string"
+            }
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Session/properties/chemins"
+            }
+          ]
+        },
+        {
+          "name": "jeton",
+          "description": "Nouveau jeton Bearer opaque.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "constraints": {
+            "min_length": 1
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Session/properties/jeton"
+            }
+          ]
+        },
+        {
+          "name": "menu",
+          "description": "Menu de la personne connectée.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "model",
+              "model_id": "entree-menu"
+            }
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Session/properties/menu"
+            }
+          ]
+        },
+        {
+          "name": "personne",
+          "description": "Seule personne connectée.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "model",
+            "model_id": "personne"
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Session/properties/personne"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "operations": [
+    {
+      "id": "lister",
+      "service_id": "studio-lucioles",
+      "status": "reference",
+      "description": "Créneaux strictement futurs du seul client de la session, dans l’ordre des débuts. Accessible aussi au lecteur. Les paramètres de requête inconnus sont ignorés.",
+      "method": "GET",
+      "path": "/creneaux",
+      "access": {
+        "mode": "authenticated",
+        "security_scheme_ids": [
+          "jeton"
+        ],
+        "permissions": []
+      },
+      "request": {
+        "parameters": []
+      },
+      "responses": [
+        {
+          "status": 200,
+          "outcome": "success",
+          "description": "Liste éventuellement vide, vue par la personne connectée.",
+          "body": {
+            "media_type": "application/json",
+            "model_id": "liste",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//creneaux/get/responses/200/content/application/json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//creneaux/get/responses/200"
+            }
+          ]
+        },
+        {
+          "status": 401,
+          "outcome": "error",
+          "description": "Identifiants incorrects ou session absente, inconnue, expirée ou révoquée. En-tête WWW-Authenticate de schéma Bearer.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//creneaux/get/responses/401/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//creneaux/get/responses/401"
+            }
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/paths//creneaux/get"
+        }
+      ]
+    },
+    {
+      "id": "reserver",
+      "service_id": "studio-lucioles",
+      "status": "reference",
+      "description": "Exige le droit actuel /studio#reserver, y compris pour une reprise. Vérifie dans l’ordre la session, le droit, la validité de la demande et l’appartenance du créneau au client de la session. La personne retrouve sa réservation même après le début. Sinon, un créneau dont le début est atteint est fermé. Un créneau futur a un seul titulaire. Réservation et trace de succès sont enregistrées ensemble.",
+      "method": "POST",
+      "path": "/reservations",
+      "access": {
+        "mode": "authorized",
+        "security_scheme_ids": [
+          "jeton"
+        ],
+        "permissions": [
+          "/studio#reserver"
+        ]
+      },
+      "request": {
+        "parameters": [],
+        "body": {
+          "required": true,
+          "media_types": [
+            "application/json"
+          ],
+          "model_id": "demande",
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//reservations/post/requestBody"
+            }
+          ]
+        }
+      },
+      "responses": [
+        {
+          "status": 200,
+          "outcome": "success",
+          "description": "Même confirmation pour une réservation avec trace ou sa reprise sans écriture.",
+          "body": {
+            "media_type": "application/json",
+            "model_id": "reservation",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//reservations/post/responses/200/content/application/json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//reservations/post/responses/200"
+            }
+          ]
+        },
+        {
+          "status": 400,
+          "outcome": "error",
+          "description": "Corps absent ou illisible, que certaines piles refusent en 422.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//reservations/post/responses/400/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//reservations/post/responses/400"
+            }
+          ]
+        },
+        {
+          "status": 401,
+          "outcome": "error",
+          "description": "Identifiants incorrects ou session absente, inconnue, expirée ou révoquée. En-tête WWW-Authenticate de schéma Bearer.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//reservations/post/responses/401/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//reservations/post/responses/401"
+            }
+          ]
+        },
+        {
+          "status": 403,
+          "outcome": "error",
+          "description": "Droit de réserver absent, quelle que soit la cible.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//reservations/post/responses/403/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//reservations/post/responses/403"
+            }
+          ]
+        },
+        {
+          "status": 404,
+          "outcome": "error",
+          "description": "Même réponse pour un créneau absent ou hors client.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//reservations/post/responses/404/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//reservations/post/responses/404"
+            }
+          ]
+        },
+        {
+          "status": 409,
+          "outcome": "error",
+          "description": "Début atteint ou créneau futur réservé par un autre membre.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//reservations/post/responses/409/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//reservations/post/responses/409"
+            }
+          ]
+        },
+        {
+          "status": 413,
+          "outcome": "error",
+          "description": "Corps au-delà de la taille admise par la pile, 32 Mio au plus.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//reservations/post/responses/413/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//reservations/post/responses/413"
+            }
+          ]
+        },
+        {
+          "status": 422,
+          "outcome": "error",
+          "description": "Corps non conforme ou superflu, et selon la pile absent ou illisible.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//reservations/post/responses/422/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//reservations/post/responses/422"
+            }
+          ]
+        },
+        {
+          "status": 500,
+          "outcome": "error",
+          "description": "Échec interne avant la trace, aucune réservation conservée.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//reservations/post/responses/500/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//reservations/post/responses/500"
+            }
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/paths//reservations/post"
+        }
+      ]
+    },
+    {
+      "id": "entrer",
+      "service_id": "studio-lucioles",
+      "status": "reference",
+      "description": "Ouvre une session personnelle pour une heure par défaut, sans prolongation. Une paire incorrecte et un identifiant inconnu donnent le même refus. Après cinq échecs en une minute pour un identifiant, la tentative suivante est limitée même avec des identifiants valides. Les autres personnes et les sessions déjà ouvertes restent utilisables.",
+      "method": "POST",
+      "path": "/sessions",
+      "access": {
+        "mode": "public",
+        "security_scheme_ids": [],
+        "permissions": []
+      },
+      "request": {
+        "parameters": [],
+        "body": {
+          "required": true,
+          "media_types": [
+            "application/json"
+          ],
+          "model_id": "entree",
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//sessions/post/requestBody"
+            }
+          ]
+        }
+      },
+      "responses": [
+        {
+          "status": 200,
+          "outcome": "success",
+          "description": "Session personnelle avec les seules actions permises.",
+          "body": {
+            "media_type": "application/json",
+            "model_id": "session",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//sessions/post/responses/200/content/application/json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//sessions/post/responses/200"
+            }
+          ]
+        },
+        {
+          "status": 400,
+          "outcome": "error",
+          "description": "Corps absent ou illisible, que certaines piles refusent en 422.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//sessions/post/responses/400/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//sessions/post/responses/400"
+            }
+          ]
+        },
+        {
+          "status": 401,
+          "outcome": "error",
+          "description": "Identifiants incorrects ou session absente, inconnue, expirée ou révoquée. En-tête WWW-Authenticate de schéma Bearer.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//sessions/post/responses/401/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//sessions/post/responses/401"
+            }
+          ]
+        },
+        {
+          "status": 413,
+          "outcome": "error",
+          "description": "Corps au-delà de la taille admise par la pile, 32 Mio au plus.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//sessions/post/responses/413/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//sessions/post/responses/413"
+            }
+          ]
+        },
+        {
+          "status": 422,
+          "outcome": "error",
+          "description": "Corps non conforme ou superflu, et selon la pile absent ou illisible.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//sessions/post/responses/422/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//sessions/post/responses/422"
+            }
+          ]
+        },
+        {
+          "status": 429,
+          "outcome": "error",
+          "description": "Limite de connexion atteinte pour cet identifiant. Le délai est dans l’en-tête Retry-After.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//sessions/post/responses/429/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//sessions/post/responses/429"
+            }
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/paths//sessions/post"
+        }
+      ]
+    },
+    {
+      "id": "sortir",
+      "service_id": "studio-lucioles",
+      "status": "reference",
+      "description": "Révoque uniquement la session correspondant au jeton présenté.",
+      "method": "DELETE",
+      "path": "/sessions",
+      "access": {
+        "mode": "authenticated",
+        "security_scheme_ids": [
+          "jeton"
+        ],
+        "permissions": []
+      },
+      "request": {
+        "parameters": []
+      },
+      "responses": [
+        {
+          "status": 204,
+          "outcome": "success",
+          "description": "Session révoquée, corps vide.",
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//sessions/delete/responses/204"
+            }
+          ]
+        },
+        {
+          "status": 401,
+          "outcome": "error",
+          "description": "Identifiants incorrects ou session absente, inconnue, expirée ou révoquée. En-tête WWW-Authenticate de schéma Bearer.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//sessions/delete/responses/401/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//sessions/delete/responses/401"
+            }
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/paths//sessions/delete"
+        }
+      ]
+    }
+  ]
+}

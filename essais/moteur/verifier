@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+essais=$(cd -- "$(dirname -- "$0")" && pwd -P)
+atelier=$(cd -- "$essais/../.." && pwd -P)
+travail=$(mktemp -d "${TMPDIR:-/tmp}/moteur.XXXXXX")
+trap 'rm -rf -- "$travail"' EXIT
+trap 'exit 1' HUP INT TERM
+
+compiler() {
+    local etat
+    while :; do
+        etat=0
+        pgrep -f '[G]radleWrapperMain|[g]radle-wrapper.jar|[G]radleDaemon' >/dev/null || etat=$?
+        case "$etat" in
+            0) sleep 2 ;;
+            1) break ;;
+            *) printf 'Impossible de contrôler les processus Gradle.\n' >&2; return "$etat" ;;
+        esac
+    done
+    local options=()
+    if [[ $1 != --no-build-cache ]]; then options+=(--build-cache); fi
+    if [[ ${MOTEUR_HORS_LIGNE:-0} == 1 ]]; then options+=(--offline); fi
+    ./gradlew --no-daemon --console=plain --max-workers=2 \
+        ${options[@]+"${options[@]}"} "$@"
+}
+
+rouge() {
+    local journal="$travail/rouge.log"
+    if compiler "$@" >"$journal" 2>&1; then
+        printf 'Une construction censée échouer a réussi.\n' >&2
+        return 1
+    fi
+}
+
+preparer() {
+    local service=$1
+    "$atelier/creer.sh" 'Moteur de contrôle' example.temoin.moteur "$travail/$service"
+    cd -- "$travail/$service"
+    cp "$essais/$service/"*.json moteur/
+    mkdir -p moteur/src/test/kotlin/banc
+    cp "$essais/Banc.kt" "$essais/$service/"*.kt moteur/src/test/kotlin/banc/
+    cat >> moteur/build.gradle.kts <<'GRADLE'
+
+dependencies {
+    testImplementation(libs.ktor.mock)
+}
+
+kotlin {
+    sourceSets.test {
+        kotlin.srcDir(layout.buildDirectory.dir("mutants"))
+    }
+}
+
+tasks.test {
+    inputs.file(layout.projectDirectory.file("contrat.json"))
+    testLogging {
+        showStandardStreams = true
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}
+GRADLE
+}
+
+for service in port lucioles; do
+    preparer "$service"
+    if [[ $service == port ]]; then
+        cp "$essais/Temoin.kt" interface/src/main/java/atelier/mobile/interfaceui/
+        compiler :moteur:test :interface:verifierFrontiereDebug 2>&1 | tee "$travail/$service.log"
+    else
+        compiler :moteur:test 2>&1 | tee "$travail/$service.log"
+    fi
+    grep -Fq '> Task :moteur:fabriquerMoteur' "$travail/$service.log"
+    if grep -Fq 'Jeton-A-Garder-Secret-601' "$travail/$service.log"; then
+        printf 'Le journal du faux service contient le jeton.\n' >&2
+        exit 1
+    fi
+    (cd moteur && perl "$essais/mutations.pl" "$service" "$essais")
+    compiler :moteur:test --tests '*.Rouge' 2>&1 | tee "$travail/mutants.log"
+    grep -Fq ':moteur:fabriquerMoteur UP-TO-DATE' "$travail/mutants.log"
+done
+
+cd -- "$travail/port"
+jq '
+    (.operations[] | select(.id == "parcourir")).id = "explorer" |
+    (.operations[] | select(.id == "modifier")).access.permissions = ["/port#ordonner"] |
+    (.models[] | select(.id == "ordre")).fields |=
+        (. + [(.[0] | .name = "terminal" | .required = true | .nullable = false)])
+' "$essais/port/contrat.json" > moteur/contrat.json
+rouge :interface:compileDebugKotlin
+for erreur in "'parcourir'" "'MODIFIER'" "'terminal'"; do
+    grep -m1 -F "$erreur" "$travail/rouge.log" || { cat "$travail/rouge.log"; exit 1; }
+done
+
+jq '.stages = [{}]' "$essais/port/session.json" > moteur/session.json
+rouge :moteur:fabriquerMoteur
+grep -m1 -F 'stages : étapes supplémentaires' "$travail/rouge.log" || { cat "$travail/rouge.log"; exit 1; }
+
+cp "$essais/port/session.json" moteur/session.json
+jq '(.services[0].base_urls[0].url) = "http://port.example/"' "$essais/port/contrat.json" > moteur/contrat.json
+rouge :moteur:fabriquerMoteur
+grep -m1 -F 'adresse HTTPS canonique' "$travail/rouge.log" || { cat "$travail/rouge.log"; exit 1; }
+
+rm moteur/session.json
+rm -r moteur/src/test/kotlin/banc moteur/build/mutants
+cp "$essais/Public.kt" moteur/src/test/kotlin/
+jq '
+    .operations |= map(select(.id=="simuler")) |
+    .models |= map(select(.id as $id | ["ordre","accord","attente","resultat"] | index($id))) |
+    del(.models[] | select(.id=="resultat") | .additional_properties) |
+    .security_schemes = [] |
+    .services[0].evidence += [{
+        source_id:.sources[0].id,
+        locator:("x-atelier-reading " + ({
+            operations:{declared:2,compiled:1,excluded:1},
+            excluded:[{operation:"POST /ancien-ordre",reason:"forme de succès non lue"}]
+        } | tojson))
+    }]
+' "$essais/port/contrat.json" > moteur/contrat.json
+compiler --no-build-cache :moteur:test --tests '*.Public' 2>&1 | tee "$travail/public.log"
+grep -Fq 'POST /ancien-ordre — forme de succès non lue' "$travail/public.log"

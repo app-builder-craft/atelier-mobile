@@ -9,7 +9,7 @@ jobs:
   verify:
     name: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,3 +33,5 @@ jobs:
           "$travail/projet/verifier"
       - name: Essayer la frontière
         run: TMPDIR="$RUNNER_TEMP" ./essais/frontiere/verifier
+      - name: Essayer le moteur fabriqué
+        run: TMPDIR="$RUNNER_TEMP" ./essais/moteur/verifier

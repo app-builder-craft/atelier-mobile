@@ -1,0 +1,1360 @@
+{
+  "schema_version": "1.0.0",
+  "kind": "backend-contract",
+  "contract": {
+    "id": "port-api",
+    "title": "Port",
+    "version": "1.0.0",
+    "status": "planned",
+    "description": "Suivi des navires."
+  },
+  "sources": [
+    {
+      "id": "port-prevu",
+      "kind": "openapi",
+      "authority": "declared",
+      "status": "planned",
+      "snapshot_uri": "port.yaml",
+      "sha256": "85d2878c35c5ca1e56d78a71cd809baaa495453d1081ad6a9a6f8594620a760b"
+    },
+    {
+      "id": "studio-lucioles-prevu",
+      "kind": "openapi",
+      "authority": "observational",
+      "status": "reference",
+      "snapshot_uri": "studio.yaml",
+      "sha256": "6cdb59b611c7dd84a2bb71c0cb7b5e274cdd9ad0f9513347057e3514f9191bdb"
+    }
+  ],
+  "services": [
+    {
+      "id": "port",
+      "status": "planned",
+      "description": "Suivi des navires.",
+      "base_urls": [
+        {
+          "environment": "demo",
+          "url": "https://port.example/"
+        }
+      ],
+      "evidence": [
+        {
+          "source_id": "port-prevu",
+          "locator": "#/servers"
+        }
+      ]
+    }
+  ],
+  "security_schemes": [
+    {
+      "id": "jeton",
+      "kind": "bearer",
+      "status": "planned",
+      "description": "Jeton de test.",
+      "evidence": [
+        {
+          "source_id": "port-prevu",
+          "locator": "#/components/securitySchemes/Jeton"
+        }
+      ]
+    }
+  ],
+  "models": [
+    {
+      "id": "accord",
+      "status": "planned",
+      "description": "Sans description dans la source : Accord",
+      "evidence": [
+        {
+          "source_id": "port-prevu",
+          "locator": "#/components/schemas/Accord"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "numero",
+          "description": "Sans description dans la source : numero",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/components/schemas/Accord/properties/numero"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "attente",
+      "status": "planned",
+      "description": "Sans description dans la source : Attente",
+      "evidence": [
+        {
+          "source_id": "port-prevu",
+          "locator": "#/components/schemas/Attente"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "delai",
+          "description": "Sans description dans la source : delai",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "integer"
+          },
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/components/schemas/Attente/properties/delai"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "depot",
+      "status": "planned",
+      "description": "Sans description dans la source : Depot",
+      "evidence": [
+        {
+          "source_id": "port-prevu",
+          "locator": "#/components/schemas/Depot"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "fichier",
+          "description": "Sans description dans la source : fichier",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "binary"
+          },
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/components/schemas/Depot/properties/fichier"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "navire",
+      "status": "planned",
+      "description": "Sans description dans la source : Navire",
+      "evidence": [
+        {
+          "source_id": "port-prevu",
+          "locator": "#/components/schemas/Navire"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "arrivee",
+          "description": "Sans description dans la source : arrivee",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "datetime"
+          },
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/components/schemas/Navire/properties/arrivee"
+            }
+          ]
+        },
+        {
+          "name": "etat",
+          "description": "Sans description dans la source : etat",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "allowed_values": [
+            "mer",
+            "port"
+          ],
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/components/schemas/Navire/properties/etat"
+            }
+          ]
+        },
+        {
+          "name": "jour",
+          "description": "Sans description dans la source : jour",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "date"
+          },
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/components/schemas/Navire/properties/jour"
+            }
+          ]
+        },
+        {
+          "name": "quai",
+          "description": "Sans description dans la source : quai",
+          "required": true,
+          "nullable": true,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/components/schemas/Navire/properties/quai"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ordre",
+      "status": "planned",
+      "description": "Sans description dans la source : Ordre",
+      "evidence": [
+        {
+          "source_id": "port-prevu",
+          "locator": "#/components/schemas/Ordre"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "id",
+          "description": "Sans description dans la source : id",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/components/schemas/Ordre/properties/id"
+            }
+          ]
+        },
+        {
+          "name": "note",
+          "description": "Sans description dans la source : note",
+          "required": false,
+          "nullable": true,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/components/schemas/Ordre/properties/note"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "page",
+      "status": "planned",
+      "description": "Sans description dans la source : Page",
+      "evidence": [
+        {
+          "source_id": "port-prevu",
+          "locator": "#/components/schemas/Page"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "navires",
+          "description": "Sans description dans la source : navires",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "model",
+              "model_id": "navire"
+            }
+          },
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/components/schemas/Page/properties/navires"
+            }
+          ]
+        },
+        {
+          "name": "suivant",
+          "description": "Sans description dans la source : suivant",
+          "required": false,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/components/schemas/Page/properties/suivant"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "refus",
+      "status": "planned",
+      "description": "Sans description dans la source : Refus",
+      "evidence": [
+        {
+          "source_id": "port-prevu",
+          "locator": "#/components/schemas/Refus"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "status",
+          "description": "Sans description dans la source : status",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "integer"
+          },
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/components/schemas/Refus/properties/status"
+            }
+          ]
+        },
+        {
+          "name": "title",
+          "description": "Sans description dans la source : title",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/components/schemas/Refus/properties/title"
+            }
+          ]
+        },
+        {
+          "name": "type",
+          "description": "Sans description dans la source : type",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/components/schemas/Refus/properties/type"
+            }
+          ]
+        },
+        {
+          "name": "errors",
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "model",
+              "model_id": "erreur-de-champ"
+            }
+          },
+          "required": false,
+          "nullable": false,
+          "description": "errors",
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/components/schemas/errors"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "resultat",
+      "status": "planned",
+      "description": "Sans description dans la source : Resultat",
+      "kind": "object",
+      "fields": [
+        {
+          "name": "delai",
+          "description": "Sans description dans la source : delai",
+          "required": false,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "integer"
+          },
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/components/schemas/Attente/properties/delai"
+            }
+          ]
+        },
+        {
+          "name": "numero",
+          "description": "Sans description dans la source : numero",
+          "required": false,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/components/schemas/Accord/properties/numero"
+            }
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "source_id": "port-prevu",
+          "locator": "#/components/schemas/Resultat"
+        },
+        {
+          "source_id": "port-prevu",
+          "locator": "#/components/schemas/Resultat/oneOf/0"
+        },
+        {
+          "source_id": "port-prevu",
+          "locator": "#/components/schemas/Resultat/oneOf/1"
+        },
+        {
+          "source_id": "port-prevu",
+          "locator": "#/components/schemas/Accord"
+        },
+        {
+          "source_id": "port-prevu",
+          "locator": "#/components/schemas/Attente"
+        }
+      ],
+      "additional_properties": false
+    },
+    {
+      "id": "entree",
+      "status": "reference",
+      "description": "Identifiants fictifs de la personne.",
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/components/schemas/Entree"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "identifiant",
+          "description": "Identifiant de la personne.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "constraints": {
+            "min_length": 1
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Entree/properties/identifiant"
+            }
+          ]
+        },
+        {
+          "name": "mot_de_passe",
+          "description": "Mot de passe.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "constraints": {
+            "min_length": 1
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Entree/properties/mot_de_passe"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "entree-menu",
+      "status": "reference",
+      "description": "Entrée de menu et actions permises, fournies par le service.",
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/components/schemas/EntreeMenu"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "actions",
+          "description": "Le membre reçoit reserver et le lecteur reçoit un tableau vide.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "primitive",
+              "name": "string"
+            }
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/EntreeMenu/properties/actions"
+            }
+          ]
+        },
+        {
+          "name": "chemin",
+          "description": "Chemin de la page.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/EntreeMenu/properties/chemin"
+            }
+          ]
+        },
+        {
+          "name": "titre",
+          "description": "Libellé du menu.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/EntreeMenu/properties/titre"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "personne",
+      "status": "reference",
+      "description": "Personne connectée.",
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/components/schemas/Personne"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "identifiant",
+          "description": "Identifiant de la personne.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "constraints": {
+            "min_length": 1
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Personne/properties/identifiant"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "probleme",
+      "status": "reference",
+      "description": "Refus au format RFC 9457. L’écran traduit `type`. Aucun membre ne divulgue de donnée d’autrui ni de détail interne.",
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/components/schemas/Probleme"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "detail",
+          "description": "Précision publique.",
+          "required": false,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Probleme/properties/detail"
+            }
+          ]
+        },
+        {
+          "name": "instance",
+          "description": "Référence de cette occurrence.",
+          "required": false,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Probleme/properties/instance"
+            }
+          ]
+        },
+        {
+          "name": "status",
+          "description": "Statut HTTP repris dans le corps.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "integer"
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Probleme/properties/status"
+            }
+          ]
+        },
+        {
+          "name": "title",
+          "description": "Résumé lisible du refus.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Probleme/properties/title"
+            }
+          ]
+        },
+        {
+          "name": "type",
+          "description": "Motif stable du refus.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "allowed_values": [
+            "urn:studio:identification",
+            "urn:studio:interdit",
+            "urn:studio:introuvable",
+            "urn:studio:occupe",
+            "urn:studio:commence",
+            "urn:studio:invalide",
+            "urn:studio:trop-de-tentatives",
+            "urn:studio:erreur-interne"
+          ],
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Probleme/properties/type"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "session",
+      "status": "reference",
+      "description": "Session ouverte, avec la personne, son menu et ses chemins permis.",
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/components/schemas/Session"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "chemins",
+          "description": "Chemins de page permis.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "primitive",
+              "name": "string"
+            }
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Session/properties/chemins"
+            }
+          ]
+        },
+        {
+          "name": "jeton",
+          "description": "Nouveau jeton Bearer opaque.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "constraints": {
+            "min_length": 1
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Session/properties/jeton"
+            }
+          ]
+        },
+        {
+          "name": "menu",
+          "description": "Menu de la personne connectée.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "model",
+              "model_id": "entree-menu"
+            }
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Session/properties/menu"
+            }
+          ]
+        },
+        {
+          "name": "personne",
+          "description": "Seule personne connectée.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "model",
+            "model_id": "personne"
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Session/properties/personne"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "erreur-de-champ",
+      "status": "planned",
+      "description": "Champ refusé par le port fictif",
+      "kind": "object",
+      "evidence": [
+        {
+          "source_id": "port-prevu",
+          "locator": "#/components/schemas/ErreurDeChamp"
+        }
+      ],
+      "fields": [
+        {
+          "name": "field",
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "required": true,
+          "nullable": false,
+          "description": "field",
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/components/schemas/field"
+            }
+          ]
+        },
+        {
+          "name": "message",
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "required": true,
+          "nullable": false,
+          "description": "message",
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/components/schemas/message"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "operations": [
+    {
+      "id": "parcourir",
+      "service_id": "port",
+      "status": "planned",
+      "description": "Reprendre avec le curseur suivant si présent.",
+      "method": "GET",
+      "path": "/navires",
+      "access": {
+        "mode": "authenticated",
+        "security_scheme_ids": [
+          "jeton"
+        ],
+        "permissions": []
+      },
+      "request": {
+        "parameters": [
+          {
+            "name": "curseur",
+            "in": "query",
+            "description": "Sans description dans la source : curseur",
+            "required": false,
+            "type": {
+              "kind": "primitive",
+              "name": "string"
+            },
+            "evidence": [
+              {
+                "source_id": "port-prevu",
+                "locator": "#/paths//navires/get/parameters/0"
+              }
+            ]
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": 200,
+          "outcome": "success",
+          "description": "Page de navires.",
+          "body": {
+            "media_type": "application/json",
+            "model_id": "page",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "port-prevu",
+                "locator": "#/paths//navires/get/responses/200/content/application/json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/paths//navires/get/responses/200"
+            }
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "source_id": "port-prevu",
+          "locator": "#/paths//navires/get"
+        }
+      ]
+    },
+    {
+      "id": "modifier",
+      "service_id": "port",
+      "status": "planned",
+      "description": "Note absente inchangée, nulle effacée. Action protégée.",
+      "method": "POST",
+      "path": "/ordre",
+      "access": {
+        "mode": "authorized",
+        "security_scheme_ids": [
+          "jeton"
+        ],
+        "permissions": [
+          "/port#modifier"
+        ]
+      },
+      "request": {
+        "parameters": [],
+        "body": {
+          "required": true,
+          "media_types": [
+            "application/json"
+          ],
+          "model_id": "ordre",
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/paths//ordre/post/requestBody"
+            }
+          ]
+        }
+      },
+      "responses": [
+        {
+          "status": 204,
+          "outcome": "success",
+          "description": "Ordre reçu.",
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/paths//ordre/post/responses/204"
+            }
+          ]
+        },
+        {
+          "status": 403,
+          "outcome": "error",
+          "description": "Refus du port.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "refus",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "port-prevu",
+                "locator": "#/paths//ordre/post/responses/403/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/paths//ordre/post/responses/403"
+            }
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "source_id": "port-prevu",
+          "locator": "#/paths//ordre/post"
+        }
+      ]
+    },
+    {
+      "id": "deposer",
+      "service_id": "port",
+      "status": "planned",
+      "description": "Déposer un fichier avec son nom.",
+      "method": "POST",
+      "path": "/preuve",
+      "access": {
+        "mode": "authenticated",
+        "security_scheme_ids": [
+          "jeton"
+        ],
+        "permissions": []
+      },
+      "request": {
+        "parameters": [],
+        "body": {
+          "required": true,
+          "media_types": [
+            "multipart/form-data"
+          ],
+          "model_id": "depot",
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/paths//preuve/post/requestBody"
+            }
+          ]
+        }
+      },
+      "responses": [
+        {
+          "status": 204,
+          "outcome": "success",
+          "description": "Fichier déposé.",
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/paths//preuve/post/responses/204"
+            }
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "source_id": "port-prevu",
+          "locator": "#/paths//preuve/post"
+        }
+      ]
+    },
+    {
+      "id": "simuler",
+      "service_id": "port",
+      "status": "planned",
+      "description": "Calcul public immédiat ou différé.",
+      "method": "POST",
+      "path": "/simulation",
+      "access": {
+        "mode": "public",
+        "security_scheme_ids": [],
+        "permissions": []
+      },
+      "request": {
+        "parameters": [],
+        "body": {
+          "required": true,
+          "media_types": [
+            "application/json"
+          ],
+          "model_id": "ordre",
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/paths//simulation/post/requestBody"
+            }
+          ]
+        }
+      },
+      "responses": [
+        {
+          "status": 200,
+          "outcome": "success",
+          "description": "Résultat du traitement.",
+          "body": {
+            "media_type": "application/json",
+            "model_id": "resultat",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "port-prevu",
+                "locator": "#/paths//simulation/post/responses/200/content/application/json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "port-prevu",
+              "locator": "#/paths//simulation/post/responses/200"
+            }
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "source_id": "port-prevu",
+          "locator": "#/paths//simulation/post"
+        }
+      ]
+    },
+    {
+      "id": "entrer",
+      "service_id": "port",
+      "status": "reference",
+      "description": "Ouvre une session personnelle pour une heure par défaut, sans prolongation. Une paire incorrecte et un identifiant inconnu donnent le même refus. Après cinq échecs en une minute pour un identifiant, la tentative suivante est limitée même avec des identifiants valides. Les autres personnes et les sessions déjà ouvertes restent utilisables.",
+      "method": "POST",
+      "path": "/sessions",
+      "access": {
+        "mode": "public",
+        "security_scheme_ids": [],
+        "permissions": []
+      },
+      "request": {
+        "parameters": [],
+        "body": {
+          "required": true,
+          "media_types": [
+            "application/json"
+          ],
+          "model_id": "entree",
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//sessions/post/requestBody"
+            }
+          ]
+        }
+      },
+      "responses": [
+        {
+          "status": 200,
+          "outcome": "success",
+          "description": "Session personnelle avec les seules actions permises.",
+          "body": {
+            "media_type": "application/json",
+            "model_id": "session",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//sessions/post/responses/200/content/application/json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//sessions/post/responses/200"
+            }
+          ]
+        },
+        {
+          "status": 400,
+          "outcome": "error",
+          "description": "Corps absent ou illisible, que certaines piles refusent en 422.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//sessions/post/responses/400/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//sessions/post/responses/400"
+            }
+          ]
+        },
+        {
+          "status": 401,
+          "outcome": "error",
+          "description": "Identifiants incorrects ou session absente, inconnue, expirée ou révoquée. En-tête WWW-Authenticate de schéma Bearer.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//sessions/post/responses/401/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//sessions/post/responses/401"
+            }
+          ]
+        },
+        {
+          "status": 413,
+          "outcome": "error",
+          "description": "Corps au-delà de la taille admise par la pile, 32 Mio au plus.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//sessions/post/responses/413/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//sessions/post/responses/413"
+            }
+          ]
+        },
+        {
+          "status": 422,
+          "outcome": "error",
+          "description": "Corps non conforme ou superflu, et selon la pile absent ou illisible.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//sessions/post/responses/422/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//sessions/post/responses/422"
+            }
+          ]
+        },
+        {
+          "status": 429,
+          "outcome": "error",
+          "description": "Limite de connexion atteinte pour cet identifiant. Le délai est dans l’en-tête Retry-After.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//sessions/post/responses/429/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//sessions/post/responses/429"
+            }
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/paths//sessions/post"
+        }
+      ]
+    },
+    {
+      "id": "sortir",
+      "service_id": "port",
+      "status": "reference",
+      "description": "Révoque uniquement la session correspondant au jeton présenté.",
+      "method": "DELETE",
+      "path": "/sessions",
+      "access": {
+        "mode": "authenticated",
+        "security_scheme_ids": [
+          "jeton"
+        ],
+        "permissions": []
+      },
+      "request": {
+        "parameters": []
+      },
+      "responses": [
+        {
+          "status": 204,
+          "outcome": "success",
+          "description": "Session révoquée, corps vide.",
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//sessions/delete/responses/204"
+            }
+          ]
+        },
+        {
+          "status": 401,
+          "outcome": "error",
+          "description": "Identifiants incorrects ou session absente, inconnue, expirée ou révoquée. En-tête WWW-Authenticate de schéma Bearer.",
+          "body": {
+            "media_type": "application/problem+json",
+            "model_id": "probleme",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//sessions/delete/responses/401/content/application/problem+json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//sessions/delete/responses/401"
+            }
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/paths//sessions/delete"
+        }
+      ]
+    }
+  ]
+}
