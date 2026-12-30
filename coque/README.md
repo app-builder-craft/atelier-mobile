@@ -42,10 +42,10 @@ hors du périmètre de lecture des classes de l’interface.
 
 La règle rejoue le parcours en clair et en sombre à 200 %, puis recrée
 l’activité. Appelle `parcours.recreer()` au point du parcours où tu veux
-vérifier une saisie ou une destination précise. Sur un appareil Android
-14 ou plus, `./verifier-telephone` joue les mêmes sources et active les
-contrôles d’accessibilité Android pour le nom et la cible des actions. La
-configuration de chaque activité d’essai reçoit le thème et l’échelle de
+vérifier une saisie ou une destination précise. `./verifier-telephone` joue
+les mêmes sources dès Android 9. Il active les contrôles AndroidX
+d’accessibilité à partir d’Android 14 et signale leur absence sur les
+versions précédentes. Chaque activité d’essai reçoit le thème et l’échelle de
 police demandés. La lisibilité, le geste TalkBack et les écrans que
 les parcours n’ouvrent pas restent à examiner.
 

@@ -33,7 +33,6 @@ class LanceurEssais : AndroidJUnitRunner() {
 }
 
 internal fun configurationEssai(sombre: Boolean, bloc: () -> Unit) {
-    if (Build.VERSION.SDK_INT < 34) error("Les parcours communs demandent Android 14 ou plus.")
     val lanceur = InstrumentationRegistry.getInstrumentation() as LanceurEssais
     lanceur.configuration = Configuration().apply {
         fontScale = 2f
@@ -62,5 +61,7 @@ internal fun accessibiliteEssai(compose: ComposeTestRule) {
 }
 
 internal fun verifierAccessibilite(compose: ComposeTestRule) {
-    compose.onAllNodes(isRoot()).tryPerformAccessibilityChecks()
+    if (Build.VERSION.SDK_INT >= 34) {
+        compose.onAllNodes(isRoot()).tryPerformAccessibilityChecks()
+    }
 }
