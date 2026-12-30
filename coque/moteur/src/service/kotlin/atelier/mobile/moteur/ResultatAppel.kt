@@ -55,7 +55,8 @@ class Menu internal constructor(
     actions: List<String>,
     enfants: List<Menu> = emptyList()
 ) {
-    val enfants: List<Menu> = enfants.toList()
+    private val enfantsRecus = enfants.toList()
+    val enfants: List<Menu> get() = enfantsRecus.toList()
     private val actionsRecues = actions.toList()
     val actions: List<String> get() = actionsRecues.toList()
 }
@@ -69,6 +70,21 @@ class SessionActive<out P, out D> internal constructor(
     private val droitsRecus = droits.toSet()
     val menu: List<Menu> get() = menuRecu.toList()
     val droits: Set<D> get() = droitsRecus.toSet()
+    private val chemins = buildSet {
+        fun ajouter(entrees: List<Menu>) {
+            entrees.forEach {
+                if (it.chemin.isNotEmpty()) add(it.chemin)
+                ajouter(it.enfants)
+            }
+        }
+        ajouter(menuRecu)
+    }
+
+    /** Les chemins connus sont ceux pour lesquels l’application a un écran. */
+    fun cheminsInconnus(cheminsConnus: Set<String>): Set<String> = chemins - cheminsConnus
+
+    internal fun permetPage(chemin: String, requis: Set<@UnsafeVariance D>): Boolean =
+        chemin in chemins && autorise(requis)
 
     internal fun autorise(requis: Set<@UnsafeVariance D>) = droitsRecus.containsAll(requis)
 }
@@ -76,9 +92,10 @@ class SessionActive<out P, out D> internal constructor(
 internal class Connexion<P, D>(
     val jeton: String,
     val vue: SessionActive<P, D>,
-    val etapes: List<String> = emptyList()
+    val etapes: List<String> = emptyList(),
+    val etag: String? = null
 ) {
-    fun sansPremiereEtape() = Connexion(jeton, vue, etapes.drop(1))
+    fun sansPremiereEtape() = Connexion(jeton, vue, etapes.drop(1), etag)
 
     init {
         require(jeton.isNotEmpty() && jeton.none { it.isWhitespace() || it.isISOControl() })

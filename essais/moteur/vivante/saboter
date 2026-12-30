@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Construit les variantes locales dont les protections ont été neutralisées une à une."""
+from pathlib import Path
+import sys
+
+source = Path("src/service/kotlin/atelier/mobile/moteur")
+genere = Path("build/generated/moteur")
+banc = Path(sys.argv[1]).read_text()
+destination = Path("build/mutants")
+
+variantes = [
+    ("Menu", "ResultatAppel.kt", "chemin in chemins && autorise(requis)", "autorise(requis)",
+     "changementsEtReprises", "La page absente du menu doit être refusée"),
+    ("PageDroits", "ResultatAppel.kt", "chemin in chemins && autorise(requis)", "chemin in chemins",
+     "changementsEtReprises", "Les droits requis de la page doivent être vérifiés"),
+    ("Inconnue", "ResultatAppel.kt", "chemins - cheminsConnus", "emptySet()",
+     "changementsEtReprises", "Le chemin inconnu doit être signalé"),
+    ("Validateur", "Fil.kt", "header(HttpHeaders.IfNoneMatch, validateur)", "Unit",
+     "changementsEtReprises", "304 doit garder le même aperçu"),
+    ("Signal", "SuiviSession.kt", 'if (evenement.event == "relis") demander()', "Unit",
+     "changementsEtReprises", "Le signal doit devancer le minuteur"),
+    ("Minuteur", "SuiviSession.kt", "demander()\n                        delay(intervalle)",
+     "delay(intervalle)",
+     "changementsEtReprises", "Le minuteur doit relire avec un flux sain"),
+    ("Refus", "Fil.kt", "if (statut == 403 && envoi != null && !action.actualisation) suivi?.demander()", "Unit",
+     "changementsEtReprises", "Le 403 doit déclencher une relecture"),
+    ("Peremption", "Fil.kt", "suspendue.value = true", "suspendue.value = false",
+     "changementsEtReprises", "L’aperçu hors ligne doit expirer"),
+    ("Concurrence", "Fil.kt", "relecture.withLock { lire() }", "lire()",
+     "relecturesSerialisees", "Une seule relecture doit partir à la fois"),
+    ("Compte", "Fil.kt", "code == 401 && envoi", "code == 498 && envoi",
+     "cacheEtValidateurLiesAUneSession", "Le 401 doit effacer l’aperçu restauré"),
+]
+
+for nom, fichier, avant, apres, test, message in variantes:
+    paquet = f"atelier.mobile.moteur.mutant{nom}"
+    dossier = destination / nom
+    dossier.mkdir(parents=True, exist_ok=True)
+    for original in [*source.glob("*.kt"), *genere.glob("*.kt")]:
+        contenu = original.read_text()
+        if original.name == fichier:
+            assert avant in contenu, fichier
+            contenu = contenu.replace(avant, apres)
+        (dossier / original.name).write_text(contenu.replace("atelier.mobile.moteur", paquet))
+    (dossier / "Banc.kt").write_text(
+        banc.replace("atelier.mobile.moteur", paquet).replace("    @Test\n", "")
+    )
+    (dossier / "Rouge.kt").write_text(f"""package {paquet}
+
+import org.junit.Test
+
+class Rouge {{
+    @Test
+    fun sabotage{nom}() {{
+        val echec = runCatching {{ SessionVivanteTest().{test}() }}.exceptionOrNull()
+        check(echec?.message == "{message}") {{ "Le sabotage {nom} survit ou échoue ailleurs : ${{echec?.message}}" }}
+        println("ROUGE {nom} : {message}")
+    }}
+}}
+""")

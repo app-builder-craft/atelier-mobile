@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+essai=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+travail=$(mktemp -d "${TMPDIR:-/tmp}/session-vivante.XXXXXX")
+trap 'rm -rf -- "$travail"' EXIT
+trap 'exit 1' HUP INT TERM
+"$essai/preparer" "$travail/coque"
+cd -- "$travail/coque"
+
+compiler() {
+    local options=()
+    if [[ ${MOTEUR_HORS_LIGNE:-0} == 1 ]]; then options+=(--offline); fi
+    ./gradlew --no-daemon --console=plain --max-workers=2 \
+        ${options[@]+"${options[@]}"} "$@"
+}
+
+compiler :moteur:test :interface:verifierFrontiereDebug :interface:testDebugUnitTest
+"$essai/saboter" "$essai/SessionVivanteTest.kt"
+compiler :moteur:test --tests '*.Rouge'
+cp "$essai/ProjectionFabriquee.java" interface/src/main/java/atelier/mobile/interfaceui/
+if compiler :interface:verifierFrontiereDebug > "$travail/echec.log" 2>&1; then
+    echo 'La frontière a accepté la construction d’une projection inventée.' >&2
+    exit 1
+fi
+for signature in Menu SessionActive; do
+    grep -F "atelier.mobile.moteur.$signature#<init>" "$travail/echec.log" ||
+        { cat "$travail/echec.log" >&2; exit 1; }
+done
+sed -i.bak '/#<init>/d' interface/frontiere-service.signatures
+compiler :interface:verifierFrontiereDebug
+rm interface/src/main/java/atelier/mobile/interfaceui/ProjectionFabriquee.java
+mv interface/frontiere-service.signatures.bak interface/frontiere-service.signatures
+
+cp moteur/contrats/studio.json "$travail/contrat.json"
+for couple in 'signal|signalOperationId inconnu' '304|304 sans corps' 'en-tete|sans arguments publics'; do
+    sabotage=${couple%%|*}
+    attendu=${couple#*|}
+    case "$sabotage" in
+        signal) filtre='(.operations[] | select(.id=="session-courante") | .["x-session-refresh"].signalOperationId) = "absent"' ;;
+        304) filtre='(.operations[] | select(.id=="session-courante") | .responses) |= map(select(.status != 304))' ;;
+        en-tete) filtre='(.operations[] | select(.id=="session-courante") | .request.parameters[0].in) = "query"' ;;
+    esac
+    jq "$filtre" "$travail/contrat.json" > moteur/contrats/studio.json
+    if compiler :moteur:fabriquerMoteur > "$travail/echec.log" 2>&1 ||
+        ! grep -F "$attendu" "$travail/echec.log"; then
+        cat "$travail/echec.log" >&2
+        exit 1
+    fi
+done

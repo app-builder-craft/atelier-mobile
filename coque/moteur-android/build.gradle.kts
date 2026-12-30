@@ -62,5 +62,6 @@ dependencies {
     api(project(":moteur"))
     if (contrats.isNotEmpty()) {
         implementation(libs.ktor.okhttp)
+        implementation(libs.lifecycle.process)
     }
 }

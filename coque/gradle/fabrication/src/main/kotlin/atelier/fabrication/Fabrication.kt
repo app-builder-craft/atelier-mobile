@@ -66,8 +66,9 @@ abstract class Produire : DefaultTask() {
                     it.identifiant in
                         setOf(
                             "session", "etape", "fil", "creer", "peut", "fermerTransport",
-                            "adresses", "raccorder", "appareil", "fermerSession",
-                            "actualiserSession", "reprendreSession"
+                            "adresses", "permetPage", "raccorder", "appareil", "fermerSession",
+                            "actualiserSession", "reprendreSession",
+                            "suivreSession", "sessionVivante", "sessionSuspendue"
                         )
                 }
             ) {

@@ -158,3 +158,5 @@ jq '(.operations[] | select(.id == "consulter") | .request.parameters) +=
     [(.operations[] | select(.id == "incertain") | .request.parameters[0])]'     "$essais/verger/contrats/verger.json" > moteur/contrats/verger.json
 rouge :moteur:fabriquerMoteur
 grep -m1 -F 'opération indispensable' "$travail/rouge.log" || { cat "$travail/rouge.log"; exit 1; }
+
+"$essais/vivante/verifier"

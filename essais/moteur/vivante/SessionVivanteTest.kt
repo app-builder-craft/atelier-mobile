@@ -1,0 +1,356 @@
+package atelier.mobile.moteur
+
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.engine.okhttp.OkHttp
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.TimeSource
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.Test
+
+private const val SECRET = "Jeton-A-Garder-Secret-601"
+
+class SessionVivanteTest {
+    @Test
+    fun changementsEtReprises() = runBlocking {
+        FauxService().use { faux ->
+            val stockage = Memoire()
+            val reseau = MutableStateFlow(true)
+            val service = faux.ouvrir(stockage)
+            try {
+                check(service.entrer(Entree("temoin", "mot")).let { it is ResultatAppel.Succes })
+                check(service.actualiserSession() is ResultatAppel.Succes)
+                val initial = service.session.value
+                check(initial != null && service.actualiserSession() is ResultatAppel.Succes)
+                check(service.session.value === initial && faux.conditions.get() == 1) {
+                    "304 doit garder le même aperçu"
+                }
+                check(initial.cheminsInconnus(setOf("/studio")) == setOf("/futur")) {
+                    "Le chemin inconnu doit être signalé"
+                }
+                check(!service.permetPage("/sans-menu")) { "La page absente du menu doit être refusée" }
+                check(service.permetPage("/studio", Droit.STUDIO_RESERVER))
+
+                coroutineScope {
+                    var suivi = launch { service.suivreSession(reseau) }
+                    try {
+                        attendre { faux.flux.get() == 1 && faux.conditions.get() >= 2 }
+                        delay(300)
+                        val lecture = faux.conditions.get()
+                        check(withTimeoutOrNull(3_000) {
+                            attendre { faux.conditions.get() > lecture }
+                        } != null) { "Le minuteur doit relire avec un flux sain" }
+
+                        mesurer("droit retire") {
+                            faux.changer(droit = false)
+                            check(withTimeoutOrNull(1_500) {
+                                service.session.first { it != null && Droit.STUDIO_RESERVER !in it.droits }
+                            } != null) { "Le signal doit devancer le minuteur" }
+                        }
+                        check(!service.peut(Droit.STUDIO_RESERVER))
+                        check(!service.permetPage("/studio", Droit.STUDIO_RESERVER) && service.permetPage("/studio")) {
+                            "Les droits requis de la page doivent être vérifiés"
+                        }
+                        check(service.reserver(Demande("absent")) === ResultatAppel.DroitManquant)
+                        check(faux.ecritures.get() == 0)
+
+                        mesurer("droit ajoute") {
+                            faux.changer(droit = true)
+                            service.session.first { it != null && Droit.STUDIO_RESERVER in it.droits }
+                        }
+                        check(service.peut(Droit.STUDIO_RESERVER))
+
+                        mesurer("page retiree") {
+                            faux.changer(page = false)
+                            service.session.first { it?.menu?.none { choix -> choix.chemin == "/studio" } == true }
+                        }
+                        check(!service.permetPage("/studio"))
+                        check(!service.peut(Droit.STUDIO_RESERVER))
+
+                        mesurer("signal coupe") {
+                            faux.couperSignal()
+                            faux.changer(page = true, signaler = false)
+                            service.session.first { it?.menu?.any { choix -> choix.chemin == "/studio" } == true }
+                        }
+                        faux.signalDisponible = true
+                        attendre { faux.flux.get() == 1 }
+                        mesurer("signal perdu") {
+                            faux.changer(droit = false, signaler = false)
+                            service.session.first { it != null && Droit.STUDIO_RESERVER !in it.droits }
+                        }
+                        faux.changer(droit = true)
+                        service.session.first { it != null && Droit.STUDIO_RESERVER in it.droits }
+
+                        val avantRefus = faux.conditions.get()
+                        attendre { faux.conditions.get() > avantRefus }
+                        mesurer("refus d'ecriture") {
+                            faux.changer(droit = false, signaler = false)
+                            val retour = service.reserver(Demande("absent"))
+                            check(retour is ResultatAppel.Refus && retour.statut == 403)
+                            check(withTimeoutOrNull(1_500) {
+                                service.session.first { it != null && Droit.STUDIO_RESERVER !in it.droits }
+                            } != null) { "Le 403 doit déclencher une relecture" }
+                        }
+                        check(faux.ecritures.get() == 1)
+
+                        suivi.cancelAndJoin()
+                        attendre { faux.flux.get() == 0 }
+                        val avant = faux.lectures.get()
+                        faux.changer(droit = true, signaler = false)
+                        delay(2_100)
+                        check(faux.lectures.get() == avant)
+                        mesurer("retour premier plan") {
+                            suivi = launch { service.suivreSession(reseau) }
+                            service.session.first { it != null && Droit.STUDIO_RESERVER in it.droits }
+                        }
+
+                        reseau.value = false
+                        attendre { faux.flux.get() == 0 }
+                        faux.changer(droit = false, signaler = false)
+                        check(withTimeoutOrNull(5_000) {
+                            attendre { service.session.value == null && service.sessionSuspendue.value }
+                        } != null) { "L’aperçu hors ligne doit expirer" }
+                        check(stockage.lire() != null && !service.peut(Droit.STUDIO_RESERVER))
+                        mesurer("reseau revenu") {
+                            reseau.value = true
+                            service.session.first { it != null && Droit.STUDIO_RESERVER !in it.droits }
+                        }
+
+                        attendre { faux.flux.get() == 1 }
+                        mesurer("compte coupe") {
+                            faux.changer(actif = false)
+                            service.session.first { it == null }
+                        }
+                        check(!service.sessionSuspendue.value)
+                        check(stockage.lire() == null && !service.peut(Droit.STUDIO_RESERVER))
+                        check(faux.requetesIncorrectes.get() == 0)
+                    } finally {
+                        suivi.cancelAndJoin()
+                    }
+                }
+            } finally {
+                service.fermerTransport()
+            }
+        }
+    }
+
+    @Test
+    fun relecturesSerialisees() = runBlocking {
+        FauxService().use { faux ->
+            val service = faux.ouvrir(Memoire())
+            try {
+                check(service.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes)
+                faux.delaiLecture = 200
+                coroutineScope {
+                    List(5) { async { service.actualiserSession() } }.awaitAll().forEach {
+                        check(it is ResultatAppel.Succes)
+                    }
+                }
+                check(faux.picLectures.get() == 1) { "Une seule relecture doit partir à la fois" }
+            } finally {
+                service.fermerTransport()
+            }
+        }
+    }
+
+    @Test
+    fun cacheEtValidateurLiesAUneSession() = runBlocking {
+        FauxService().use { faux ->
+            val stockage = Memoire()
+            faux.ouvrir(stockage).let { service ->
+                try {
+                    check(service.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes)
+                    check(service.actualiserSession() is ResultatAppel.Succes)
+                } finally {
+                    service.fermerTransport()
+                }
+            }
+            faux.ouvrir(stockage).let { repris ->
+                try {
+                    check(repris.peut(Droit.STUDIO_RESERVER))
+                    check(repris.actualiserSession() is ResultatAppel.Succes && faux.conditions.get() == 1)
+                    check(repris.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes)
+                    check(repris.actualiserSession() is ResultatAppel.Succes && faux.conditions.get() == 1) {
+                        "Une nouvelle ouverture doit repartir sans validateur"
+                    }
+                    faux.changer(actif = false)
+                    repris.reprendreSession()
+                    check(repris.session.value == null && stockage.lire() == null)
+                } finally {
+                    repris.fermerTransport()
+                }
+            }
+        }
+    }
+}
+
+private suspend fun attendre(condition: () -> Boolean) = withTimeout(8_000) {
+    while (!condition()) delay(10)
+}
+
+private suspend fun mesurer(nom: String, changement: suspend () -> Unit) {
+    val debut = TimeSource.Monotonic.markNow()
+    withTimeout(8_000) { changement() }
+    println("$nom \t${debut.elapsedNow().inWholeMilliseconds} ms")
+}
+
+private class Memoire : StockageSession {
+    @Volatile private var octets: ByteArray? = null
+    override fun lire() = octets
+    override fun ecrire(octets: ByteArray) { this.octets = octets }
+    override fun effacer() { octets = null }
+}
+
+private class FauxService : AutoCloseable {
+    private data class Projection(val droit: Boolean, val page: Boolean, val actif: Boolean, val version: Int)
+
+    @Volatile private var projection = Projection(true, true, true, 1)
+    @Volatile var signalDisponible = true
+    val requetesIncorrectes = AtomicInteger()
+    val lectures = AtomicInteger()
+    private val lecturesEnCours = AtomicInteger()
+    val picLectures = AtomicInteger()
+    @Volatile var delaiLecture: Long = 0
+    val conditions = AtomicInteger()
+    val ecritures = AtomicInteger()
+    val flux = AtomicInteger()
+    private val signaux = LinkedBlockingQueue<String>()
+    private val executor = Executors.newCachedThreadPool()
+    private val moteurs = mutableListOf<HttpClientEngine>()
+    private val serveur = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        this.executor = this@FauxService.executor
+        createContext("/") { echange ->
+            echange.use {
+                val chemin = it.requestURI.toString()
+                val entree = chemin == "/sessions" && it.requestMethod == "POST"
+                val autorisation = it.requestHeaders.getFirst("Authorization")
+                val valide = if (entree) autorisation == null else autorisation == "Bearer $SECRET"
+                if (!valide || "?" in chemin || SECRET in chemin) {
+                    requetesIncorrectes.incrementAndGet()
+                    envoyer(it, 400)
+                } else {
+                    traiter(it, chemin, entree)
+                }
+            }
+        }
+        start()
+    }
+
+    fun ouvrir(stockage: StockageSession): Service {
+        val moteur = OkHttp.create().also(moteurs::add)
+        return Service.raccorder(moteur, mapOf("studio" to "http://127.0.0.1:${serveur.address.port}"), stockage)
+    }
+
+    fun changer(
+        droit: Boolean = projection.droit,
+        page: Boolean = projection.page,
+        actif: Boolean = projection.actif,
+        signaler: Boolean = true
+    ) {
+        projection = Projection(droit, page, actif, projection.version + 1)
+        if (signaler) signaux.offer("relis")
+    }
+
+    fun couperSignal() {
+        signalDisponible = false
+        signaux.offer("fermer")
+    }
+
+    private fun traiter(echange: HttpExchange, chemin: String, entree: Boolean) {
+        val vue = projection
+        when {
+            entree -> envoyer(echange, 200, corps(vue, connexion = true))
+            chemin == "/session-courante" -> {
+                picLectures.accumulateAndGet(lecturesEnCours.incrementAndGet(), ::maxOf)
+                try {
+                    if (delaiLecture > 0) Thread.sleep(delaiLecture)
+                    relire(echange, vue)
+                } finally {
+                    lecturesEnCours.decrementAndGet()
+                }
+            }
+            chemin == "/reservations" -> {
+                ecritures.incrementAndGet()
+                envoyer(echange, 403)
+            }
+            chemin == "/signal" -> transmettre(echange)
+            else -> envoyer(echange, 404)
+        }
+    }
+
+    private fun relire(echange: HttpExchange, vue: Projection) {
+        lectures.incrementAndGet()
+        val tag = "\"version-${vue.version}\""
+        val condition = echange.requestHeaders.getFirst("If-None-Match")
+        if (!vue.actif) {
+            envoyer(echange, 401)
+        } else {
+            echange.responseHeaders.set("ETag", tag)
+            if (condition == tag) {
+                conditions.incrementAndGet()
+                envoyer(echange, 304)
+            } else {
+                envoyer(echange, 200, corps(vue))
+            }
+        }
+    }
+
+    private fun transmettre(echange: HttpExchange) {
+        if (!signalDisponible) {
+            envoyer(echange, 503)
+            return
+        }
+        echange.responseHeaders.set("Content-Type", "text/event-stream")
+        echange.sendResponseHeaders(200, 0)
+        flux.incrementAndGet()
+        try {
+            var signal: String? = "relis"
+            while (signal != "fermer") {
+                val trame = if (signal == "relis") "event: relis\ndata:\n\n" else ": battement\n\n"
+                echange.responseBody.write(trame.encodeToByteArray())
+                echange.responseBody.flush()
+                signal = signaux.poll(40, TimeUnit.MILLISECONDS)
+            }
+        } catch (_: IOException) {
+            // Le client a quitté le premier plan ou a perdu son réseau.
+        } finally {
+            flux.decrementAndGet()
+        }
+    }
+
+    private fun corps(vue: Projection, connexion: Boolean = false): String {
+        val champs = if (connexion) "\"jeton\":\"$SECRET\"," else ""
+        val droit = if (vue.droit) "\"reserver\"" else ""
+        val page = if (vue.page) """{"titre":"Studio","chemin":"/studio","actions":[$droit]},""" else ""
+        return """{${champs}"personne":{"identifiant":"temoin"},"chemins":["/studio","/futur","/sans-menu"],"menu":[${page}{"titre":"Futur","chemin":"/futur","actions":[]}]}"""
+    }
+
+    private fun envoyer(echange: HttpExchange, code: Int, corps: String = "") {
+        val donnees = corps.encodeToByteArray()
+        if (donnees.isNotEmpty()) echange.responseHeaders.set("Content-Type", "application/json")
+        echange.sendResponseHeaders(code, if (donnees.isEmpty()) -1 else donnees.size.toLong())
+        if (donnees.isNotEmpty()) echange.responseBody.write(donnees)
+    }
+
+    override fun close() {
+        moteurs.forEach { it.close() }
+        serveur.stop(0)
+        executor.shutdownNow()
+    }
+}

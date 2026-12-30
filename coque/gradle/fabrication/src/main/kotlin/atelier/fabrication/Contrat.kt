@@ -85,7 +85,11 @@ internal class Contrat(
         }
         url.toASCIIString().trimEnd('/')
     }
-    val operations = doc.liste("operations").associateBy { it.txt("id") }
+    val operations = doc.liste("operations").let { liste ->
+        liste.associateBy { it.txt("id") }.also {
+            require(it.size == liste.size) { "identifiants d’opération dupliqués" }
+        }
+    }
     val modeles = doc.liste("models").associateBy { it.txt("id") }
     val securites = doc.liste("security_schemes").associateBy { it.txt("id") }
     val droitsDeclares = operations.values.flatMap {
@@ -145,6 +149,22 @@ internal class Contrat(
     fun rendre(): String {
         val fonctions = operations.values.mapNotNull { op ->
             val id = op.txt("id")
+            if (session?.permetOperation(this, op) == false) {
+                require(session?.role(this, id) == null) {
+                    "opération de session absente de protected_operations : $id"
+                }
+                avertir("Opération écartée : $id — absente de protected_operations")
+                return@mapNotNull null
+            }
+            if (session?.estSignal(this, id) == true) return@mapNotNull null
+            if (op.liste("responses").any {
+                    (it["body"] as? JsonObject)?.txt("media_type") ==
+                        "text/event-stream"
+                }
+            ) {
+                avertir("Opération écartée : $id — signal sans liaison x-session-refresh")
+                return@mapNotNull null
+            }
             try {
                 contexte("opération $id") { operation(op) }
             } catch (e: NonPrisEnCharge) {
@@ -224,11 +244,18 @@ internal fun service(session: Session?, clients: List<Contrat>): String {
     val reprise = session?.appelReprise?.let {
         "suspend fun actualiserSession() = $it"
     }.orEmpty()
+    val intervalle = session?.intervalle
     val repriseAutomatique = if (session?.appelReprise != null) {
-        "if (session.value != null) actualiserSession()"
+        "if (fil.connecte) actualiserSession()"
     } else {
         ""
     }
+    val suivi = if (intervalle != null) {
+        "fil.suivre(reseaux, ${session.adresseSignal ?: "null"}) { reprendreSession() }"
+    } else {
+        ""
+    }
+    val parametreFil = intervalle?.let { ", ${it}L" }.orEmpty()
     return """
         |class Service private constructor(
         |    moteur: HttpClientEngine,
@@ -238,6 +265,7 @@ internal fun service(session: Session?, clients: List<Contrat>): String {
         |    companion object {
         |        private val adressesParDefaut = mapOf($adresses)
         |        val appareil: Boolean = ${session?.surAppareil == true}
+        |        val sessionVivante: Boolean = ${intervalle != null}
         |        @JvmSynthetic
         |        internal fun creer(moteur: HttpClientEngine) = raccorder(moteur, emptyMap(), null)
         |
@@ -247,14 +275,19 @@ internal fun service(session: Session?, clients: List<Contrat>): String {
         |            return Service(moteur, adressesParDefaut + adresses, stockage)
         |        }
         |    }
-        |    private val fil = Fil<$sujet, Droit>(moteur, $conservation)
+        |    private val fil = Fil<$sujet, Droit>(moteur, $conservation$parametreFil)
         |    val session: StateFlow<SessionActive<$sujet, Droit>?> = fil.session
         |    val etape: StateFlow<EtapeConnexion?> = fil.etape
+        |    val sessionSuspendue: StateFlow<Boolean> = fil.sessionSuspendue
         |    fun peut(droit: Droit): Boolean = fil.peut(droit)
+        |    fun permetPage(chemin: String, vararg droits: Droit): Boolean = fil.permetPage(chemin, droits.toSet())
         |    suspend fun fermerSession() = fil.oublier()
         |    $reprise
         |    @JvmSynthetic
         |    suspend fun reprendreSession() { $repriseAutomatique }
+        |    @JvmSynthetic
+        |    @Suppress("UNUSED_PARAMETER")
+        |    suspend fun suivreSession(reseaux: Flow<Boolean>) { $suivi }
         |    @JvmSynthetic
         |    internal fun fermerTransport() = fil.fermer()
     """.trimMargin()
@@ -270,6 +303,7 @@ internal fun enTete(paquet: String, importeMoteur: Boolean = false) = """
     |
     |${if (importeMoteur) "import atelier.mobile.moteur.*" else ""}
     |import io.ktor.client.engine.HttpClientEngine
+    |import kotlinx.coroutines.flow.Flow
     |import kotlinx.coroutines.flow.StateFlow
     |import kotlinx.datetime.LocalDate
     |import kotlinx.serialization.*

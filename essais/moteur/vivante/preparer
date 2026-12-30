@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+essai=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+atelier=$(cd -- "$essai/../../.." && pwd -P)
+destination=$1
+"$atelier/creer.sh" 'Session témoin' example.session.mobile "$destination"
+cd -- "$destination"
+mkdir -p moteur/contrats moteur/src/test/kotlin
+jq '
+    (.operations[] | select(.id == "session-courante")) |= (
+        .request.parameters = [{in:"header", name:"If-None-Match", required:false, type:{kind:"primitive",name:"string"}}] |
+        .responses += [{status:304,outcome:"error"}] |
+        .["x-session-refresh"] = {pollIntervalSeconds:2,signalOperationId:"ecouter"}
+    ) |
+    .models += [{id:"evenement", kind:"scalar", type:{kind:"primitive",name:"string"}}] |
+    .operations += [(.operations[] | select(.id == "session-courante") |
+        .id = "ecouter" | .path = "/signal" | del(.["x-session-refresh"]) |
+        .request.parameters = [] |
+        .responses = [{status:200,outcome:"success",body:{media_type:"text/event-stream",model_id:"evenement",envelope:{kind:"none"}}}]
+    )]
+' "$essai/../lucioles/contrats/lucioles.json" > moteur/contrats/studio.json
+jq 'del(.refresh)' "$essai/../lucioles/session.json" > moteur/session.json
+cp "$essai/SessionVivanteTest.kt" moteur/src/test/kotlin/
+cat >> moteur/build.gradle.kts <<'GRADLE'
+
+dependencies {
+    testImplementation(libs.ktor.okhttp)
+}
+kotlin.sourceSets.test {
+    kotlin.srcDir(layout.buildDirectory.dir("mutants"))
+}
+tasks.test {
+    testLogging {
+        showStandardStreams = true
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}
+GRADLE

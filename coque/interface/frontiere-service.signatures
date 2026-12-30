@@ -6,3 +6,9 @@ atelier.mobile.moteur.Service#reprendreSession(kotlin.coroutines.Continuation)
 atelier.mobile.moteur.PieceJointe$Companion#depuisFlux(java.lang.String,java.lang.String,kotlin.jvm.functions.Function0)
 atelier.mobile.moteur.StockageSession
 io.ktor.client.engine.**
+
+atelier.mobile.moteur.Service#suivreSession(kotlinx.coroutines.flow.Flow,kotlin.coroutines.Continuation)
+
+# La projection de session et son menu sont construits à partir du service.
+atelier.mobile.moteur.Menu#<init>(java.lang.String,java.lang.String,java.util.List,java.util.List)
+atelier.mobile.moteur.SessionActive#<init>(java.lang.Object,java.util.List,java.util.Set)
