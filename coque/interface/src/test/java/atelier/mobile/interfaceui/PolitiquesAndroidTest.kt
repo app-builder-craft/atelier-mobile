@@ -43,7 +43,7 @@ class PolitiquesAndroidTest {
         for (fichier in fichiers) verifierReseau(fichier, emptySet())
         val locale = File("src/local/res/xml/securite_reseau_locale.xml")
         assertEquals(listOf(locale), ressources("securite_reseau_locale", locale))
-        verifierReseau(locale, setOf("10.0.2.2", "127.0.0.1"))
+        verifierReseau(locale, setOf("127.0.0.1"))
     }
 
     private fun verifierReseau(fichier: File, hotesLocaux: Set<String>) {
@@ -51,6 +51,16 @@ class PolitiquesAndroidTest {
         val regles = reseau.enfants()
         val base = regles.single { it.tagName == "base-config" }
         assertEquals("false", base.getAttribute("cleartextTrafficPermitted"))
+        val boucle = regles.single { regle ->
+            regle.tagName == "domain-config" && regle.enfants().any {
+                it.tagName == "domain" && it.textContent.trim() == "127.0.0.1"
+            }
+        }
+        assertEquals(
+            "Règle explicite pour la boucle locale dans $fichier.",
+            ("127.0.0.1" in hotesLocaux).toString(),
+            boucle.getAttribute("cleartextTrafficPermitted")
+        )
         val clairs = regles.filter {
             it != base &&
                 it.getAttribute("cleartextTrafficPermitted") == "true"

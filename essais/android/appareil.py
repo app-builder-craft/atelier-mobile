@@ -11,6 +11,7 @@ from uuid import uuid4
 from xml.etree import ElementTree
 
 from construction import PAQUET
+from service import JETON, MOT_DE_PASSE
 
 
 def attendre(test, description, delai=25):
@@ -65,8 +66,24 @@ class Appareil:
     def shell(self, *args, **kw):
         return self.adb("shell", *args, **kw)
 
-    def historique(self):
-        return self.adb("logcat", "-d", "-s", "-v", "raw", "M3bTemoin:I", "AndroidRuntime:E")
+    def historique(self, **options):
+        journal = self.adb("logcat", "-d", "-s", "-v", "raw", "M3bTemoin:I", "AndroidRuntime:E", **options)
+        for secret in (JETON, JETON.split("|", 1)[-1], MOT_DE_PASSE):
+            journal = journal.replace(secret, "[masqué]")
+        return journal
+
+    def diagnostics(self, dossier, nom):
+        journal = self.historique(check=False, delai=6)
+        if journal:
+            (dossier / f"{nom}-application.log").write_text(journal + "\n")
+        else:
+            print("Journal de l’application indisponible.", flush=True)
+        resultat = subprocess.run(self.commande + self.cible + ["exec-out", "screencap", "-p"],
+                                  env=self.env, timeout=8, capture_output=True)
+        if resultat.returncode == 0 and resultat.stdout.startswith(b"\x89PNG\r\n\x1a\n"):
+            (dossier / f"{nom}-ecran.png").write_bytes(resultat.stdout)
+        else:
+            print("Capture d’écran indisponible.", flush=True)
 
     def observer(self, attendu, delai=25):
         def observe():
@@ -143,6 +160,7 @@ class Appareil:
         self.adb("push", str(chemin), "/sdcard/Download/photo-m3b.png", delai=20)
 
     def choisir_photo(self):
+        # DocumentsUI 9 nomme ce bouton « Show roots ». Le geste ouvre les mêmes racines.
         menu = self.trouver(lambda n: n.get("content-desc") in {"Show roots", "Open navigation drawer"},
                            "menu du sélecteur de fichiers")
         self.toucher(menu)
@@ -167,7 +185,7 @@ class Appareil:
 
 
 @contextmanager
-def demarrer(travail, sdk, image):
+def demarrer(travail, sdk, image, console, diagnostics):
     debut = time.monotonic()
     maison = travail / "android"
     racine = maison / "avd"
@@ -182,12 +200,17 @@ def demarrer(travail, sdk, image):
         f"AvdId={nom}\nabi.type={abi}\nhw.cpu.arch={cpu}\n"
         f"image.sysdir.1={image.relative_to(sdk)}/\n"
         "hw.ramSize=2048\nhw.cpu.ncore=4\nhw.lcd.width=720\nhw.lcd.height=1280\n"
-        "hw.lcd.density=240\ndisk.dataPartition.size=3G\n"
+        # L’émulateur impose 6 Gio au premier démarrage dès l’API 24.
+        "hw.lcd.density=240\ndisk.dataPartition.size=6G\n"
     )
     adb_port = port_libre()
-    console = next(p for p in range(5570, 5586, 2) if libres(p, p+1))
+    if console is None:
+        console = next((p for p in range(5570, 5586, 2) if libres(p, p+1)), None)
+    if console is None or not libres(console, console + 1):
+        raise RuntimeError(f"Port console indisponible : {console}")
     env = dict(os.environ, ANDROID_USER_HOME=str(maison), ANDROID_EMULATOR_HOME=str(maison),
                ANDROID_AVD_HOME=str(racine), ANDROID_ADB_SERVER_PORT=str(adb_port), TMPDIR=str(maison),
+               ADB_LOCAL_TRANSPORT_MAX_PORT=str(max(5585, console + 1)),
                ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL="5")
     appareil = Appareil(sdk / "platform-tools/adb", env, adb_port, console)
     journal = travail / "emulateur.log"
@@ -197,21 +220,29 @@ def demarrer(travail, sdk, image):
         emu = None
         try:
             attendre(lambda: ouvert(adb_port), "serveur ADB isolé", 10)
-            gpu = "host" if platform.system() == "Darwin" else "swiftshader_indirect"
+            mac = platform.system() == "Darwin"
+            gpu = "host" if mac else "swiftshader"
             emu = subprocess.Popen(
                 [sdk / "emulator/emulator", "-avd", nom, "-no-window", "-no-audio", "-no-snapshot",
                  "-no-metrics", "-no-boot-anim", "-skip-adb-auth", "-memory", "2048", "-lowram",
-                 "-gpu", gpu, "-port", str(console),
-                 "-prop", "persist.sys.locale=en-US"],
+                 "-gpu", gpu, "-accel", "on", "-port", str(console)],
                 env=env, stdout=log_emu, stderr=log_emu,
             )
 
             def allume():
                 assert emu.poll() is None, f"Émulateur arrêté : {emu.returncode}"
-                return appareil.shell("getprop", "sys.boot_completed", check=False, delai=8) == "1"
-            attendre(allume, "démarrage Android", 220)
+                return (appareil.shell("getprop", "sys.boot_completed", check=False, delai=8) == "1"
+                        and appareil.shell("service", "check", "package", check=False) == "Service package: found")
+            attendre(allume, "démarrage Android", 220 if mac else 150)
             assert appareil.adb("emu", "avd", "name").splitlines()[0] == nom
             version = appareil.shell("getprop", "ro.build.version.sdk")
+            # La version mineure (37.2) vient du dossier de l’image. Le téléphone ne publie que la majeure.
+            attendu = api.removeprefix("android-").partition(".")[0]
+            assert version == attendu, f"API attendue {attendu}, démarrée {version}"
+            # Les libellés que pilote le banc proviennent de DocumentsUI en anglais.
+            langue = (appareil.shell("getprop", "persist.sys.locale")
+                      or appareil.shell("getprop", "ro.product.locale"))
+            assert langue == "en-US", f"Langue du sélecteur attendue en-US, trouvée {langue}"
             memoire = int(appareil.shell("head", "-1", "/proc/meminfo").split()[1])
             assert 1750 * 1024 < memoire <= 2048 * 1024, memoire
             appareil.shell("input", "keyevent", "KEYCODE_WAKEUP")
@@ -222,10 +253,16 @@ def demarrer(travail, sdk, image):
                   flush=True)
             yield appareil
         except BaseException:
-            lignes = journal.read_text().splitlines()
-            print("\n".join(ligne for ligne in lignes if "pubkey=" not in ligne)[-4500:], flush=True)
-            if emu and emu.poll() is None:
-                print(appareil.historique()[-4000:], flush=True)
+            lignes = journal.read_text(errors="replace").splitlines()
+            extrait = "\n".join(ligne for ligne in lignes if "pubkey=" not in ligne)[-4500:]
+            print(extrait, flush=True)
+            if diagnostics:
+                (diagnostics / f"{travail.name}-emulateur.log").write_text(extrait + "\n")
+                if emu and emu.poll() is None:
+                    try:
+                        appareil.diagnostics(diagnostics, travail.name)
+                    except (OSError, RuntimeError, subprocess.TimeoutExpired) as erreur:
+                        print(f"Diagnostics ADB indisponibles : {erreur}", flush=True)
             raise
         finally:
             if emu:

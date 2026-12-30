@@ -3,7 +3,7 @@ package atelier.mobile.moteur
 import kotlinx.serialization.json.*
 
 internal object donnees {
-    val nombre = 31
+    val nombre = 32
     val chemin = "port"
     val action = "modifier"
     val curseur = "u+ /?&=é"
