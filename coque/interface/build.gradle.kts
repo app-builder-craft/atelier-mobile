@@ -29,6 +29,12 @@ android {
         manifestPlaceholders["reseau"] = "@xml/securite_reseau"
     }
 
+    if (avecContrats) {
+        defaultConfig.testInstrumentationRunner = "atelier.mobile.essai.LanceurEssais"
+        testOptions.unitTests.isIncludeAndroidResources = true
+        sourceSets.maybeCreate("testDebug")
+    }
+
     androidResources {
         generateLocaleConfig = true
     }
@@ -188,7 +194,12 @@ androidComponents.onVariants { variante ->
             dependsOn(testJvm)
         }
         val jvm = variante.hostTests[HostTestBuilder.UNIT_TEST_TYPE]
-        listOfNotNull(jvm, variante.androidTest).forEach { test ->
+        val appareil = variante.androidTest
+        jvm?.sources?.kotlin?.addStaticSourceDirectory("src/essais-jvm/kotlin")
+        jvm?.sources?.resources?.addStaticSourceDirectory("src/essais-jvm/resources")
+        appareil?.sources?.kotlin?.addStaticSourceDirectory("src/essais-android/kotlin")
+        listOfNotNull(jvm, appareil).forEach { test ->
+            test.sources.kotlin?.addStaticSourceDirectory("src/essais/kotlin")
             test.sources.kotlin?.addGeneratedSourceDirectory(
                 fabrication!!,
                 Produire::essais
@@ -221,4 +232,35 @@ androidComponents.onVariants { variante ->
 
 tasks.named("check") { dependsOn(verifierFrontiere) }
 
-if (avecContrats) apply(from = "essais.gradle.kts")
+if (avecContrats) {
+    val sdkRobolectric = configurations.create("androidRobolectric") {
+        isCanBeConsumed = false
+        isTransitive = false
+    }
+    dependencies {
+        add(
+            sdkRobolectric.name,
+            "org.robolectric:android-all-instrumented:16-robolectric-13921718-i7"
+        )
+        listOf("testDebugImplementation", "androidTestImplementation").forEach { cible ->
+            add(cible, platform(libs.compose.bom))
+            add(cible, libs.compose.ui.test.junit4)
+            add(cible, libs.androidx.test.core)
+            add(cible, libs.androidx.test.junit)
+            add(cible, libs.ktor.mock)
+            add(cible, libs.serialization.json)
+        }
+        add("testDebugImplementation", libs.robolectric)
+        add("androidTestImplementation", libs.androidx.test.runner)
+        add("androidTestImplementation", libs.compose.ui.test.junit4.accessibility)
+    }
+    val preparerSdk = tasks.register<Sync>("preparerSdkEssais") {
+        from(sdkRobolectric)
+        into(layout.buildDirectory.dir("robolectric"))
+    }
+    tasks.withType<Test>().configureEach {
+        dependsOn(preparerSdk)
+        systemProperty("robolectric.offline", "true")
+        systemProperty("robolectric.dependency.dir", preparerSdk.get().destinationDir)
+    }
+}
