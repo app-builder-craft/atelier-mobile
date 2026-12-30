@@ -194,12 +194,15 @@ def demarrer(travail, sdk, image, console, diagnostics):
     avd.mkdir(parents=True)
     abi = image.name
     cpu = "arm64" if abi == "arm64-v8a" else abi
+    mac = platform.system() == "Darwin"
+    # Un Mac de travail est ménagé. Android 17 ne démarre pas à temps avec 2 Gio sur le runner.
+    memoire_mio = 2048 if mac else 4096
     api = image.parents[1].name
     (racine / f"{nom}.ini").write_text(f"path={avd}\ntarget={api}\n")
     (avd / "config.ini").write_text(
         f"AvdId={nom}\nabi.type={abi}\nhw.cpu.arch={cpu}\n"
         f"image.sysdir.1={image.relative_to(sdk)}/\n"
-        "hw.ramSize=2048\nhw.cpu.ncore=4\nhw.lcd.width=720\nhw.lcd.height=1280\n"
+        f"hw.ramSize={memoire_mio}\nhw.cpu.ncore=4\nhw.lcd.width=720\nhw.lcd.height=1280\n"
         # L’émulateur impose 6 Gio au premier démarrage dès l’API 24.
         "hw.lcd.density=240\ndisk.dataPartition.size=6G\n"
     )
@@ -220,11 +223,11 @@ def demarrer(travail, sdk, image, console, diagnostics):
         emu = None
         try:
             attendre(lambda: ouvert(adb_port), "serveur ADB isolé", 10)
-            mac = platform.system() == "Darwin"
             gpu = "host" if mac else "swiftshader"
             emu = subprocess.Popen(
                 [sdk / "emulator/emulator", "-avd", nom, "-no-window", "-no-audio", "-no-snapshot",
-                 "-no-metrics", "-no-boot-anim", "-skip-adb-auth", "-memory", "2048", "-lowram",
+                 "-no-metrics", "-no-boot-anim", "-skip-adb-auth", "-memory", str(memoire_mio),
+                 *(["-lowram"] if mac else []),
                  "-gpu", gpu, "-accel", "on", "-port", str(console)],
                 env=env, stdout=log_emu, stderr=log_emu,
             )
@@ -233,7 +236,7 @@ def demarrer(travail, sdk, image, console, diagnostics):
                 assert emu.poll() is None, f"Émulateur arrêté : {emu.returncode}"
                 return (appareil.shell("getprop", "sys.boot_completed", check=False, delai=8) == "1"
                         and appareil.shell("service", "check", "package", check=False) == "Service package: found")
-            attendre(allume, "démarrage Android", 220 if mac else 150)
+            attendre(allume, "démarrage Android", 220 if mac else 240)
             assert appareil.adb("emu", "avd", "name").splitlines()[0] == nom
             version = appareil.shell("getprop", "ro.build.version.sdk")
             attendu, _, mineur = api.removeprefix("android-").partition(".")
@@ -247,7 +250,7 @@ def demarrer(travail, sdk, image, console, diagnostics):
                       or appareil.shell("getprop", "ro.product.locale"))
             assert langue == "en-US", f"Langue du sélecteur attendue en-US, trouvée {langue}"
             memoire = int(appareil.shell("head", "-1", "/proc/meminfo").split()[1])
-            assert 1750 * 1024 < memoire <= 2048 * 1024, memoire
+            assert 0.85 * memoire_mio * 1024 < memoire <= memoire_mio * 1024, memoire
             appareil.shell("input", "keyevent", "KEYCODE_WAKEUP")
             appareil.shell("wm", "dismiss-keyguard")
             for cle in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):

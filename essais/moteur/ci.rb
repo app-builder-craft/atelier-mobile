@@ -3,7 +3,8 @@ require 'yaml'
 
 jobs = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true).fetch('jobs')
 verify = jobs.fetch('verify')
-obligatoires = %w[coque moteur android dessiner]
+obligatoires = jobs.keys - ['verify']
+raise 'Tâches attendues' unless (%w[coque moteur android dessiner] - obligatoires).empty?
 raise 'Tâches parallèles attendues' unless obligatoires.all? { |nom| !jobs.fetch(nom).key?('needs') }
 duree_essais = obligatoires.map { |nom| jobs.fetch(nom).fetch('timeout-minutes') }.max
 raise 'Vingt minutes pour les essais et verify' if duree_essais + verify.fetch('timeout-minutes') > 20
