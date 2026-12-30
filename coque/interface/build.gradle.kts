@@ -41,6 +41,8 @@ android {
 
     lint {
         warningsAsErrors = true
+        // Une version publiée ailleurs ne doit pas rendre rouge un projet qui n’a pas changé.
+        disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
     }
 }
 

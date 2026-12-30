@@ -19,6 +19,8 @@ Avec le JDK 21, la plateforme Android 37.0 et les outils 36.1.0, lancez
 Lint comme des erreurs, exécute les essais JVM, examine les références de
 l’interface et produit un APK release non signé et réduit par R8.
 Pour corriger le format, lancez `./gradlew formater --no-daemon`.
+En cas d’échec de Lint, la console ne montre que la première erreur. Lisez toutes
+les autres dans le rapport texte dont elle donne le chemin.
 
 ## Dépendances
 
