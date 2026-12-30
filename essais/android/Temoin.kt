@@ -6,6 +6,7 @@ import android.util.Log
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import atelier.mobile.android.enregistrerFichier
 import atelier.mobile.android.incidentTemoin
 import atelier.mobile.android.lireFichier
@@ -44,6 +45,7 @@ class ActivitePrincipale : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         texte = TextView(this)
         setContentView(texte)

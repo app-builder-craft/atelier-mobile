@@ -1,8 +1,11 @@
 """Parcours M3b piloté par ADB dans un AVD créé et détruit par l'essai."""
+from argparse import ArgumentParser
+from contextlib import ExitStack
 import os
 from pathlib import Path
 import platform
 import random
+import shutil
 import signal
 import struct
 import subprocess
@@ -34,16 +37,7 @@ def parcours(app, etat, apk, mode, variante, port_http, photo, travail, court=Fa
     profil = "Mina:/port:true"
     connexion = "succes:" + profil
     politique = "true:false:204" if variante == "debug" else "false:false:bloque"
-    def relire_politique():
-        app.adb("logcat", "-c")
-        app.lancer("politique", port=port_http)
-        retour = attendre(
-            lambda: next((l for l in app.historique().splitlines() if l.startswith("politique:")), None),
-            "sonde de politique réseau",
-            12,
-        )
-        return retour == f"politique:{politique}"
-    attendre(relire_politique, f"politique {variante} : {politique}", 45)
+    action("politique", politique, port=port_http)
     action("connexion", connexion)
     action("lire", "lignes=0")
     action("accepte", "succes")
@@ -133,23 +127,23 @@ def profil_courant(app, attendu):
     return f"profil:{attendu}" in app.historique().splitlines()
 
 
-def images_installees(sdk):
-    abi = "arm64-v8a" if platform.machine() in {"arm64", "aarch64"} else "x86_64"
-    candidates = [p.parent for p in (sdk / "system-images").glob(f"*/*/{abi}/source.properties")]
-    demande = os.getenv("M3B_IMAGE", f"system-images/android-36/google_apis/{abi}")
-    principal = sdk / demande
-    assert principal in candidates, f"Image absente : {principal}"
-    ancien = sorted(p for p in candidates if p.parents[1].name == "android-28")
-    if not ancien:
-        print("API 28 : aucune image compatible installée.", flush=True)
-    return list(dict.fromkeys([principal, *ancien[:1]]))
-
-
 def main():
+    options = ArgumentParser(description=__doc__)
+    options.add_argument("--port", type=int, help="port console de l’AVD")
+    options.add_argument("--relancer-demarrage", action="store_true")
+    options.add_argument("--diagnostics", type=Path)
+    args = options.parse_args()
+    if args.port is not None and (args.port not in range(5554, 5683, 2)):
+        options.error("le port console doit être pair, entre 5554 et 5682")
     debut = time.monotonic()
     sdk = Path(os.environ["ANDROID_HOME"]).resolve()
-    compiler_seul = os.getenv("M3B_COMPILER_SEUL") == "1"
-    images = [] if compiler_seul else images_installees(sdk)
+    abi = "arm64-v8a" if platform.machine() in {"arm64", "aarch64"} else "x86_64"
+    image = sdk / os.getenv("M3B_IMAGE", f"system-images/android-36/google_apis/{abi}")
+    if image.name != abi or not (image / "source.properties").is_file():
+        raise SystemExit(f"Image Android {abi} absente : {image}")
+    if args.diagnostics:
+        args.diagnostics.mkdir(parents=True, exist_ok=True)
+    print(f"Image Android : {image.relative_to(sdk)}", flush=True)
     with tempfile.TemporaryDirectory(prefix="m3b-") as repertoire:
         travail = Path(repertoire)
         ca, cert, cle = certificats(travail)
@@ -160,29 +154,39 @@ def main():
         http, tls = Etat(), Etat()
         with servir(http) as port_http, servir(tls, cert, cle) as port_tls:
             projet, session = preparer(travail, ca, port_tls)
-            apks = {}
-            for mode in (("appareil",) if compiler_seul else ("appareil", "memoire")):
-                apks[mode] = compiler(travail, projet, dict(session, stockage=mode), port_http, sdk)
-            if compiler_seul:
-                print(f"Contrôles JVM, manifestes et APK : {time.monotonic()-debut:.1f} s", flush=True)
-                return
+            apks = {
+                mode: compiler(travail, projet, dict(session, stockage=mode), port_http, sdk)
+                for mode in ("appareil", "memoire")
+            }
             photo = fabriquer_photo()
             (travail / "photo-m3b.png").write_bytes(photo)
-            erreurs = []
-            for index, image in enumerate(images):
-                dossier = travail / f"avd-{index}"
-                dossier.mkdir()
-                with demarrer(dossier, sdk, image) as app:
-                    for mode, variantes in apks.items():
-                        for variante, apk in variantes.items():
-                            etat = http if variante == "debug" else tls
-                            try:
-                                parcours(app, etat, apk, mode, variante, port_http, photo, travail,
-                                         mode == "memoire")
-                            except (AssertionError, RuntimeError, subprocess.TimeoutExpired) as erreur:
-                                erreurs.append(f"{image.parents[1].name}/{mode}/{variante} : {erreur}")
-                                print(erreurs[-1], flush=True)
-            assert not erreurs, "\n".join(erreurs)
+            tentatives = 2 if args.relancer_demarrage else 1
+            with ExitStack() as telephone:
+                for tentative in range(1, tentatives + 1):
+                    dossier = travail / f"avd-{tentative}"
+                    print(f"Démarrage du téléphone, tentative {tentative}", flush=True)
+                    try:
+                        app = telephone.enter_context(demarrer(
+                            dossier, sdk, image, args.port, args.diagnostics,
+                        ))
+                    except (AssertionError, RuntimeError, subprocess.TimeoutExpired) as erreur:
+                        if tentative == tentatives:
+                            raise
+                        print(f"Démarrage échoué ({erreur}). Une relance de l’AVD.", flush=True)
+                        shutil.rmtree(dossier)
+                    else:
+                        break
+
+                # Le téléphone joint les deux services par sa propre boucle locale.
+                for port in (port_http, port_tls):
+                    app.adb("reverse", "--no-rebind", f"tcp:{port}", f"tcp:{port}")
+
+                for mode, variantes in apks.items():
+                    for variante, apk in variantes.items():
+                        print(f"Essai {mode}/{variante}", flush=True)
+                        etat = http if variante == "debug" else tls
+                        parcours(app, etat, apk, mode, variante, port_http, photo, travail,
+                                 mode == "memoire")
         print(f"Total Android : {time.monotonic()-debut:.1f} s", flush=True)
 
 

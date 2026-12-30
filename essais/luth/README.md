@@ -10,9 +10,10 @@ une fiche. »
   `http://127.0.0.1:8080/api`. Chaque lancement repart des mêmes neuf instruments.
 - Copie `contrats/luth.json` dans `moteur/contrats/` et `session.json` dans
   `moteur/` de la coque. Lance la fabrication indiquée dans son `AGENTS.md`.
-  En debug depuis l’émulateur, remplace l’adresse complète par
-  `-PadresseLocale.luth=http://10.0.2.2:8080/api` à la construction. Sur l’hôte JVM
-  ou avec un port relié par `adb reverse`, utilise `127.0.0.1`.
+  Construis le debug avec `-PadresseLocale.luth=http://127.0.0.1:8080/api`.
+  Sur un téléphone USB ou un émulateur, lance auparavant
+  `adb -s <serial> reverse tcp:8080 tcp:8080` avec le numéro de série indiqué
+  par `adb devices`. Sur l’hôte JVM, le service est joignable directement.
 - Les comptes fictifs `lecture` et `edition` ont le mot de passe `essai`.
   Le service fournit le menu imbriqué et les droits. Le groupe `/atelier`
   contient le catalogue `/catalogue`. La suppression figure au contrat et dans

@@ -20,14 +20,14 @@ def certificats(travail):
     ca, ca_cle = travail / "ca.pem", travail / "ca.key"
     cert, cle = travail / "serveur.pem", travail / "serveur.key"
     csr, ext = travail / "serveur.csr", travail / "extensions"
-    ext.write_text("subjectAltName=IP:10.0.2.2\nextendedKeyUsage=serverAuth\n")
+    ext.write_text("subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n")
     with (travail / "certificats.log").open("w") as log:
         def openssl(*args):
             lancer("openssl", *args, stdout=log, stderr=log)
         openssl("req", "-new", "-x509", "-nodes", "-newkey", "rsa:2048",
                 "-subj", "/CN=CA fictive M3b", "-days", "2", "-keyout", ca_cle, "-out", ca)
         openssl("req", "-new", "-nodes", "-newkey", "rsa:2048",
-                "-subj", "/CN=10.0.2.2", "-keyout", cle, "-out", csr)
+                "-subj", "/CN=127.0.0.1", "-keyout", cle, "-out", csr)
         openssl("x509", "-req", "-in", csr, "-CA", ca, "-CAkey", ca_cle,
                 "-CAcreateserial", "-days", "2", "-extfile", ext, "-out", cert)
     return ca, cert, cle
@@ -41,7 +41,7 @@ def preparer(travail, ca, port_tls):
     shutil.copy(ESSAI / "Sondes.kt", projet / "moteur-android/src/service/kotlin/atelier/mobile/android/")
     port = ESSAI.parent / "moteur/port"
     contrat = json.loads((port / "contrats/port.json").read_text())
-    contrat["services"][0]["base_urls"][0]["url"] = f"https://10.0.2.2:{port_tls}/"
+    contrat["services"][0]["base_urls"][0]["url"] = f"https://127.0.0.1:{port_tls}/"
     entree = next(op for op in contrat["operations"] if op["id"] == "entrer")
     modele_session = next(m for m in contrat["models"] if m["id"] == "session")
     contrat["models"].append(dict(modele_session, id="profil", fields=[
@@ -93,7 +93,7 @@ def compiler(travail, projet, session, port_http, sdk):
         try:
             lancer(projet / "gradlew", "--no-daemon", "--max-workers=2", "--console=plain",
                    "-Pkotlin.compiler.execution.strategy=in-process", "--build-cache",
-                   f"-PadresseLocale.port=http://10.0.2.2:{port_http}", *arguments,
+                   f"-PadresseLocale.port=http://127.0.0.1:{port_http}", *arguments,
                    cwd=projet, stdout=log, stderr=log, delai=540)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
             print(journal.read_text()[-12000:], flush=True)
