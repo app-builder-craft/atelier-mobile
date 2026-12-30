@@ -10,9 +10,7 @@ dependencies {
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.robolectric)
-    // Android 17 a retiré InputManager.getInstance(), appelé par l’Espresso transitif.
-    testRuntimeOnly(libs.espresso.core)
-    // Android 37, comme la coque. Version attendue par Robolectric 4.18.1.
+    // Image JVM attendue par Robolectric 4.18.1 pour l’API 37.
     androidRobolectric("org.robolectric:android-all-instrumented:17-robolectric-16653203-i7")
 }
 

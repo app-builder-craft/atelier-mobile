@@ -29,7 +29,9 @@ val adresses = adressesLocales.map { (nom, adresse) ->
 android {
     namespace = "atelier.mobile.android"
     compileSdk {
-        version = release(libs.versions.compileSdk.get().toInt())
+        version = release(libs.versions.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
+        }
     }
     buildToolsVersion = libs.versions.buildTools.get()
     defaultConfig {
