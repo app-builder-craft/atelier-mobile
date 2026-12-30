@@ -7,11 +7,12 @@ internal fun Contrat.essai(): String =
         |package atelier.mobile.essai
         |
         |import atelier.mobile.moteur.*
-        |import $paquet.*
         |import kotlinx.datetime.LocalDate
         |import kotlin.time.Instant
         |import kotlinx.serialization.builtins.*
-        |import kotlinx.serialization.json.*
+        |import kotlinx.serialization.json.Json as JsonEssai
+        |import kotlinx.serialization.json.buildJsonObject
+        |import kotlinx.serialization.json.put
         |
         |val ServiceFactice.${membre(identifiant)} get() = ${nom(identifiant)}Factice(this)
         |
@@ -42,14 +43,14 @@ internal fun Contrat.reponseEssai(
 
         media!!.estJson() -> {
             val id = corps.txt("model_id")
-            val type = runCatching { utiliser(id) }.getOrElse {
+            val type = runCatching { "$paquet.${utiliser(id)}" }.getOrElse {
                 if (it !is NonPrisEnCharge) throw it
                 "ValeurJson"
             }
             val brut = if (type == "ValeurJson") {
-                "Json.parseToJsonElement(valeur.serialiser())"
+                "JsonEssai.parseToJsonElement(valeur.serialiser())"
             } else {
-                "Json.encodeToJsonElement(${serialiseurModele(
+                "JsonEssai.encodeToJsonElement(${serialiseurModele(
                     modeles.getValue(id),
                     ecrire = true
                 )}, valeur)"

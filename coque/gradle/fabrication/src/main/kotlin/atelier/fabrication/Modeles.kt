@@ -66,7 +66,7 @@ internal fun Contrat.serialiseurModele(modele: JsonObject, ecrire: Boolean = fal
 
         else -> (modele["additional_properties"] as? JsonObject)?.let {
             "MapSerializer(String.serializer(), ${serialiseur(it, ecrire)})"
-        } ?: "${nom(modele.txt("id"))}.serializer()"
+        } ?: (if (ecrire) "$paquet." else "") + "${nom(modele.txt("id"))}.serializer()"
     }
 
 internal fun Contrat.modele(modele: JsonObject): String {

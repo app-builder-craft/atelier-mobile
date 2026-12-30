@@ -40,7 +40,7 @@ val preparerSdk = tasks.register<Sync>("preparerSdkEssais") {
     into(layout.buildDirectory.dir("robolectric"))
 }
 
-tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }.configureEach {
+tasks.withType<Test>().configureEach {
     dependsOn(preparerSdk)
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", preparerSdk.get().destinationDir)
