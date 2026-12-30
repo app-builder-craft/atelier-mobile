@@ -1,11 +1,12 @@
 plugins {
     `java-library`
     alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
     id("atelier.fabrication-moteur")
 }
 
 val avecContrats =
-    file("contrat.json").isFile || fileTree("contrats") { include("*.json") }.files.isNotEmpty()
+    fileTree("contrats") { include("*.json") }.files.isNotEmpty()
 
 kotlin {
     jvmToolchain(21)

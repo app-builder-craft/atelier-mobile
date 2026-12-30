@@ -19,27 +19,13 @@ internal fun <T> contexte(nom: String, action: () -> T): T = try {
 }
 
 internal fun JsonObject.obj(cle: String) = getValue(cle).jsonObject
-internal fun JsonObject.txt(cle: String) = getValue(cle).jsonPrimitive.let {
-    require(it.isString) { "$cle doit être du texte" }
-    it.content
-}
-internal fun JsonObject.bool(cle: String) = getValue(cle).jsonPrimitive.let {
-    require(!it.isString) { "$cle doit être un booléen" }
-    it.boolean
-}
-internal fun JsonObject.entier(cle: String) = getValue(cle).jsonPrimitive.let {
-    require(!it.isString) { "$cle doit être un entier" }
-    it.int
-}
+internal fun JsonObject.txt(cle: String) = getValue(cle).jsonPrimitive.content
+internal fun JsonObject.bool(cle: String) = getValue(cle).jsonPrimitive.boolean
+internal fun JsonObject.entier(cle: String) = getValue(cle).jsonPrimitive.int
 internal fun JsonObject.liste(cle: String) = getValue(cle).jsonArray.map { it.jsonObject }
-internal fun JsonObject.textes(cle: String) = getValue(cle).jsonArray.map {
-    require(it.jsonPrimitive.isString) { "$cle doit contenir du texte" }
-    it.jsonPrimitive.content
-}
+internal fun JsonObject.textes(cle: String) =
+    getValue(cle).jsonArray.map { it.jsonPrimitive.content }
 internal fun JsonObject.champs() = liste("fields")
-internal fun JsonObject.cles(vararg cles: String) = require((keys - cles.toSet()).isEmpty()) {
-    "propriétés non prises en charge : ${keys - cles.toSet()}"
-}
 
 internal fun q(texte: String) = JsonPrimitive(texte).toString().replace("$", "\\$")
 internal fun nom(texte: String) =
@@ -75,28 +61,18 @@ internal class Contrat(
     private val avertir: (String) -> Unit
 ) {
     val paquet = "atelier.mobile.moteur" + if (multiple) ".`$identifiant`" else ""
-    val id = doc.obj("contract").txt("id")
-    var session: Session? = null
-    lateinit var droits: Map<String, String>
-    val service = contexte("contrat.json") {
+    init {
         require(
             doc.txt("kind") == "backend-contract" &&
                 doc.txt("schema_version") in setOf("1.0.0", "1.1.0", "1.2.0")
         ) {
-            "version du contrat non prise en charge"
+            "sorte ou version du contrat non prise en charge"
         }
-        doc.cles(
-            "kind",
-            "schema_version",
-            "contract",
-            "sources",
-            "services",
-            "security_schemes",
-            "operations",
-            "models"
-        )
-        doc.liste("services").single()
     }
+    val id = doc.obj("contract").txt("id")
+    var session: Session? = null
+    lateinit var droits: Map<String, String>
+    val service = doc.liste("services").single()
     val base = contexte("adresse du service ${service.txt("id")}") {
         require("runtime_binding" !in service) { "adresse dynamique non prise en charge" }
         val url = URI(service.liste("base_urls").single().txt("url"))
@@ -109,17 +85,17 @@ internal class Contrat(
         }
         url.toASCIIString().trimEnd('/')
     }
-    val operations = indexer(doc.liste("operations"))
-    val modeles = indexer(doc.liste("models"))
-    val securites = indexer(doc.liste("security_schemes"))
+    val operations = doc.liste("operations").associateBy { it.txt("id") }
+    val modeles = doc.liste("models").associateBy { it.txt("id") }
+    val securites = doc.liste("security_schemes").associateBy { it.txt("id") }
     val droitsDeclares = operations.values.flatMap {
         it.obj("access").textes("permissions")
     }.distinct()
     val motifs = linkedMapOf<String, String>()
+    val optionnelles = linkedMapOf<String, String>()
     val lireMotifs = linkedMapOf<String, String>()
 
     init {
-        verifier()
         service.liste("evidence").map {
             it.txt("locator")
         }.filter { it.startsWith("x-atelier-reading ") }.forEach {
@@ -138,7 +114,7 @@ internal class Contrat(
         val noms = modeles.keys.map(::nom)
         require(
             noms.distinct().size == noms.size && noms.none {
-                it in nomsReserves
+                it in nomsReserves || it.startsWith("SerieOptionnelle")
             }
         ) { "collision des modèles : $noms" }
     }
@@ -183,7 +159,7 @@ internal class Contrat(
             }
         }
         val projection = session?.takeIf { it.proprietaire === this }?.source().orEmpty()
-        val classes = utilises.map(::sourceModele)
+        val classes = utilises.map(::sourceModele) + optionnelles.values
         avertir("Moteur $identifiant : ${fonctions.size}/${operations.size} opérations fabriquées")
         val sujet = session?.sujet ?: "Nothing"
         val proprietaire = session?.proprietaire
@@ -195,19 +171,7 @@ internal class Contrat(
         val constructeur = if (multiple) {
             "class Client internal constructor(private val fil: Fil<$sujetQualifie, Droit>) {"
         } else {
-            """
-                |class Service private constructor(moteur: HttpClientEngine) {
-                |    internal companion object {
-                |        @JvmSynthetic
-                |        fun creer(moteur: HttpClientEngine) = Service(moteur)
-                |    }
-                |    private val fil = Fil<$sujet, Droit>(moteur, ${q(base)})
-                |    val session: StateFlow<SessionActive<$sujet, Droit>?> = fil.session
-                |    val etape: StateFlow<EtapeConnexion?> = fil.etape
-                |    fun peut(droit: Droit): Boolean = fil.peut(droit)
-                |    @JvmSynthetic
-                |    internal fun fermerTransport() = fil.fermer()
-            """.trimMargin()
+            service(sujet, ", " + q(base))
         }
         return enTete(paquet, multiple) + """
             |
@@ -237,7 +201,9 @@ internal class Contrat(
             "String", "Int", "Long", "Double", "Boolean", "Unit", "List", "Set",
             "ByteArray", "Nothing", "Instant", "LocalDate", "Fichier", "EtapeConnexion", "Client",
             "Map", "Any", "Pair", "ActionSession", "Connexion", "Defi", "Reponse", "ValeurJson",
-            "JsonElement", "JsonNull", "JsonObject", "JsonArray", "JsonPrimitive"
+            "JsonElement", "JsonNull", "JsonObject", "JsonArray", "JsonPrimitive", "Serializable",
+            "SerialName", "Optionnelle", "IntJson", "DoubleJson", "BooleanJson", "Union",
+            "ListSerializer", "MapSerializer"
         )
     }
 }
@@ -247,17 +213,34 @@ internal fun cheminValide(chemin: String) =
         it.matches(Regex("[A-Za-z0-9._~-]+")) && it !in setOf(".", "..")
     } && "//" !in chemin
 
-private fun indexer(liste: List<JsonObject>) = liste.associateBy { it.txt("id") }.also {
-    require(it.size == liste.size) { "identifiants dupliqués" }
-}
+internal fun service(sujet: String, base: String = "") = """
+    |class Service private constructor(moteur: HttpClientEngine) {
+    |    internal companion object {
+    |        @JvmSynthetic
+    |        fun creer(moteur: HttpClientEngine) = Service(moteur)
+    |    }
+    |    private val fil = Fil<$sujet, Droit>(moteur$base)
+    |    val session: StateFlow<SessionActive<$sujet, Droit>?> = fil.session
+    |    val etape: StateFlow<EtapeConnexion?> = fil.etape
+    |    fun peut(droit: Droit): Boolean = fil.peut(droit)
+    |    @JvmSynthetic
+    |    internal fun fermerTransport() = fil.fermer()
+""".trimMargin()
 
 internal fun enTete(paquet: String, importeMoteur: Boolean = false) = """
+    |@file:kotlinx.serialization.UseSerializers(
+    |    atelier.mobile.moteur.IntJson::class, atelier.mobile.moteur.DoubleJson::class,
+    |    atelier.mobile.moteur.BooleanJson::class,
+    |)
+    |
     |package $paquet
     |
     |${if (importeMoteur) "import atelier.mobile.moteur.*" else ""}
     |import io.ktor.client.engine.HttpClientEngine
     |import kotlinx.coroutines.flow.StateFlow
     |import kotlinx.datetime.LocalDate
+    |import kotlinx.serialization.*
+    |import kotlinx.serialization.builtins.*
     |import kotlinx.serialization.json.*
     |import kotlin.time.Instant
     |
@@ -271,20 +254,8 @@ internal fun enumDroits(droits: Map<String, String>) = """
     |
 """.trimMargin()
 
-internal fun nommerDroits(codes: List<String>, historique: Boolean): Map<String, String> {
-    val parAction = codes.groupBy { enumNom(it.substringAfterLast('#')) }
-    val droits = codes.associateWith { droit ->
-        val morceaux = droit.split('#')
-        require(morceaux.size <= 2 && (morceaux.size == 1 || cheminValide(morceaux.first()))) {
-            "droit invalide : $droit"
-        }
-        val action = enumNom(morceaux.last())
-        if (morceaux.size == 2 && (!historique || parAction.getValue(action).size > 1)) {
-            enumNom(morceaux.joinToString("_"))
-        } else {
-            action
-        }
-    }
+internal fun nommerDroits(codes: List<String>): Map<String, String> {
+    val droits = codes.associateWith { enumNom(it.replace('#', '_')) }
     val collisions = droits.entries.groupBy { it.value }.filterValues { it.size > 1 }
     require(collisions.isEmpty()) { "collision des droits : $collisions" }
     return droits

@@ -54,8 +54,11 @@ internal class Fil<P, D>(moteur: HttpClientEngine, private val base: String = ""
         motiver: (Int, String) -> M,
         adresse: String = base,
         action: ActionSession = ActionSession(),
-        preparer: (String?) -> Pair<ParametersBuilder.() -> Unit, OutgoingContent?>,
-        decoder: (Reponse<P, D>) -> ResultatAppel<T, M>
+        statutAttendu: Int?,
+        preparer: (
+            String?
+        ) -> Pair<ParametersBuilder.() -> Unit, OutgoingContent?> = { Pair({}, null) },
+        decoder: (Reponse<P, D>) -> T
     ): ResultatAppel<T, M> {
         var reference: String? = null
         val (sessionAuDepart, depart) = verrou.withLock {
@@ -127,7 +130,8 @@ internal class Fil<P, D>(moteur: HttpClientEngine, private val base: String = ""
                             }
 
                             in 200..299 -> try {
-                                decoder(lue)
+                                require(statutAttendu == null || code == statutAttendu)
+                                ResultatAppel.Succes(decoder(lue))
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {

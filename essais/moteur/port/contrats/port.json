@@ -180,6 +180,7 @@
         },
         {
           "name": "etat",
+          "constraints": { "max_length": 10 },
           "description": "Sans description dans la source : etat",
           "required": true,
           "nullable": false,
@@ -216,6 +217,7 @@
         },
         {
           "name": "quai",
+          "format": "email",
           "description": "Sans description dans la source : quai",
           "required": true,
           "nullable": true,
@@ -262,6 +264,7 @@
         },
         {
           "name": "note",
+          "constraints": { "max_length": 80 },
           "description": "Sans description dans la source : note",
           "required": false,
           "nullable": true,

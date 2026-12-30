@@ -2,6 +2,7 @@ package atelier.mobile.moteur
 
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -54,11 +55,6 @@ internal fun JsonElement?.duree(): Long =
     requireNotNull((this as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull)
         .also { require(it in 0..Int.MAX_VALUE.toLong()) }
 
-internal fun codeSaisi(saisie: String, longueur: Int, numerique: Boolean): String =
-    saisie.filterNot(Char::isWhitespace).also {
-        require(it.length == longueur && (!numerique || it.all { chiffre -> chiffre in '0'..'9' }))
-    }
-
 internal fun menus(
     brut: JsonElement?,
     chemins: Set<String>,
@@ -104,4 +100,41 @@ internal fun codesMenu(menu: List<Menu>): List<String> = menu.flatMap { item ->
         item.chemin.isNotEmpty() && actionMenu(it)
     }.map { item.chemin + "#" + it } +
         codesMenu(item.enfants)
+}
+
+internal fun <P, D> projeterSession(
+    valeur: JsonElement,
+    serie: KSerializer<P>,
+    sujet: String,
+    jeton: String,
+    chemins: String,
+    menu: String,
+    permissions: String?,
+    titre: String,
+    chemin: String,
+    actions: String?,
+    enfants: String?,
+    droits: Iterable<D>,
+    code: (D) -> String,
+    etapes: List<Triple<String, String, JsonElement>>
+): Connexion<P, D> {
+    val routes = textes(requireNotNull(valeur.pointeur(chemins))).toSet()
+    val arbre = menus(valeur.pointeur(menu), routes, titre, chemin, actions, enfants)
+    val permissionsRecues = permissions?.let {
+        textes(requireNotNull(valeur.pointeur(it)))
+    }.orEmpty()
+    val codes = if (actions == null) {
+        permissionsRecues
+    } else {
+        permissionsRecues.filterNot { it.startsWith('/') && '#' in it } + codesMenu(arbre)
+    }
+    val personne = jsonMoteur.decodeFromJsonElement(serie, requireNotNull(valeur.pointeur(sujet)))
+    val obligations = etapes.mapNotNull { (id, pointeur, attendu) ->
+        id.takeIf { valeur.pointeur(pointeur) == attendu }
+    }
+    return Connexion(
+        texte(requireNotNull(valeur.pointeur(jeton))),
+        SessionActive(personne, arbre, droits.filter { code(it) in codes }.toSet()),
+        obligations
+    )
 }

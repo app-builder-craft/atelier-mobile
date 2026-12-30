@@ -8,7 +8,7 @@ import kotlinx.serialization.json.*
 import org.junit.Test
 import java.io.File
 
-private val contrat = Json.parseToJsonElement(File("contrat.json").readText()).jsonObject
+private val contrat = Json.parseToJsonElement(File("contrats").listFiles()!!.single().readText()).jsonObject
 private val adresse = contrat.getValue("services").jsonArray.single().jsonObject
     .getValue("base_urls").jsonArray.single().mot("url").trimEnd('/')
 val operations = contrat.getValue("operations").jsonArray.associate { it.mot("id") to Operation(it.jsonObject) }

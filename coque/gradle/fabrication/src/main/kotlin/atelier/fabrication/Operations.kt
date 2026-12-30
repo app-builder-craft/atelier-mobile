@@ -51,28 +51,21 @@ internal fun Contrat.operation(op: JsonObject): String {
             cle
         }
         val n = argument(nomArgument, type + if (obligatoire) "" else "? = null")
-        val encode = contraintes(param, ecrire(ref, "element"))
-        val fil = "$n${if (obligatoire) "." else "?."}let { element -> $encode }"
         when (position) {
             "path" -> {
                 accepte(ref.scalaire()) { "paramètre de chemin non scalaire : $cle" }
-                segments[cle] = "segment(($fil).jsonPrimitive.content)"
+                segments[cle] = "segment($n)"
             }
 
             "query" -> {
-                val cleEncodee = "composant(${q(cle)})"
                 val style = param.option("style") ?: "form"
                 val explode = if ("explode" in param) param.bool("explode") else style == "form"
-                when {
-                    ref.scalaire() && style == "form" ->
-                        query += "($fil)?.let { append($cleEncodee, " +
-                            "composant(it.jsonPrimitive.content)) }"
+                query += when {
+                    ref.scalaire() && style == "form" -> "parametre(${q(cle)}, $n)"
 
                     ref.txt("kind") == "array" && ref.obj("items").scalaire() &&
                         "items_nullable" !in ref -> {
-                        val valeurs = "it.jsonArray.map { item -> " +
-                            "composant(item.jsonPrimitive.content) }"
-                        val delimiter = when (style) {
+                        val separateur = when (style) {
                             "form" -> ","
                             "spaceDelimited" -> "%20"
                             "pipeDelimited" -> "%7C"
@@ -81,13 +74,7 @@ internal fun Contrat.operation(op: JsonObject): String {
                         accepte(!explode || style == "form") {
                             "explode incompatible avec $style : $cle"
                         }
-                        query += if (explode) {
-                            "($fil)?.let { appendAll($cleEncodee, $valeurs) }"
-                        } else {
-                            "($fil)?.let { append($cleEncodee, ($valeurs).joinToString(${q(
-                                delimiter
-                            )})) }"
-                        }
+                        "liste(${q(cle)}, $n, ${if (explode) "null" else q(separateur)})"
                     }
 
                     else -> throw NonPrisEnCharge(
@@ -127,10 +114,11 @@ internal fun Contrat.operation(op: JsonObject): String {
                 } else {
                     val n = utiliser(modele.txt("id"))
                     argument("corps", n + if (obligatoire) "" else "? = null")
+                    val serie = serialiseurModele(modele)
                     if (obligatoire) {
-                        "corpsJson(ecrire$n(corps))"
+                        "corpsJson($serie, corps)"
                     } else {
-                        "corps?.let { corpsJson(ecrire$n(it)) }"
+                        "corps?.let { corpsJson($serie, it) }"
                     }
                 }
             }
@@ -139,7 +127,7 @@ internal fun Contrat.operation(op: JsonObject): String {
                 accepte(modele.txt("kind") == "object" && "additional_properties" !in modele) {
                     "multipart : objet à champs déclarés requis"
                 }
-                if (obligatoire && modele.binaireHistorique()) {
+                if (obligatoire && modele.binaireSimple()) {
                     argument("nom", "String")
                     argument("octets", "ByteArray")
                     "piece(${q(modele.champs().single().txt("name"))}, nom, octets)"
@@ -150,21 +138,25 @@ internal fun Contrat.operation(op: JsonObject): String {
                         val nomChamp = champ.txt("name")
                         val champKotlin = "valeur.${membre(nomChamp)}"
                         val ref = champ.obj("type")
-                        val encodage = if (ref.contientFichier()) {
-                            "element"
+                        val nullable = champ.bool("nullable")
+                        val valeur = if (ref.contientFichier()) {
+                            if (nullable &&
+                                champ.bool("required")
+                            ) {
+                                "$champKotlin ?: JsonNull"
+                            } else {
+                                champKotlin
+                            }
                         } else {
-                            contraintes(champ, ecrire(ref, "element"))
-                        }
-                        val valeur = when {
-                            champ.bool("required") && champ.bool("nullable") ->
-                                "$champKotlin?.let { element -> $encodage } ?: JsonNull"
+                            val serie = serialiseur(ref)
+                            when {
+                                champ.bool("required") ->
+                                    "partie($serie${if (nullable) ".nullable" else ""}, $champKotlin)"
 
-                            champ.bool("required") -> "$champKotlin.let { element -> $encodage }"
+                                nullable -> "partieChamp($serie, $champKotlin)"
 
-                            champ.bool("nullable") ->
-                                "($champKotlin as? Champ.Present)?.let { it.valeur?.let { element -> $encodage } ?: JsonNull }"
-
-                            else -> "$champKotlin?.let { element -> $encodage }"
+                                else -> "$champKotlin?.let { partie($serie, it) }"
+                            }
                         }
                         "${q(nomChamp)} to ($valeur)"
                     }
@@ -188,20 +180,29 @@ internal fun Contrat.operation(op: JsonObject): String {
     val adresse = if (multiple) "adresse = ${q(base)}, " else ""
     val action = role?.action?.let { "action = $it, " }.orEmpty()
     val motiver = motiver(id, responses)
-    val requetes = if (query.isEmpty()) "{}" else "{ ${query.joinToString("; ")} }"
-    val lire = branches.joinToString("\n") { it.second }
+    val preparation = if (contenu != "null" || query.isNotEmpty()) {
+        val reference = if (role?.reference == true) "reference" else "_"
+        ", preparer = { $reference -> Pair({ ${query.joinToString("; ")} }, $contenu) }"
+    } else {
+        ""
+    }
+    val simple = succes.singleOrNull()?.entier("status")
+    val decoder = if (simple != null) {
+        branches.single().second
+    } else {
+        succes.zip(branches).joinToString(
+            "\n            ",
+            prefix = "when (rep.statut) {\n            ",
+            postfix = "\n            else -> error(\"statut inattendu\")\n        }"
+        ) { (rep, branche) -> "${rep.entier("status")} -> ${branche.second}" }
+    }
+    val rep = if ("rep." in decoder) "rep" else "_"
+    val resultat = if (decoder == "Unit") "{}" else "{ $rep ->\n        $decoder\n    }"
     return """
         |suspend fun $fonction($signature): ResultatAppel<${types.single()}, Motif> =
         |    fil.appel(${q(op.txt("method"))}, { $cheminKotlin }, $droit, ${role?.sortie == true},
-        |        Motif.SansMotif, $motiver, $adresse${action}preparer = { ${if (role?.reference == true) "reference" else "_"} ->
-        |            Pair($requetes, $contenu)
-        |        },
-        |    ) { rep ->
-        |        when (rep.statut) {
-        |${lire.prependIndent("            ")}
-        |            else -> ResultatAppel.HorsContrat(rep.statut)
-        |        }
-        |    }
+        |        Motif.SansMotif, $motiver, $adresse${action}statutAttendu = $simple$preparation,
+        |    ) $resultat
     """.trimMargin()
 }
 
@@ -211,17 +212,16 @@ private fun Contrat.succes(rep: JsonObject, role: RoleSession?): Pair<String, St
     val media = corps?.txt("media_type")
     val id = corps?.txt("model_id")
     val enveloppe = corps?.obj("envelope")
-    val brut = media?.let { "rep.json(${q(it)})" }?.let {
-        when (enveloppe?.txt("kind")) {
-            "none" -> it
+    val pointeur = when (enveloppe?.txt("kind")) {
+        null, "none" -> ""
 
-            "object", "status-object" -> "requireNotNull($it.pointeur(${q(
-                "/" + enveloppe.txt("data_field").replace("~", "~0").replace("/", "~1")
-            )}))"
+        "object", "status-object" -> ", pointeur = " + q(
+            "/" + enveloppe.txt("data_field").replace("~", "~0").replace("/", "~1")
+        )
 
-            else -> throw NonPrisEnCharge("enveloppe de succès inconnue")
-        }
+        else -> throw NonPrisEnCharge("enveloppe de succès inconnue")
     }
+    val brut = media?.let { "rep.json(${q(it)}$pointeur)" }
     val special = role?.decoder(this, statut, brut)
     val (type, lu) = when {
         special != null -> "Unit" to special
@@ -230,7 +230,8 @@ private fun Contrat.succes(rep: JsonObject, role: RoleSession?): Pair<String, St
 
         media!!.estJson() -> {
             val n = utiliser(requireNotNull(id))
-            val valeur = "lire$n($brut)"
+            val serie = serialiseurModele(modeles.getValue(id))
+            val valeur = "rep.json(${q(media)}, $serie$pointeur)"
             n to valeur
         }
 
@@ -239,7 +240,7 @@ private fun Contrat.succes(rep: JsonObject, role: RoleSession?): Pair<String, St
 
         else -> throw NonPrisEnCharge("média de succès : $media")
     }
-    return type to "$statut -> ResultatAppel.Succes($lu)"
+    return type to lu
 }
 
 private fun Contrat.motiver(id: String, responses: List<JsonObject>): String {
@@ -282,11 +283,7 @@ internal fun Contrat.dereferencer(ref: JsonObject): JsonObject {
     val modele = modeles.getValue(ref.txt("model_id"))
     return when (modele.txt("kind")) {
         "scalar" -> modele.obj("type")
-
-        "array" -> JsonObject(
-            mapOf("kind" to JsonPrimitive("array"), "items" to modele.obj("items"))
-        )
-
+        "array" -> modele.tableau()
         else -> ref
     }
 }

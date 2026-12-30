@@ -1,11 +1,8 @@
 package atelier.mobile.moteur
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 sealed interface ResultatAppel<out T, out M> {
@@ -25,6 +22,7 @@ sealed interface ResultatAppel<out T, out M> {
 
 class ErreurChamp internal constructor(val champ: String, val message: String)
 
+@Serializable(with = SerieChamp::class)
 sealed interface Champ<out T> {
     data object Absent : Champ<Nothing>
     class Present<T>(val valeur: T?) : Champ<T>
@@ -84,42 +82,12 @@ internal fun cheminMenu(chemin: String) =
 internal fun actionMenu(action: String) = action.isNotEmpty() &&
     action.none { it.isWhitespace() || it <= ' ' || it == '#' || it == '\u007f' }
 
-internal inline fun <T> nullable(valeur: JsonElement, lire: (JsonElement) -> T): T? =
-    if (valeur == JsonNull) null else lire(valeur)
-
 internal fun texte(brut: JsonElement) = brut.jsonPrimitive.let {
     require(it.isString)
     it.content
 }
 
-internal fun entier(brut: JsonElement) = brut.jsonPrimitive.let {
-    require(!it.isString)
-    requireNotNull(it.intOrNull)
-}
-
-internal fun nombre(brut: JsonElement) = brut.jsonPrimitive.let {
-    require(!it.isString)
-    requireNotNull(it.doubleOrNull).also { n -> require(n.isFinite()) }
-}
-
-internal fun booleen(brut: JsonElement) = brut.jsonPrimitive.let {
-    require(!it.isString)
-    requireNotNull(it.booleanOrNull)
-}
-
-internal fun verifierUuid(texte: String) {
-    require(texte.matches(Regex("[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}")))
-}
-
-internal fun nul(brut: JsonElement): Nothing? {
-    require(brut == JsonNull)
-    return null
-}
-
-internal fun verifierCourriel(texte: String) {
-    require(texte.matches(Regex("[^\\s@]+@[^\\s@]+")))
-}
-
+@Serializable(with = SerieValeurJson::class)
 class ValeurJson internal constructor(internal val brut: JsonElement) {
     fun serialiser(): String = brut.toString()
 

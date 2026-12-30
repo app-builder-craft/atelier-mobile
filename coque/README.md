@@ -36,19 +36,15 @@ les autres dans le rapport texte dont elle donne le chemin.
 
 ## Appeler le service depuis un écran
 
-L’atelier place les contrats canoniques dans `moteur/contrats/<nom>.json`.
-Gradle fabrique les clients, leurs modèles et les droits à chaque changement
-d’entrée. Avec un service, l’écran appelle directement `service.reserver(Demande(...))`.
-Avec plusieurs services, il appelle par exemple `service.reservations.reserver(Demande(...))`.
-Les modèles et motifs appartiennent au paquet du service. Les coques équipées
-de `moteur/contrat.json` gardent leur entrée directe.
+L’atelier place les contrats dans `moteur/contrats/<nom>.json`. Gradle
+fabrique les clients, les modèles et les droits à chaque changement.
+L’écran reçoit `Service` et appelle ses fonctions `suspend` depuis un
+`ViewModel` ou une coroutine liée à l’écran. Avec plusieurs contrats,
+utilisez `service.reservations.reserver(Demande(...))` et le paquet du service.
 
-L’écran reçoit `Service` de l’atelier. Appelez ses fonctions `suspend` depuis
-un `ViewModel` ou une coroutine liée à l’écran. Kotlin indique les paramètres de
-chemin, les listes et les corps attendus. Pour un formulaire, construisez le
-modèle avec les champs et les `Fichier` nécessaires. Un téléchargement réussit
-avec un `Fichier` qui fournit les octets, le type MIME et le nom si le serveur
-l’a envoyé.
+Construisez les formulaires avec les champs et les `Fichier` attendus.
+Un téléchargement renvoie un `Fichier` avec les octets, le type MIME et
+le nom fourni par le serveur.
 
 ```kotlin
 suspend fun reserver(service: Service, creneau: String) =
@@ -63,9 +59,11 @@ suspend fun reserver(service: Service, creneau: String) =
     }
 ```
 
-Un refus HTTP fournit toujours son statut. Utilisez `message` et `champs`
-quand le service en envoie. Le journal de fabrication explique les opérations
-écartées. Leur absence apparaît aussi dans l’autocomplétion et à la compilation.
+Le service valide les valeurs et fournit le statut de chaque refus, avec
+`message` et `champs` quand ils sont disponibles. Les modèles JSON acceptent
+les champs inconnus et les nouveaux états textuels. Pour un champ facultatif
+nullable, `Champ.Absent` omet la clé et `Champ.Present(null)` envoie un nul.
+Le journal de fabrication explique chaque opération écartée.
 
 `moteur/session.json` décrit la session commune. Observez `service.session`
 pour la personne, l’arbre de menu et les droits, et `service.etape` pour

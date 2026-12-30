@@ -18,7 +18,7 @@ class Fabrication : Plugin<Project> {
     override fun apply(project: Project) {
         project.tasks.register("fabriquerMoteur", Produire::class.java) { tache ->
             tache.entrees.from(
-                project.layout.projectDirectory.files("contrat.json", "session.json"),
+                project.layout.projectDirectory.file("session.json"),
                 project.fileTree("contrats") { it.include("*.json") }
             )
             tache.sortie.set(project.layout.buildDirectory.dir("generated/moteur"))
@@ -38,19 +38,8 @@ abstract class Produire : DefaultTask() {
     @TaskAction
     fun produire() {
         val fichiers = entrees.files.filter { it.isFile }
-        val historique = fichiers.singleOrNull {
-            it.name == "contrat.json" &&
-                it.parentFile.name != "contrats"
-        }
-        val protocoles = fichiers.singleOrNull {
-            it.name == "session.json" &&
-                it.parentFile.name != "contrats"
-        }
-        val declarations = fichiers.filter { it.parentFile.name == "contrats" }.sortedBy { it.name }
-        require(historique == null || declarations.isEmpty()) {
-            "contrat.json et contrats/ sont deux entrées exclusives"
-        }
-        val contrats = listOfNotNull(historique).plus(declarations)
+        val protocoles = fichiers.singleOrNull { it.parentFile.name != "contrats" }
+        val contrats = fichiers.filter { it.parentFile.name == "contrats" }.sortedBy { it.name }
         require(contrats.isNotEmpty() || protocoles == null) { "session.json exige un contrat" }
         fun lire(fichier: java.io.File) = contexte(fichier.name) {
             Json.parseToJsonElement(fichier.readText()).jsonObject
@@ -69,9 +58,9 @@ abstract class Produire : DefaultTask() {
             }
             contexte(it.name) { Contrat(lire(it), nomClient, multiple, logger::warn) }
         }
+        val collisions = clients.groupBy { it.identifiant }.filterValues { it.size > 1 }.keys
+        require(collisions.isEmpty()) { "collision des noms de services : $collisions" }
         if (multiple) {
-            val collisions = clients.groupBy { it.identifiant }.filterValues { it.size > 1 }.keys
-            require(collisions.isEmpty()) { "collision des noms de services : $collisions" }
             require(
                 clients.none {
                     it.identifiant in
@@ -86,10 +75,7 @@ abstract class Produire : DefaultTask() {
                 }.distinct().size == clients.size
             ) { "identifiants de contrat dupliqués" }
         }
-        val droits = nommerDroits(
-            clients.flatMap { it.droitsDeclares }.distinct(),
-            historique != null
-        )
+        val droits = nommerDroits(clients.flatMap { it.droitsDeclares }.distinct())
         val session = protocoles?.let { contexte("session.json") { Session(clients, lire(it)) } }
         clients.forEach {
             it.droits = droits
@@ -101,9 +87,7 @@ abstract class Produire : DefaultTask() {
             chemin to contexte(client.identifiant) { client.rendre() }
         }.toMutableMap()
         if (multiple) sources["Service.kt"] = entree(clients, session, droits)
-        if (clients.size ==
-            1
-        ) {
+        if (clients.size == 1) {
             sources["Service.kt"] = sources.getValue("Service.kt") + enumDroits(droits)
         }
 
@@ -121,21 +105,6 @@ private fun entree(clients: List<Contrat>, session: Session?, droits: Map<String
     val declarations = clients.joinToString("\n    ") {
         "val ${membre(it.identifiant)} = ${it.paquet}.Client(fil)"
     }
-    return enTete("atelier.mobile.moteur") + enumDroits(droits) + """
-        |
-        |class Service private constructor(moteur: HttpClientEngine) {
-        |    internal companion object {
-        |        @JvmSynthetic
-        |        fun creer(moteur: HttpClientEngine) = Service(moteur)
-        |    }
-        |    private val fil = Fil<$sujet, Droit>(moteur)
-        |    val session: StateFlow<SessionActive<$sujet, Droit>?> = fil.session
-        |    val etape: StateFlow<EtapeConnexion?> = fil.etape
-        |    fun peut(droit: Droit): Boolean = fil.peut(droit)
-        |    @JvmSynthetic
-        |    internal fun fermerTransport() = fil.fermer()
-        |    $declarations
-        |}
-        |
-    """.trimMargin()
+    return enTete("atelier.mobile.moteur") + enumDroits(droits) +
+        "\n${service(sujet)}\n    $declarations\n}\n"
 }

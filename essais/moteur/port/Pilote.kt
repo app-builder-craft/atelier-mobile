@@ -3,7 +3,7 @@ package atelier.mobile.moteur
 import kotlinx.serialization.json.*
 
 internal object donnees {
-    val nombre = 21
+    val nombre = 24
     val chemin = "port"
     val action = "modifier"
     val curseur = "u+ /?&=é"
@@ -31,6 +31,13 @@ internal object donnees {
         Cas("parcourir", "parcourir/extension", page.replace("""{"jour"""", """{"futur":42,"jour""""),
             attendu = lire(page.replace("14:15:00+02:00", "12:15:00Z"))),
         Cas("parcourir", "parcourir/enum", page.replace("\"mer\"", "\"cale\"")),
+        Cas("parcourir", "parcourir/valeurs-libres",
+            page.replace("\"mer\"", "\"$longTexte\"").replace("\"quai\":null", "\"quai\":\"courriel-invalide\"")
+                .replace("""{"jour"""", """{"futur":42,"jour""""),
+            attendu = lire(page.replace("14:15:00+02:00", "12:15:00Z")
+                .replace("\"mer\"", "\"$longTexte\"").replace("\"quai\":null", "\"quai\":\"courriel-invalide\""))),
+        Cas("simuler", "simuler/nombre-entre-guillemets", """{"delai":"42"}""", attendu = horsContrat),
+        Cas("parcourir", "parcourir/texte-numerique", page.replace("\"mer\"", "42"), attendu = horsContrat),
         Cas("deposer", "deposer/fichier-long", octets = grandFichier),
         Cas("modifier", "modifier/note-longue", note = JsonPrimitive(longTexte)),
         Cas("parcourir", "parcourir/curseur-majuscule", """{"navires":[]}""", curseur = "U+ É /?&=R"),

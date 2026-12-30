@@ -53,7 +53,7 @@ suspend fun securite(cible: String?): Int {
             val vue = checkNotNull(service.session.value)
             ok = vue.menu.map { it.chemin } == listOf("/studio", "/studio", "/inconnu") &&
                 vue.menu.first().actions == listOf("reserver", "reserver") && vue.menu.first().titre == longTexte &&
-                vue.droits == setOf(Droit.RESERVER) && service.peut(Droit.RESERVER)
+                vue.droits == setOf(Droit.STUDIO_RESERVER) && service.peut(Droit.STUDIO_RESERVER)
         }
         ok
     }
@@ -80,7 +80,7 @@ suspend fun securite(cible: String?): Int {
                     debut.await()
                     service.connecter()
                     suite.complete(Unit)
-                    ok = appel.await() === ResultatAppel.SessionFermee && service.peut(Droit.RESERVER) &&
+                    ok = appel.await() === ResultatAppel.SessionFermee && service.peut(Droit.STUDIO_RESERVER) &&
                         service.session.value !== ancienne
                 }
             }
@@ -150,7 +150,7 @@ suspend fun securite(cible: String?): Int {
                 service.connecter()
                 val res = service.reserver(Demande("c1"))
                 ok = res is ResultatAppel.Refus && res.statut == statut &&
-                    (if (statut == 401) service.session.value == null && !service.peut(Droit.RESERVER) else service.peut(Droit.RESERVER))
+                    (if (statut == 401) service.session.value == null && !service.peut(Droit.STUDIO_RESERVER) else service.peut(Droit.STUDIO_RESERVER))
             }
             ok
         }
@@ -172,7 +172,7 @@ suspend fun securite(cible: String?): Int {
                 service.connecter()
                 val depart = async { service.sortir() }
                 arrive.await()
-                val efface = service.session.value == null && !service.peut(Droit.RESERVER)
+                val efface = service.session.value == null && !service.peut(Droit.STUDIO_RESERVER)
                 reprendre.complete(Unit)
                 ok = efface && depart.await() === ResultatAppel.Injoignable
             }

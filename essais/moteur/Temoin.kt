@@ -6,6 +6,6 @@ import atelier.mobile.moteur.Service
 
 suspend fun temoin(service: Service) {
     service.parcourir()
-    service.peut(Droit.MODIFIER)
+    service.peut(Droit.PORT_MODIFIER)
     Ordre(id = "7")
 }

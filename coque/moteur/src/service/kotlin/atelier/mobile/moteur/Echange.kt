@@ -6,14 +6,18 @@ import io.ktor.http.ContentDisposition
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
+import io.ktor.http.ParametersBuilder
 import io.ktor.http.content.TextContent
 import io.ktor.http.encodeURLParameter
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 internal class Reponse<P, D>(
     val statut: Int,
@@ -33,13 +37,16 @@ internal class Reponse<P, D>(
 
     fun vide() = require(corps.isEmpty())
 
-    fun json(type: String): JsonElement {
+    fun json(type: String, pointeur: String = ""): JsonElement {
         require(media == type)
-        return jsonBrut()
+        return requireNotNull(jsonBrut().pointeur(pointeur))
     }
 
+    fun <T> json(type: String, serie: KSerializer<T>, pointeur: String = ""): T =
+        jsonMoteur.decodeFromJsonElement(serie, json(type, pointeur))
+
     private fun jsonBrut() =
-        Json.parseToJsonElement(corps.decodeToString(throwOnInvalidSequence = true))
+        jsonMoteur.parseToJsonElement(corps.decodeToString(throwOnInvalidSequence = true))
 
     fun fichier(type: String): Fichier {
         require(media == type)
@@ -111,8 +118,9 @@ internal class Reponse<P, D>(
     fun ouvrir(connexion: Connexion<P, D>) {
         ouverture = connexion
     }
-    fun attendre(attente: Defi) {
-        defi = attente
+    fun attendre(reference: String, duree: Long?) {
+        require(reference.isNotBlank())
+        defi = Defi(reference, EtapeConnexion.CodeRecu(duree))
     }
     fun terminer() {
         terminee = true
@@ -124,7 +132,8 @@ internal class Reponse<P, D>(
 
 internal fun JsonElement?.chaine() = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-internal fun segment(valeur: String): String {
+internal fun segment(argument: Any): String {
+    val valeur = argument.toString()
     require(valeur.isNotBlank() && valeur !in setOf(".", "..") && valeur.none(Char::isISOControl))
     return buildString {
         for (octet in valeur.encodeToByteArray(throwOnInvalidSequence = true)) {
@@ -141,7 +150,33 @@ internal fun segment(valeur: String): String {
     }
 }
 
-internal fun composant(valeur: String) = valeur.encodeURLParameter(spaceToPlus = false)
+private fun composant(valeur: String) = valeur.encodeURLParameter(spaceToPlus = false)
+
+internal fun ParametersBuilder.parametre(cle: String, valeur: Any?) {
+    if (valeur != null) append(composant(cle), composant(valeur.toString()))
+}
+
+internal fun ParametersBuilder.liste(cle: String, valeurs: List<Any>?, separateur: String?) {
+    if (valeurs == null) return
+    val encodees = valeurs.map { composant(it.toString()) }
+    val nom = composant(cle)
+    if (separateur ==
+        null
+    ) {
+        appendAll(nom, encodees)
+    } else {
+        append(nom, encodees.joinToString(separateur))
+    }
+}
+
+internal fun <T> corpsJson(serie: KSerializer<T>, valeur: T) =
+    TextContent(jsonMoteur.encodeToString(serie, valeur), ContentType.Application.Json)
+
+internal fun <T> partie(serie: KSerializer<T>, valeur: T) =
+    jsonMoteur.encodeToJsonElement(serie, valeur)
+
+internal fun <T : Any> partieChamp(serie: KSerializer<T>, champ: Champ<T>) =
+    (champ as? Champ.Present)?.let { partie(serie.nullable, it.valeur) }
 
 internal fun corpsJson(valeur: JsonElement) =
     TextContent(valeur.toString(), ContentType.Application.Json)
@@ -151,6 +186,10 @@ internal fun formulaire(vararg champs: Pair<String, Any?>) = MultiPartFormDataCo
         fun ajouter(cle: String, valeur: Any) {
             require(cle.none { it.isISOControl() || it == '"' || it == '\\' })
             when (valeur) {
+                Champ.Absent -> Unit
+
+                is Champ.Present<*> -> ajouter(cle, valeur.valeur ?: JsonNull)
+
                 is Iterable<*> -> valeur.filterNotNull().forEach { ajouter(cle, it) }
 
                 is Fichier -> {
@@ -180,3 +219,20 @@ internal fun formulaire(vararg champs: Pair<String, Any?>) = MultiPartFormDataCo
 
 internal fun piece(cle: String, nom: String, octets: ByteArray) =
     formulaire(cle to Fichier(nom, octets))
+
+internal fun corpsDefi(
+    cle: String,
+    reference: String,
+    code: Pair<String, String>? = null,
+    longueur: Int = 0,
+    numerique: Boolean = false
+) = corpsJson(
+    buildJsonObject {
+        put(cle, reference)
+        code?.let { (nom, saisie) ->
+            val compacte = saisie.filterNot(Char::isWhitespace)
+            require(compacte.length == longueur && (!numerique || compacte.all { it in '0'..'9' }))
+            put(nom, compacte)
+        }
+    }
+)

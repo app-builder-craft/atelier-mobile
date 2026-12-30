@@ -10,6 +10,7 @@ my $serviceKt = "build/generated/moteur/Service.kt";
 my $client = "build/generated/moteur/verger/Client.kt";
 my $fil = "src/service/kotlin/atelier/mobile/moteur/Fil.kt";
 my $echange = "src/service/kotlin/atelier/mobile/moteur/Echange.kt";
+my $series = "src/service/kotlin/atelier/mobile/moteur/Series.kt";
 my $connexion = "src/service/kotlin/atelier/mobile/moteur/Connexion.kt";
 my $types = "src/service/kotlin/atelier/mobile/moteur/ResultatAppel.kt";
 my %sources = map { $_ => lire($_) } (
@@ -79,7 +80,7 @@ KOTLIN
 
 if ($service eq "lucioles") {
     mutant("verbe", "sortir/nominal", [$serviceKt, 'fil.appel("DELETE"', 'fil.appel("POST"']);
-    mutant("droit", "reserver/sans-droit", [$serviceKt, 'setOf(Droit.RESERVER)', 'emptySet()']);
+    mutant("droit", "reserver/sans-droit", [$serviceKt, 'setOf(Droit.STUDIO_RESERVER)', 'emptySet()']);
     mutant("motif", "reserver/autre-409", [$serviceKt, '-> Motif.COMMENCE', '-> Motif.OCCUPE']);
     mutant("menu", "session/menu-duplique", [$types, 'actions.toList()', 'actions.distinct()']);
     mutant("titre", "session/menu-duplique",
@@ -108,26 +109,30 @@ if ($service eq "lucioles") {
 } elsif ($service eq "port") {
     mutant("chemin", "parcourir/nominal", [$serviceKt, '"/navires"', '"/navire"']);
     mutant("note nulle perdue", "modifier/null",
-        [$serviceKt, 'put("note", it.valeur?.let { element -> JsonPrimitive(element) } ?: JsonNull)',
-            'it.valeur?.let { element -> put("note", JsonPrimitive(element)) }']);
-    mutant("pagination", "parcourir/page2", [$serviceKt, 'append(composant("curseur")', 'append(composant("page")']);
+        [$serviceKt, 'corpsJson(Ordre.serializer(), corps)',
+            'corpsJson(Ordre.serializer(), corps.copy(note = (corps.note as? Champ.Present)?.takeIf { it.valeur != null } ?: Champ.Absent))']);
+    mutant("pagination", "parcourir/page2", [$serviceKt, 'parametre("curseur",', 'parametre("page",']);
     mutant("perte fichier", "deposer/nominal", [$echange, "valeur.octets,", "valeur.octets.dropLast(1).toByteArray(),"]);
-    mutant("union", "simuler/deux", [$serviceKt, '.count { it in objet } == 1', '.count { it in objet } >= 1']);
+    mutant("union", "simuler/deux", [$series, 'branches.singleOrNull { it.cle in objet }', 'branches.firstOrNull { it.cle in objet }'],
+        [$series, 'require(!fermee || objet.size == 1)', '']);
     mutant("fichier long", "deposer/fichier-long", [$echange, "valeur.octets,", "valeur.octets.take(1024).toByteArray(),"]);
     mutant("note longue", "modifier/note-longue",
-        [$serviceKt, '(valeur.' . chr(96) . 'note' . chr(96) . ' as? Champ.Present)?.let',
-            '(valeur.' . chr(96) . 'note' . chr(96) . ' as? Champ.Present)?.takeUnless { (it.valeur?.length ?: 0) > 80 }?.let']);
+        [$serviceKt, 'corpsJson(Ordre.serializer(), corps)',
+            'corpsJson(Ordre.serializer(), corps.copy(note = (corps.note as? Champ.Present)?.takeUnless { (it.valeur?.length ?: 0) > 80 } ?: Champ.Absent))']);
     mutant("casse du curseur", "parcourir/curseur-majuscule",
-        [$serviceKt, '`curseur`?.let { element -> JsonPrimitive(element) }', '`curseur`?.let { element -> JsonPrimitive(element.lowercase()) }']);
-    mutant("union ouverte", "simuler/autre-cle", [$serviceKt, 'require(objet.keys.all { it in setOf("delai", "numero") })', '']);
-    mutant("quai obligatoire absent", "parcourir/sans-quai", [$serviceKt, 'objet.getValue("quai")', '(objet["quai"] ?: JsonNull)']);
-    mutant("curseur nul", "parcourir/suivant-null", [$serviceKt, 'objet["suivant"]?.let', 'objet["suivant"]?.takeUnless { it == JsonNull }?.let']);
+        [$serviceKt, 'parametre("curseur", `curseur`)', 'parametre("curseur", `curseur`?.lowercase())']);
+    mutant("union ouverte", "simuler/autre-cle", [$series, 'require(!fermee || objet.size == 1)', '']);
+    mutant("quai obligatoire absent", "parcourir/sans-quai", [$serviceKt, 'val `quai`: String?,', 'val `quai`: String? = null,']);
+    my ($option_suivant) = $sources{$serviceKt} =~ /(\@Serializable\(with = SerieOptionnelle\d+::class\) val `suivant`)/;
+    defined $option_suivant or die "Sérialiseur de suivant introuvable";
+    mutant("curseur nul", "parcourir/suivant-null",
+        [$serviceKt, $option_suivant, 'val `suivant`']);
     mutant("jeton dans un message", "modifier/champs-en-erreur", [$echange, 'valeur.replace(secret, "[masqué]")', 'valeur']);
 
 } else {
     mutant("segment déjà encodé", "adresse/encodage", [$echange, 'c in "-._~"', 'c in "-._~%"']);
     mutant("segment vide ou spécial", "adresse/invalide", [$echange, 'valeur.isNotBlank() && valeur !in setOf(".", "..") && ', '']);
-    mutant("liste éclatée", "adresse/encodage", [$client, 'appendAll(composant("filtres")', 'appendAll(composant("filtres_modifies")']);
+    mutant("liste éclatée", "adresse/encodage", [$client, 'liste("filtres",', 'liste("filtres_modifies",']);
     mutant("pièces perdues", "formulaire/octets", [$echange, 'valeur.filterNotNull().forEach', 'valeur.filterNotNull().take(1).forEach']);
     mutant("nom du téléchargement", "fichier/telechargement", [$echange, 'it.parameter("filename*")?.let(::nomEtendu) ?: ', '']);
     mutant("refus illisible", "refus/hors-declaration", [$fil, 'in 400..599 -> {', 'in 400..499 -> {']);
