@@ -11,7 +11,7 @@ import threading
 from urllib.parse import urlsplit
 
 
-JETON = "jeton-invente-m3b"
+JETON = "14|jeton-invente-m3b"
 FICHIER = bytes(range(256)) * 171
 
 
@@ -108,7 +108,9 @@ class Requete(BaseHTTPRequestHandler):
             return self.repondre(204)
         if chemin == "/session-courante":
             assert etat.reprise.wait(20)
-            return self.repondre(401) if etat.expiree else self.repondre(200, etat.session())
+            profil = etat.session()
+            del profil["jeton"]
+            return self.repondre(401) if etat.expiree else self.repondre(200, profil)
         if chemin == "/navires":
             if etat.coupure:
                 self.close_connection = True

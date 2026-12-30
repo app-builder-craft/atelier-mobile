@@ -103,7 +103,7 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
         if (complet) verifierOperationsProtegees(doc.liste("protected_operations"))
         ajouter(
             producteur.op,
-            RoleSession(reponse = { c, statut, brut ->
+            RoleSession(action = "ActionSession(ouverture = true)", reponse = { c, statut, brut ->
                 if (defi != null) {
                     defi.decoder(c, statut, brut)
                 } else if (statut == producteur.statut) {
@@ -143,7 +143,6 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
                 })
             )
         }
-        require(!surAppareil || reprise != null) { "stockage appareil : refresh obligatoire" }
         reprise?.let {
             it.op.exigerAcces("authenticated")
             val operation = it.op.operation
@@ -154,13 +153,19 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
                         rep.txt("outcome") == "success"
                     } == 1
             ) { "refresh : GET sans arguments et à succès unique requis" }
-            require(verifierProjection(it.op.contrat, it.modele) == sujetRef) {
+            require(
+                verifierProjection(it.op.contrat, it.modele, actualisation = true) == sujetRef
+            ) {
                 "projection de refresh incompatible avec le sujet"
             }
             ajouter(
                 it.op,
-                RoleSession(action = "ActionSession(actualiser = true)", reponse = { c, _, brut ->
-                    "rep.ouvrir(${projectionDepuis(c)}(${requireNotNull(brut)}))"
+                RoleSession(action = "ActionSession(actualisation = true)", reponse = {
+                        c,
+                        _,
+                        brut
+                    ->
+                    "rep.ouvrir(${projectionDepuis(c)}(${requireNotNull(brut)}, rep.jetonEnvoye))"
                 })
             )
         }
@@ -182,14 +187,18 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
         }
     }
 
-    private fun verifierProjection(contrat: Contrat, modele: String): JsonObject {
+    private fun verifierProjection(
+        contrat: Contrat,
+        modele: String,
+        actualisation: Boolean = false
+    ): JsonObject {
         fun ref(racine: String, doc: JsonObject, cle: String) =
             champ(contrat, racine, doc.pointeur(cle))
         fun type(racine: String, doc: JsonObject, cle: String, type: String) =
             require(atelier.fabrication.type(ref(racine, doc, cle)) == type) {
                 "$cle : $type attendu"
             }
-        type(modele, projection, "token_pointer", "String")
+        if (!actualisation) type(modele, projection, "token_pointer", "String")
         type(modele, projection, "allowed_paths_pointer", "List<String>")
         if ("permissions_pointer" in projection) {
             type(modele, projection, "permissions_pointer", "List<String>")
@@ -206,7 +215,7 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
                 "children_pointer : liste d’objets attendue"
             }
         }
-        etapes.forEach {
+        etapes.takeUnless { actualisation }.orEmpty().forEach {
             val champ = ref(modele, it.predicat, "pointer")
             if (it.predicat.txt("operator") == "is-true") require(type(champ) == "Boolean")
         }
@@ -241,7 +250,7 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
             "Triple(${q(it.id)}, ${it.predicat.cle("pointer")}, $attendu)"
         }
         return """
-            |internal fun projeter(valeur: JsonElement): Connexion<$sujet, Droit> = projeterSession(
+            |internal fun projeter(valeur: JsonElement, jetonEnvoye: String? = null): Connexion<$sujet, Droit> = projeterSession(
             |    valeur, ${proprietaire.serialiseur(
             sujetRef
         )}, ${projection.cle("subject_pointer")},
@@ -250,7 +259,9 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
             |    ${menu.cle(
             "label_pointer"
         )}, ${menu.cle("path_pointer")}, ${menu.cle("actions_pointer")},
-            |    ${menu.cle("children_pointer")}, Droit.entries, Droit::code, listOf($stages),
+            |    ${menu.cle(
+            "children_pointer"
+        )}, Droit.entries, Droit::code, listOf($stages), jetonEnvoye,
             |)
         """.trimMargin()
     }

@@ -1,6 +1,8 @@
 {
   "schema_version": "1.0.0",
   "kind": "session-protocol",
+  "stockage": "appareil",
+  "refresh": { "operation_ref": { "operation_id": "session-courante" } },
   "producer": { "operation_ref": { "operation_id": "entrer" } },
   "logout_operation_ref": { "operation_id": "sortir" },
   "projection": {

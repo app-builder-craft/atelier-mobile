@@ -128,9 +128,9 @@ suspend fun comportement(cible: String?): Int {
         }
     }
     cas("fichier/telechargement") { valide ->
-        val octets = byteArrayOf(9, 10, -1, 65)
+        val octets = ByteArray(16 * 1024 * 1024 + 1) { (it % 251).toByte() }
         jouer({
-            respond(octets, headers = headersOf(
+            respond(octets, status = HttpStatusCode.PartialContent, headers = headersOf(
                 HttpHeaders.ContentType to listOf(verger.mime("telecharger")),
                 HttpHeaders.ContentDisposition to listOf("attachment; filename=fiche.pdf; filename*=UTF-8''%C3%A9t%C3%A9.pdf")
             ))

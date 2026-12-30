@@ -8,7 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import atelier.mobile.android.enregistrerFichier
 import atelier.mobile.android.incidentTemoin
-import atelier.mobile.android.lirePhoto
+import atelier.mobile.android.lireFichier
 import atelier.mobile.android.obtenirService
 import atelier.mobile.android.politiqueTemoin
 import atelier.mobile.moteur.Droit
@@ -30,8 +30,8 @@ class ActivitePrincipale : ComponentActivity() {
 
     private val choisir = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         ecran.launch {
-            val photo = uri?.let { lirePhoto(it) }
-            afficher(if (photo == null) "photo:aucune" else "photo:${service.deposer(photo).etat()}")
+            val piece = uri?.let { lireFichier(it) }
+            afficher(if (piece == null) "photo:aucune" else "photo:${service.deposer(piece).etat()}")
         }
     }
 
@@ -106,7 +106,7 @@ class ActivitePrincipale : ComponentActivity() {
     private fun profil(): String {
         val session = service.session.value ?: return "connexion"
         val menu = session.menu.joinToString(",") { it.chemin }
-        return "${session.personne.identifiant}:$menu:${service.peut(Droit.PORT_MODIFIER)}:${session.droitsVerifies}"
+        return "${session.personne.identifiant}:$menu:${service.peut(Droit.PORT_MODIFIER)}"
     }
 
     private fun afficher(message: String) {

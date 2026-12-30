@@ -44,11 +44,11 @@ le `Service` obtenu à l’écran ou au `ViewModel`. Il est commun à toute
 l’application. Avec plusieurs contrats, utilisez
 `service.reservations.reserver(Demande(...))` et le paquet du service.
 
-Passez l’`Uri` du sélecteur de photos à `context.lirePhoto(uri)`. Le résultat
+Passez l’`Uri` du contenu choisi à `context.lireFichier(uri)`. Le résultat
 est une `PieceJointe` à passer au formulaire ou à l’opération de dépôt.
-Présentez un échec si la préparation renvoie `null`. Le raccord lit la
-photo au moment de l’envoyer, avec une limite de 10 Mio par photo.
-Un téléchargement renvoie un `Fichier` (jusqu’à 16 Mio). Lancez
+Présentez un échec si la préparation renvoie `null`. Le raccord ouvre le
+fichier au moment de l’envoi et le transmet en flux. Un téléchargement
+renvoie un `Fichier` dont les octets sont conservés en mémoire. Lancez
 `ActivityResultContracts.CreateDocument(fichier.type)` avec `fichier.nom`
 comme nom proposé, puis transmettez l’`Uri` choisi et le fichier à
 `context.enregistrerFichier(uri, fichier)`. Les deux fonctions sont
@@ -72,23 +72,26 @@ Le service valide les valeurs et fournit le statut de chaque refus, avec
 les champs inconnus et les nouveaux états textuels. Pour un champ facultatif
 nullable, `Champ.Absent` omet la clé et `Champ.Present(null)` envoie un nul.
 Le journal de fabrication explique chaque opération écartée.
+Après une écriture `Injoignable`, relisez l’état du service avant de proposer
+de recommencer, car il a peut-être reçu la demande.
 
 `moteur/session.json` décrit la session commune. Observez `service.session`
 pour la personne, l’arbre de menu et les droits, et `service.etape` pour
 afficher la saisie d’un code ou une obligation avant de continuer. Utilisez
 `service.peut(Droit.RESERVATIONS_CREER)` pour présenter une action.
 
-`stockage` vaut `"memoire"` par défaut. Pour `"appareil"`, déclarez aussi
+`stockage` vaut `"memoire"` par défaut. Avec `"appareil"`, l’aperçu chiffré
+restaure immédiatement la personne, le menu, ses actions et les droits. Le
+service reste le juge de chaque appel et un 401 sur un appel protégé efface
+l’aperçu. Vous pouvez déclarer
 `"refresh": {"operation_ref": {"operation_id": "sessionCourante"}}` dans
-`session.json` (avec les identifiants et champs de producteur requis par
-la version du protocole). Cette opération est un GET Bearer authentifié
-sans arguments, qui rend une projection de session complète, jeton compris.
-Au démarrage, l’aperçu chiffré rend la personne et le menu dès l’obtention
-du service. Tant que `session.droitsVerifies` est faux, attendez la
-réponse serveur avant de proposer une action protégée. Après une coupure,
-l’écran peut appeler `service.actualiserSession()`. Un 401 efface l’aperçu.
-Utilisez la sortie prévue par le protocole, ou `service.fermerSession()`
-pour une sortie locale.
+`session.json` (avec les champs de producteur requis par la version du
+protocole). Ce GET authentifié sans arguments rafraîchit la personne, le
+menu et les droits en arrière-plan au retour. Le moteur garde le jeton
+précédent si la réponse ne contient pas de nouveau jeton au pointeur de
+session. L’écran peut aussi appeler `service.actualiserSession()` quand le
+protocole fournit cette opération. Utilisez la sortie prévue par le
+protocole ou `service.fermerSession()` pour une sortie locale.
 
 ### Construire pour un service local
 

@@ -10,6 +10,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.ParametersBuilder
 import io.ktor.http.content.TextContent
 import io.ktor.http.encodeURLParameter
+import kotlinx.coroutines.CancellationException
 import kotlinx.io.asSource
 import kotlinx.io.buffered
 import kotlinx.serialization.KSerializer
@@ -27,7 +28,8 @@ internal class Reponse<P, D>(
     private val media: String?,
     private val corps: ByteArray,
     private val disposition: String?,
-    private val secrets: List<String>
+    private val secrets: List<String>,
+    val jetonEnvoye: String?
 ) {
     var ouverture: Connexion<P, D>? = null
         private set
@@ -38,7 +40,18 @@ internal class Reponse<P, D>(
     var delai: Long? = null
         private set
 
-    fun vide() = require(corps.isEmpty())
+    fun <T> selonFormat(vararg lectures: () -> T): T {
+        for (lire in lectures) {
+            try {
+                return lire()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Le statut ne désigne aucun format déclaré.
+            }
+        }
+        error("Aucun format de succès lisible")
+    }
 
     fun json(type: String, pointeur: String = ""): JsonElement {
         require(media == type)
@@ -196,8 +209,8 @@ internal fun formulaire(vararg champs: Pair<String, Any?>) = MultiPartFormDataCo
                 is Iterable<*> -> valeur.filterNotNull().forEach { ajouter(cle, it) }
 
                 is PieceJointe -> {
-                    val nom = requireNotNull(valeur.nom)
-                    require(nom.isNotBlank() && nom.none { it.isISOControl() || it in "\"\\/" })
+                    val nom = valeur.nom?.takeIf { it.isNotBlank() } ?: "fichier"
+                    require(nom.none { it.isISOControl() || it in "\"\\/" })
                     val entetes = Headers.build {
                         append(HttpHeaders.ContentDisposition, "filename=\"$nom\"")
                         append(HttpHeaders.ContentType, ContentType.parse(valeur.type).toString())

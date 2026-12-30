@@ -17,7 +17,8 @@ internal class ActionSession(
     val expiration: Int? = null,
     val renvoi: Boolean = false,
     val attente: String? = null,
-    val actualiser: Boolean = false
+    val ouverture: Boolean = false,
+    val actualisation: Boolean = false
 )
 
 internal class Defi(
@@ -68,7 +69,7 @@ internal fun menus(
     if (brut == null || brut == JsonNull) return emptyList()
     require(brut is JsonArray && profondeur <= 64)
     return brut.mapNotNull { item ->
-        val libelle = texte(requireNotNull(item.pointeur(titre))).also { require(it.isNotBlank()) }
+        val libelle = texte(requireNotNull(item.pointeur(titre)))
         val route = item.pointeur(chemin).chaine()?.takeIf { it in chemins && cheminMenu(it) }
         val droits = actions?.let {
             item.pointeur(it)
@@ -117,7 +118,8 @@ internal fun <P, D> projeterSession(
     enfants: String?,
     droits: Iterable<D>,
     code: (D) -> String,
-    etapes: List<Triple<String, String, JsonElement>>
+    etapes: List<Triple<String, String, JsonElement>>,
+    jetonEnvoye: String?
 ): Connexion<P, D> {
     val routes = textes(requireNotNull(valeur.pointeur(chemins))).toSet()
     val arbre = menus(valeur.pointeur(menu), routes, titre, chemin, actions, enfants)
@@ -130,11 +132,14 @@ internal fun <P, D> projeterSession(
         permissionsRecues.filterNot { it.startsWith('/') && '#' in it } + codesMenu(arbre)
     }
     val personne = jsonMoteur.decodeFromJsonElement(serie, requireNotNull(valeur.pointeur(sujet)))
-    val obligations = etapes.mapNotNull { (id, pointeur, attendu) ->
+    val obligations = etapes.takeIf {
+        jetonEnvoye == null
+    }.orEmpty().mapNotNull { (id, pointeur, attendu) ->
         id.takeIf { valeur.pointeur(pointeur) == attendu }
     }
     return Connexion(
-        texte(requireNotNull(valeur.pointeur(jeton))),
+        valeur.pointeur(jeton)?.takeUnless { it == JsonNull }?.let(::texte)
+            ?: requireNotNull(jetonEnvoye),
         SessionActive(personne, arbre, droits.filter { code(it) in codes }.toSet()),
         obligations
     )

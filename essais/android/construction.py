@@ -43,10 +43,15 @@ def preparer(travail, ca, port_tls):
     contrat = json.loads((port / "contrats/port.json").read_text())
     contrat["services"][0]["base_urls"][0]["url"] = f"https://10.0.2.2:{port_tls}/"
     entree = next(op for op in contrat["operations"] if op["id"] == "entrer")
+    modele_session = next(m for m in contrat["models"] if m["id"] == "session")
+    contrat["models"].append(dict(modele_session, id="profil", fields=[
+        champ for champ in modele_session["fields"] if champ["name"] != "jeton"
+    ]))
+    succes = entree["responses"][0]
     contrat["operations"].append(dict(
         entree, id="session-courante", method="GET", path="/session-courante",
         access=next(op["access"] for op in contrat["operations"] if op["id"] == "parcourir"),
-        request={"parameters": []}, responses=entree["responses"][:1],
+        request={"parameters": []}, responses=[dict(succes, body=dict(succes["body"], model_id="profil"))],
     ))
     verger = json.loads((ESSAI.parent / "moteur/verger/contrats/verger.json").read_text())
     modele = next(m for m in verger["models"] if m["id"] == "fichier-brut")

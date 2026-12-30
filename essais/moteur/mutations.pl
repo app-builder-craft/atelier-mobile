@@ -13,12 +13,16 @@ my $echange = "src/service/kotlin/atelier/mobile/moteur/Echange.kt";
 my $series = "src/service/kotlin/atelier/mobile/moteur/Series.kt";
 my $connexion = "src/service/kotlin/atelier/mobile/moteur/Connexion.kt";
 my $types = "src/service/kotlin/atelier/mobile/moteur/ResultatAppel.kt";
+my $conservation = "src/service/kotlin/atelier/mobile/moteur/Conservation.kt";
+my $transport = "src/test/kotlin/banc/Transport.kt";
+my $contenus = "src/test/kotlin/banc/Contenus.kt";
 my %sources = map { $_ => lire($_) } (
     $serviceKt,
     glob("build/generated/moteur/*/*.kt"),
     glob("src/service/kotlin/atelier/mobile/moteur/*.kt"),
     "$atelier/Assertions.kt",
     glob("$atelier/$service/*.kt"),
+    ($service eq "port" ? ($transport, $contenus) : ()),
 );
 if ($service ne "verger") {
     my $banc = "$atelier/Banc.kt";
@@ -48,7 +52,8 @@ sub mutant {
     make_path($dossier);
     while (my ($fichier, $source) = each %code) {
         my ($nomFichier) = $fichier =~ m{([^/]+)$};
-        $source =~ s/atelier\.mobile\.moteur/$paquet/g or die "package introuvable dans $fichier";
+        $source =~ s/atelier\.mobile\.(moteur|android)/$1 eq "moteur" ? $paquet : "$paquet.android"/ge
+            or die "package introuvable dans $fichier";
         my ($repertoire) = $fichier =~ m{build/generated/moteur/([^/]+)/};
         my $destination = $repertoire ? "$dossier/$repertoire" : $dossier;
         make_path($destination);
@@ -97,17 +102,61 @@ if ($service eq "lucioles") {
     mutant("session absente", "session/absence",
         [$fil, 'if (avant == null) return ResultatAppel.SessionFermee', ''],
         [$fil, 'avant.etapes.firstOrNull()', 'avant?.etapes?.firstOrNull()'],
-        [$fil, '!avant.vue.droitsVerifies', 'avant?.vue?.droitsVerifies == false'],
         [$fil, 'if (!avant.vue.autorise(requis))', 'if (avant != null && !avant.vue.autorise(requis))']);
     mutant("session conservée au départ", "session/deconnexion-en-panne", [$fil, 'if (fermer) remplacer(null)', '']);
     mutant("corps illisible", "session/reponse-illisible", [$fil, 'ResultatAppel.HorsContrat(code)', 'ResultatAppel.Injoignable']);
     mutant("redirection", "session/redirection", [$fil, 'followRedirects = false', 'followRedirects = true']);
     mutant("annulation absorbée", "session/annulation", [$fil, "\n                throw e\n", "\n                return ResultatAppel.Injoignable\n"]);
-    mutant("délai", "session/delai", [$fil, 'withTimeoutOrNull(15_000)', 'withTimeoutOrNull(19_000)']);
+    mutant("sortie sans échéance", "session/sortie-bornee",
+        [$fil, 'withTimeoutOrNull(15_000)', 'withTimeoutOrNull(19_000)']);
+    mutant("jeton Sanctum rejeté", "connexion/jeton",
+        [$types, 'jeton.isNotEmpty() && jeton.none { it.isWhitespace() || it.isISOControl() }',
+            'jeton.matches(Regex("[A-Za-z0-9._~+/-]+=*"))']);
+    mutant("titre vide rejeté", "connexion/titre-vide",
+        [$connexion, 'val libelle = texte(requireNotNull(item.pointeur(titre)))',
+            'val libelle = texte(requireNotNull(item.pointeur(titre))).also { require(it.isNotBlank()) }']);
+    mutant("sortie liée à l’écran", "connexion/ecran-disparu",
+        [$fil, 'CoroutineScope(http.coroutineContext + Dispatchers.IO)',
+            'CoroutineScope(kotlin.coroutines.coroutineContext + Dispatchers.IO)']);
+    mutant("corps non déclaré refusé", "ecriture/corps-ignore",
+        [$fil, '(code in 200..299 && corpsSucces(code))', 'code in 200..299'],
+        [$fil, 'ResultatAppel.Succes(decoder(lue))',
+            'require(corpsSucces(code) || octets.isEmpty()); ResultatAppel.Succes(decoder(lue))']);
+    mutant("201 refusé", "ecriture/201",
+        [$fil, 'ResultatAppel.Succes(decoder(lue))', 'require(code != 201); ResultatAppel.Succes(decoder(lue))']);
+    mutant("jeton exigé au refresh", "session/refresh",
+        [$connexion, '?: requireNotNull(jetonEnvoye)', '?: error("Jeton exigé")']);
+    mutant("appel perdu pendant le refresh", "session/refresh",
+        [$fil, 'action.actualisation && lue.ouverture?.jeton == connexion?.jeton',
+            'false']);
+    mutant("rotation du jeton ignorée", "session/refresh",
+        [$connexion, 'valeur.pointeur(jeton)?.takeUnless { it == JsonNull }?.let(::texte)',
+            'jetonEnvoye ?: valeur.pointeur(jeton)?.takeUnless { it == JsonNull }?.let(::texte)']);
     mutant("relance d’écriture", "session/coupure-ecriture",
         [$fil, 'import io.ktor.client.HttpClient', "import io.ktor.client.plugins.HttpRequestRetry\nimport io.ktor.client.HttpClient"],
         [$fil, 'expectSuccess = false', "expectSuccess = false\n        install(HttpRequestRetry) { retryOnException(maxRetries = 1); constantDelay(1, 0) }"]);
 } elsif ($service eq "port") {
+    mutant("appel public lié à la session", "session/lecture-publique",
+        [$fil, '!fermer && (requis != null || action.ouverture || action.defi)', '!fermer']);
+    mutant("droits oubliés", "session/sans-refresh",
+        [$conservation, 'apercu.droits.mapNotNull(droitsParCode::get).toSet()', 'emptySet()']);
+    mutant("actions oubliées", "session/sans-refresh",
+        [$conservation, 'Menu(titre, chemin, actions,', 'Menu(titre, chemin, emptyList(),']);
+    mutant("type de contenu imposé", "fichier/actif",
+        [$contenus, 'contenus.getType(uri) ?: "application/octet-stream"',
+            'contenus.getType(uri)?.takeIf { it.startsWith("image/") } ?: return@runCatching null']);
+    mutant("taille maximale du contenu", "fichier/actif",
+        [$contenus, 'contenus.openInputStream(uri) ?: throw IOException("Fichier inaccessible")',
+            '(contenus.openInputStream(uri) ?: throw IOException("Fichier inaccessible")).let { source ->
+                source.use { it.readNBytes(10 * 1024 * 1024) }.inputStream()
+            }']);
+    mutant("délai total", "fichier/actif",
+        [$fil, 'connectTimeoutMillis = 15_000', "connectTimeoutMillis = 15_000\n            requestTimeoutMillis = 15_000"]);
+    mutant("silence sans délai", "transport/muet",
+        [$fil, 'socketTimeoutMillis = 15_000', 'socketTimeoutMillis = 30_000']);
+    mutant("relance OkHttp", "transport/sans-relance", [$transport, 'retryOnConnectionFailure(false)', '']);
+    mutant("renvoi sur 503", "transport/503-sans-relance",
+        [$transport, 'reponseRecue || source.isOneShot()', 'source.isOneShot()']);
     mutant("chemin", "parcourir/nominal", [$serviceKt, '"/navires"', '"/navire"']);
     mutant("note nulle perdue", "modifier/null",
         [$serviceKt, 'corpsJson(Ordre.serializer(), corps)',
@@ -135,6 +184,8 @@ if ($service eq "lucioles") {
     mutant("segment vide ou spécial", "adresse/invalide", [$echange, 'valeur.isNotBlank() && valeur !in setOf(".", "..") && ', '']);
     mutant("liste éclatée", "adresse/encodage", [$client, 'liste("filtres",', 'liste("filtres_modifies",']);
     mutant("pièces perdues", "formulaire/octets", [$echange, 'valeur.filterNotNull().forEach', 'valeur.filterNotNull().take(1).forEach']);
+    mutant("réponse limitée", "fichier/telechargement",
+        [$fil, 'rep.bodyAsChannel().toByteArray()', 'rep.bodyAsChannel().toByteArray().also { require(it.size <= 16 * 1024 * 1024) }']);
     mutant("nom du téléchargement", "fichier/telechargement", [$echange, 'it.parameter("filename*")?.let(::nomEtendu) ?: ', '']);
     mutant("refus illisible", "refus/hors-declaration", [$fil, 'in 400..599 -> {', 'in 400..499 -> {']);
     mutant("message du problème", "refus/probleme", [$echange, '"detail", "message", "title"', '"title", "message", "detail"']);

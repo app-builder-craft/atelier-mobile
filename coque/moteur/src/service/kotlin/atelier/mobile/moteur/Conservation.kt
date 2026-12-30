@@ -13,8 +13,11 @@ interface StockageSession {
 internal class Conservation<P, D>(
     private val stockage: StockageSession,
     personne: KSerializer<P>,
-    private val adresses: Map<String, String>
+    private val adresses: Map<String, String>,
+    droits: Iterable<D>,
+    private val code: (D) -> String
 ) {
+    private val droitsParCode = droits.associateBy(code)
     private val serie = Apercu.serializer(personne)
 
     fun lire(): Connexion<P, D>? = try {
@@ -26,7 +29,11 @@ internal class Conservation<P, D>(
             require(apercu.adresses == adresses)
             Connexion(
                 apercu.jeton,
-                SessionActive(apercu.personne, apercu.menu.map { it.menu() }, emptySet(), false)
+                SessionActive(
+                    apercu.personne,
+                    apercu.menu.map { it.menu() },
+                    apercu.droits.mapNotNull(droitsParCode::get).toSet()
+                )
             )
         }
     } catch (_: Exception) {
@@ -40,7 +47,13 @@ internal class Conservation<P, D>(
         } else {
             try {
                 val vue = connexion.vue
-                val apercu = Apercu(connexion.jeton, vue.personne, vue.menu.map(::apercu), adresses)
+                val apercu = Apercu(
+                    connexion.jeton,
+                    vue.personne,
+                    vue.menu.map(::apercu),
+                    adresses,
+                    vue.droits.map(code)
+                )
                 stockage.ecrire(jsonMoteur.encodeToString(serie, apercu).encodeToByteArray())
             } catch (_: Exception) {
                 effacer()
@@ -61,14 +74,20 @@ internal class Conservation<P, D>(
         val jeton: String,
         val personne: P,
         val menu: List<Entree>,
-        val adresses: Map<String, String>
+        val adresses: Map<String, String>,
+        val droits: List<String> = emptyList()
     )
 
     @Serializable
-    private class Entree(val titre: String, val chemin: String, val enfants: List<Entree>) {
-        fun menu(): Menu = Menu(titre, chemin, emptyList(), enfants.map { it.menu() })
+    private class Entree(
+        val titre: String,
+        val chemin: String,
+        val enfants: List<Entree>,
+        val actions: List<String> = emptyList()
+    ) {
+        fun menu(): Menu = Menu(titre, chemin, actions, enfants.map { it.menu() })
     }
 
     private fun apercu(menu: Menu): Entree =
-        Entree(menu.titre, menu.chemin, menu.enfants.map(::apercu))
+        Entree(menu.titre, menu.chemin, menu.enfants.map(::apercu), menu.actions)
 }

@@ -7,6 +7,8 @@ travail=$(mktemp -d "${TMPDIR:-/tmp}/moteur.XXXXXX")
 trap 'rm -rf -- "$travail"' EXIT
 trap 'exit 1' HUP INT TERM
 
+ruby "$essais/ci.rb" "$atelier/.github/workflows/verify.yml"
+
 compiler() {
     local etat
     local limite=$((SECONDS + 60))
@@ -50,6 +52,10 @@ preparer() {
     cp "$essais/Assertions.kt" "$essais/$service/"*.kt moteur/src/test/kotlin/banc/
     if [[ $service != verger ]]; then
         cp "$essais/Banc.kt" moteur/src/test/kotlin/banc/
+    fi
+    if [[ $service == port ]]; then
+        cp "$essais/android/"*.kt "$atelier/coque/moteur-android/src/service/kotlin/atelier/mobile/android/"{Contenus,Transport}.kt moteur/src/test/kotlin/banc/
+        printf '\ndependencies { testImplementation(libs.ktor.okhttp) }\n' >> moteur/build.gradle.kts
     fi
     cat >> moteur/build.gradle.kts <<'GRADLE'
 

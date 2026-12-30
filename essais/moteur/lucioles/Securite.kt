@@ -212,18 +212,18 @@ suspend fun securite(cible: String?): Int {
         annule
     }
 
-    verifier("session/delai") {
+    verifier("session/sortie-bornee") {
         var ok = false
         avecService({ req ->
-            if (req.url.toString() == entrer.url) reponds(entrer, connexion) else {
-                delay(16_000)
-                reponds(lister, donnees.creneau)
+            if (req.method == HttpMethod.Post) reponds(entrer, connexion) else {
+                delay(17_000)
+                reponds(sortir, "")
             }
         }) { service ->
             service.connecter()
-            ok = service.lister() === ResultatAppel.Injoignable
+            ok = service.sortir() === ResultatAppel.Injoignable && service.session.value == null
         }
         ok
     }
-    return total
+    return total + corrections(cible)
 }

@@ -5,7 +5,7 @@ import kotlinx.serialization.json.*
 private fun objet(vararg champs: Pair<String, String>) = buildJsonObject { champs.forEach { (cle, valeur) -> put(cle, valeur) } }
 
 internal object donnees {
-    val nombre = 35
+    val nombre = 42
     val chemin = "studio"
     val action = "reserver"
     val curseur = ""

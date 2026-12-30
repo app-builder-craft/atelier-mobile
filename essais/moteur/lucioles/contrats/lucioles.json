@@ -57,6 +57,74 @@
   ],
   "models": [
     {
+      "id": "profil",
+      "status": "reference",
+      "description": "Session ouverte, avec la personne, son menu et ses chemins permis.",
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/components/schemas/Session"
+        }
+      ],
+      "kind": "object",
+      "fields": [
+        {
+          "name": "chemins",
+          "description": "Chemins de page permis.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "primitive",
+              "name": "string"
+            }
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Session/properties/chemins"
+            }
+          ]
+        },
+        {
+          "name": "menu",
+          "description": "Menu de la personne connectée.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "model",
+              "model_id": "entree-menu"
+            }
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Session/properties/menu"
+            }
+          ]
+        },
+        {
+          "name": "personne",
+          "description": "Seule personne connectée.",
+          "required": true,
+          "nullable": false,
+          "type": {
+            "kind": "model",
+            "model_id": "personne"
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/components/schemas/Session/properties/personne"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "creneau",
       "status": "reference",
       "description": "Créneau et état vu par la personne connectée.",
@@ -570,6 +638,56 @@
     }
   ],
   "operations": [
+    {
+      "id": "session-courante",
+      "service_id": "studio-lucioles",
+      "status": "reference",
+      "description": "Ouvre une session personnelle pour une heure par défaut, sans prolongation. Une paire incorrecte et un identifiant inconnu donnent le même refus. Après cinq échecs en une minute pour un identifiant, la tentative suivante est limitée même avec des identifiants valides. Les autres personnes et les sessions déjà ouvertes restent utilisables.",
+      "method": "GET",
+      "path": "/session-courante",
+      "access": {
+        "mode": "authenticated",
+        "security_scheme_ids": [
+          "jeton"
+        ],
+        "permissions": []
+      },
+      "request": {
+        "parameters": []
+      },
+      "responses": [
+        {
+          "status": 200,
+          "outcome": "success",
+          "description": "Session personnelle avec les seules actions permises.",
+          "body": {
+            "media_type": "application/json",
+            "model_id": "profil",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "studio-lucioles-prevu",
+                "locator": "#/paths//sessions/post/responses/200/content/application/json"
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source_id": "studio-lucioles-prevu",
+              "locator": "#/paths//sessions/post/responses/200"
+            }
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "source_id": "studio-lucioles-prevu",
+          "locator": "#/paths//sessions/post"
+        }
+      ]
+    },
     {
       "id": "lister",
       "service_id": "studio-lucioles",

@@ -204,18 +204,23 @@ internal fun Contrat.operation(op: JsonObject): String {
     val motiver = motiver(id, responses)
     val preparation = if (contenu != "null" || query.isNotEmpty()) {
         val reference = if (role?.reference == true) "reference" else "_"
-        ", preparer = { $reference -> Pair({ ${query.joinToString("; ")} }, $contenu) }"
+        "preparer = { $reference -> Pair({ ${query.joinToString("; ")} }, $contenu) },"
     } else {
         ""
     }
-    val simple = succes.singleOrNull()?.entier("status")
-    val decoder = if (simple != null) {
-        branches.single().second
+    val lectures = branches.map { it.second }.distinct()
+    val decoder = if (lectures.size == 1) {
+        lectures.single()
     } else {
+        val defaut = lectures.joinToString(
+            ", ",
+            prefix = "rep.selonFormat(",
+            postfix = ")"
+        ) { "{ $it }" }
         succes.zip(branches).joinToString(
             "\n            ",
             prefix = "when (rep.statut) {\n            ",
-            postfix = "\n            else -> error(\"statut inattendu\")\n        }"
+            postfix = "\n            else -> $defaut\n        }"
         ) { (rep, branche) -> "${rep.entier("status")} -> ${branche.second}" }
     }
     val rep = if ("rep." in decoder) "rep" else "_"
@@ -231,12 +236,21 @@ internal fun Contrat.operation(op: JsonObject): String {
     } else {
         ""
     }
-    return """
-        |suspend fun $fonction($signature): ResultatAppel<${types.single()}, Motif> =
-        |    fil.appel(${q(op.txt("method"))}, { $cheminKotlin }, $droit, ${role?.sortie == true},
-        |        Motif.SansMotif, $motiver, adresse = $adresse, ${action}statutAttendu = $simple$preparation,
-        |    ) $resultat
-    """.trimMargin() + surcharge
+    val sansCorps = succes.filter { "body" !in it }.map { it.entier("status") }
+    val corpsSucces = when (sansCorps.size) {
+        0 -> ""
+        succes.size -> "corpsSucces = { false }, "
+        else -> "corpsSucces = { it !in setOf(${sansCorps.joinToString()}) }, "
+    }
+    val sortie = role?.sortie == true
+    val appel = """
+        |fil.appel(${q(op.txt("method"))}, { $cheminKotlin }, $droit, $sortie,
+        |    Motif.SansMotif, $motiver, adresse = $adresse, $action$corpsSucces$preparation
+        |) $resultat
+    """.trimMargin()
+    val execution = if (sortie) "fil.sortir {\n${appel.prependIndent("    ")}\n}" else appel
+    return "suspend fun $fonction($signature): ResultatAppel<${types.single()}, Motif> =\n" +
+        execution.prependIndent("    ") + surcharge
 }
 
 private fun Contrat.succes(rep: JsonObject, role: RoleSession?): Pair<String, String> {
@@ -259,7 +273,7 @@ private fun Contrat.succes(rep: JsonObject, role: RoleSession?): Pair<String, St
     val (type, lu) = when {
         special != null -> "Unit" to special
 
-        corps == null -> "Unit" to "rep.vide()"
+        corps == null -> "Unit" to "Unit"
 
         media!!.estJson() -> {
             val n = utiliser(requireNotNull(id))

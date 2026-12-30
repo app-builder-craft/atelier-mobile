@@ -31,7 +31,7 @@ def parcours(app, etat, apk, mode, variante, port_http, photo, travail, court=Fa
     app.adb("install", str(apk), delai=60)
     app.rouvrir("connexion")
     action = app.action
-    profil = "Mina:/port:true:true"
+    profil = "Mina:/port:true"
     connexion = "succes:" + profil
     politique = "true:false:204" if variante == "debug" else "false:false:bloque"
     def relire_politique():
@@ -49,7 +49,7 @@ def parcours(app, etat, apk, mode, variante, port_http, photo, travail, court=Fa
     action("accepte", "succes")
     action("refuse", "refus-403")
     etat.droit = False
-    action("connexion", "succes:Mina:/port:false:true")
+    action("connexion", "succes:Mina:/port:false")
     action("interdit", "droit-manquant")
     assert ("POST", "/ordre", "interdit") not in etat.entrees
     etat.droit = True
@@ -75,11 +75,12 @@ def parcours(app, etat, apk, mode, variante, port_http, photo, travail, court=Fa
     etat.interrompu.set()
     etat.droit = False
     if mode == "appareil":
-        app.rouvrir("Mina:/port:false:false")
+        app.rouvrir("Mina:/port:true")
         attendre(lambda: ("GET", "/session-courante", None) in etat.entrees, "relecture serveur")
-        action("lire", "session-fermee")
+        action("lire", "lignes=0")
+        action("interdit", "refus-403")
         etat.reprise.set()
-        attendre(lambda: profil_courant(app, "Mina:/port:false:true"), "droits rafraîchis")
+        attendre(lambda: profil_courant(app, "Mina:/port:false"), "droits rafraîchis")
         action("interdit", "droit-manquant")
     else:
         app.rouvrir("connexion")

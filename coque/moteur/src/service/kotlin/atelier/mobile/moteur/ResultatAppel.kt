@@ -63,8 +63,7 @@ class Menu internal constructor(
 class SessionActive<out P, out D> internal constructor(
     val personne: P,
     menu: List<Menu>,
-    droits: Set<D>,
-    val droitsVerifies: Boolean = true
+    droits: Set<D>
 ) {
     private val menuRecu = menu.toList()
     private val droitsRecus = droits.toSet()
@@ -82,7 +81,7 @@ internal class Connexion<P, D>(
     fun sansPremiereEtape() = Connexion(jeton, vue, etapes.drop(1))
 
     init {
-        require(jeton.matches(Regex("[A-Za-z0-9._~+/-]+=*")))
+        require(jeton.isNotEmpty() && jeton.none { it.isWhitespace() || it.isISOControl() })
     }
 }
 

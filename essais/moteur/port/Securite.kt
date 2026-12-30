@@ -5,7 +5,7 @@ import io.ktor.http.*
 
 suspend fun securite(cible: String?): Int {
     val nom = "modifier/champs-en-erreur"
-    if (cible != null && cible != nom) return 0
+    if (cible != null && cible != nom) return corrections(cible)
     val entrer = operations.getValue("entrer")
     val modifier = operations.getValue("modifier")
     val moteur = MockEngine { req ->
@@ -19,7 +19,7 @@ suspend fun securite(cible: String?): Int {
         assertion(nom, erreur is ResultatAppel.Refus && erreur.statut == 403 &&
             erreur.champs.singleOrNull()?.let { it.champ == "note" && it.message == "Ne pas répéter [masqué]" } == true)
         if (cible == null) println("VERT $nom")
-        return 1
+        return 1 + corrections(cible)
     } finally {
         service.fermerTransport()
         moteur.close()

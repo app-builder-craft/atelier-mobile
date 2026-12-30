@@ -217,7 +217,7 @@ internal fun service(session: Session?, clients: List<Contrat>): String {
     val sujet = session?.let { "${it.proprietaire.paquet}.${it.sujet}" } ?: "Nothing"
     val adresses = clients.joinToString(", ") { "${q(it.identifiant)} to ${q(it.base)}" }
     val conservation = if (session?.surAppareil == true) {
-        "stockage?.let { Conservation(it, ${session.serialiseur}, adresses) }"
+        "stockage?.let { Conservation(it, ${session.serialiseur}, adresses, Droit.entries, Droit::code) }"
     } else {
         "null"
     }
@@ -225,7 +225,7 @@ internal fun service(session: Session?, clients: List<Contrat>): String {
         "suspend fun actualiserSession() = $it"
     }.orEmpty()
     val repriseAutomatique = if (session?.appelReprise != null) {
-        "if (session.value?.droitsVerifies == false) actualiserSession()"
+        "if (session.value != null) actualiserSession()"
     } else {
         ""
     }
