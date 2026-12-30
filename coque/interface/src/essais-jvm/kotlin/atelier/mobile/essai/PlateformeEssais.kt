@@ -1,10 +1,9 @@
 package atelier.mobile.essai
 
-import android.app.Application
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import org.robolectric.RuntimeEnvironment
 
-internal fun configurationEssai(application: Application, sombre: Boolean, bloc: () -> Unit) {
+internal fun configurationEssai(sombre: Boolean, bloc: () -> Unit) {
     val configuration = RuntimeEnvironment.getQualifiers()
     val police = RuntimeEnvironment.getFontScale()
     try {

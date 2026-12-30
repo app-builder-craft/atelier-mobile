@@ -1,11 +1,11 @@
 package atelier.mobile.essai
 
+import android.app.Activity
 import android.app.Application
-import android.app.Instrumentation
-import android.app.UiModeManager
 import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
 import android.os.Build
-import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
@@ -20,41 +20,31 @@ import org.hamcrest.CoreMatchers.anyOf
 import org.hamcrest.CoreMatchers.not
 
 class LanceurEssais : AndroidJUnitRunner() {
+    @Volatile
+    internal var configuration: Configuration? = null
+
     override fun newApplication(cl: ClassLoader, className: String, context: Context): Application =
         super.newApplication(cl, ApplicationEssais::class.java.name, context)
+
+    override fun newActivity(cl: ClassLoader, className: String, intent: Intent): Activity =
+        super.newActivity(cl, className, intent).also { activite ->
+            configuration?.let(activite::applyOverrideConfiguration)
+        }
 }
 
-internal fun configurationEssai(application: Application, sombre: Boolean, bloc: () -> Unit) {
+internal fun configurationEssai(sombre: Boolean, bloc: () -> Unit) {
     if (Build.VERSION.SDK_INT < 34) error("Les parcours communs demandent Android 14 ou plus.")
-    val instrumentation = InstrumentationRegistry.getInstrumentation()
-    val police = instrumentation.shell("settings get system font_scale")
-    val modes = requireNotNull(application.getSystemService(UiModeManager::class.java))
+    val lanceur = InstrumentationRegistry.getInstrumentation() as LanceurEssais
+    lanceur.configuration = Configuration().apply {
+        fontScale = 2f
+        uiMode = if (sombre) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+    }
     try {
-        instrumentation.shell("settings put system font_scale 2.0")
-        modes.setApplicationNightMode(
-            if (sombre) UiModeManager.MODE_NIGHT_YES else UiModeManager.MODE_NIGHT_NO
-        )
-        val limite = System.nanoTime() + 5_000_000_000L
-        while (application.resources.configuration.fontScale != 2f && System.nanoTime() < limite) {
-            Thread.sleep(50)
-        }
         bloc()
     } finally {
-        modes.setApplicationNightMode(UiModeManager.MODE_NIGHT_AUTO)
-        val anciennePolice = police.toFloatOrNull()
-        instrumentation.shell(
-            if (anciennePolice == null) {
-                "settings delete system font_scale"
-            } else {
-                "settings put system font_scale $anciennePolice"
-            }
-        )
+        lanceur.configuration = null
     }
 }
-
-private fun Instrumentation.shell(commande: String): String =
-    ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand(commande))
-        .bufferedReader().use { it.readText().trim() }
 
 internal fun accessibiliteEssai(compose: ComposeTestRule) {
     if (Build.VERSION.SDK_INT < 34) return

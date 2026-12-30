@@ -51,7 +51,7 @@ class ParcoursAndroid<A : ComponentActivity>(private val activite: Class<A>) : T
 
     private fun jouer(base: Statement, description: Description, sombre: Boolean) {
         val application = ApplicationProvider.getApplicationContext<ApplicationEssais>()
-        configurationEssai(application, sombre) {
+        configurationEssai(sombre) {
             ServiceFactice().use {
                 faux = it
                 application.service = faux.service

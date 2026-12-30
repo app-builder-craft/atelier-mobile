@@ -232,6 +232,10 @@ androidComponents.onVariants { variante ->
 tasks.named("check") { dependsOn(verifierFrontiere) }
 
 if (avecContrats) {
+    // Le framework d’accessibilité apporte Guava, qui contient déjà ListenableFuture.
+    configurations.matching { "AndroidTest" in it.name }.configureEach {
+        exclude(group = "com.google.guava", module = "listenablefuture")
+    }
     val sdkRobolectric = configurations.create("androidRobolectric") {
         isCanBeConsumed = false
         isTransitive = false

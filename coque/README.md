@@ -45,8 +45,8 @@ l’activité. Appelle `parcours.recreer()` au point du parcours où tu veux
 vérifier une saisie ou une destination précise. Sur un appareil Android
 14 ou plus, `./verifier-telephone` joue les mêmes sources et active les
 contrôles d’accessibilité Android pour le nom et la cible des actions. La
-commande ajuste temporairement l’échelle de police de l’appareil et la
-rétablit après l’essai. La lisibilité, le geste TalkBack et les écrans que
+configuration de chaque activité d’essai reçoit le thème et l’échelle de
+police demandés. La lisibilité, le geste TalkBack et les écrans que
 les parcours n’ouvrent pas restent à examiner.
 
 Ktor MockEngine simule les échanges du client réel. AndroidX Test exécute
