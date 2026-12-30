@@ -10,13 +10,21 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+kotlin {
+    compilerOptions {
+        allWarningsAsErrors = true
+    }
+}
+
 val avecContrats = rootProject.fileTree("moteur/contrats") { include("*.json") }.files.isNotEmpty()
 val avecAdressesLocales = providers.gradlePropertiesPrefixedBy("adresseLocale.").get().isNotEmpty()
 
 android {
     namespace = "atelier.mobile.interfaceui"
     compileSdk {
-        version = release(libs.versions.compileSdk.get().toInt())
+        version = release(libs.versions.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
+        }
     }
     buildToolsVersion = libs.versions.buildTools.get()
 
@@ -243,7 +251,7 @@ if (avecContrats) {
     dependencies {
         add(
             sdkRobolectric.name,
-            "org.robolectric:android-all-instrumented:16-robolectric-13921718-i7"
+            "org.robolectric:android-all-instrumented:17-robolectric-16653203-i7"
         )
         listOf("testDebugImplementation", "androidTestImplementation").forEach { cible ->
             add(cible, platform(libs.compose.bom))

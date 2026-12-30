@@ -2,6 +2,8 @@
 
 Ta mémoire peut être dépassée. Avant d’employer un composant ou une bibliothèque, lis sa page officielle. Toute page de developer.android.com existe en texte à la même adresse suivie de `.md.txt`, et sa première ligne donne l’index de la rubrique. Exemple : <https://developer.android.com/develop/ui/compose/text/user-input.md.txt>. En cas d’écart avec ce que tu sais, la page a raison.
 
+Commence chaque travail par `./versions`, et applique les mises à jour stables avant de dessiner. Le [README](README.md#versions-et-documentation-officielle) donne la page officielle de chaque sujet. Kotlin refuse ici une forme dépassée et nomme sa remplaçante. Une exception s’écrit au plus près de l’appel, avec `@Suppress("DEPRECATION")` et sa raison.
+
 ## Décider et dessiner
 
 1. Lis le besoin, le [README](README.md) et le [catalogue Gradle](gradle/libs.versions.toml). L’atelier fournit les JSON dans `moteur/contrats/` et, pour une session, `moteur/session.json`. Lance `./gradlew :moteur:fabriquerMoteur --no-daemon`. Lis les opérations écartées dans la sortie et les signatures dans `moteur/build/generated/moteur/`.

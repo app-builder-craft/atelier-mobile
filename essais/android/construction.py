@@ -107,7 +107,7 @@ def compiler(travail, projet, session, port_http, sdk):
         if variante == "debug":
             shutil.copy(source, destination)
         else:
-            lancer(sdk / "build-tools/36.1.0/apksigner", "sign", "--ks", travail / "temoin.jks",
+            lancer(sdk / "build-tools/37.0.0/apksigner", "sign", "--ks", travail / "temoin.jks",
                    "--ks-pass", "pass:temoin-m3b", "--out", destination, source)
         variantes[variante] = destination
         print(f"{destination.name} : {destination.stat().st_size} octets", flush=True)
