@@ -179,7 +179,8 @@ internal class Contrat(val doc: JsonObject, protocole: JsonObject?, avertir: (St
     companion object {
         private val nomsReserves = setOf(
             "Service", "Droit", "Motif", "ResultatAppel", "Champ", "Fil", "SessionActive", "Menu",
-            "String", "Int", "Long", "Double", "Boolean", "Unit", "List", "Set", "ByteArray", "Nothing", "Instant", "LocalDate"
+            "String", "Int", "Long", "Double", "Boolean", "Unit", "List", "Set",
+            "ByteArray", "Nothing", "Instant", "LocalDate"
         )
     }
 }

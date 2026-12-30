@@ -4,7 +4,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 internal fun Contrat.operation(op: JsonObject): String {
-    op.cles("id", "service_id", "status", "description", "method", "path", "access", "request", "responses", "tags", "evidence")
+    op.cles(
+        "id", "service_id", "status", "description", "method", "path", "access", "request",
+        "responses", "tags", "evidence"
+    )
     require(op.txt("service_id") == service.txt("id")) { "service inconnu" }
     val id = op.txt("id")
     val fonction = membre(id)
@@ -76,7 +79,11 @@ internal fun Contrat.operation(op: JsonObject): String {
                 require(!modele.binaire()) { "modèle binaire employé hors multipart" }
                 val obligatoire = corps.bool("required")
                 argument("corps", n + if (obligatoire) "" else "? = null")
-                if (obligatoire) "corpsJson(ecrire$n(corps))" else "corps?.let { corpsJson(ecrire$n(it)) }"
+                if (obligatoire) {
+                    "corpsJson(ecrire$n(corps))"
+                } else {
+                    "corps?.let { corpsJson(ecrire$n(it)) }"
+                }
             }
 
             "multipart/form-data" -> {
@@ -142,7 +149,7 @@ internal fun Contrat.operation(op: JsonObject): String {
                 )
                 val modele = modeles.getValue(corps.txt("model_id"))
                 require(
-                    !modele.binaire() && (modele.txt("id") != session?.modele || producteur && ok)
+                    !modele.binaire() && (modele.txt("id") != session?.modele || (producteur && ok))
                 )
                 val lu = "lire${nom(modele.txt("id"))}(rep.json(${q(media)}))"
                 when {

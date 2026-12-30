@@ -96,9 +96,13 @@ internal fun contraintes(doc: JsonObject, valeur: String): String {
     val contraintes = doc["constraints"]?.let { doc.obj("constraints") } ?: return valeur
     val controles = contraintes.map { (cle, limite) ->
         val source = when (cle) {
-            "min_length", "max_length" -> "texte(it).count { caractere -> !caractere.isLowSurrogate() }"
+            "min_length", "max_length" ->
+                "texte(it).count { caractere -> !caractere.isLowSurrogate() }"
+
             "min_items", "max_items" -> "it.jsonArray.size"
+
             "minimum", "maximum" -> "nombre(it)"
+
             else -> error("contrainte $cle non prise en charge")
         }
         val borne =
@@ -120,7 +124,10 @@ internal fun Contrat.modele(modele: JsonObject): String {
     val id = modele.txt("id")
     val n = nom(id)
     val visibilite = if (session?.modele == id) "private " else ""
-    modele.cles("id", "kind", "status", "description", "evidence", "fields", "items", "type", "additional_properties")
+    modele.cles(
+        "id", "kind", "status", "description", "evidence", "fields", "items", "type",
+        "additional_properties"
+    )
     if (modele.binaire()) {
         require(
             operations.values.any { op ->
@@ -222,11 +229,15 @@ internal fun Contrat.modele(modele: JsonObject): String {
     }
     if (champs.isEmpty()) {
         return "${visibilite}data object $n\n" +
-            "private fun lire$n(brut: JsonElement): $n { val objet = brut.jsonObject; $fermeture; return $n }\n" +
+            "private fun lire$n(brut: JsonElement): $n " +
+            "{ val objet = brut.jsonObject; $fermeture; return $n }\n" +
             "private fun ecrire$n(valeur: $n): JsonElement = JsonObject(emptyMap())"
     }
     val declarations = champs.map { champ ->
-        champ.cles("name", "description", "required", "nullable", "type", "evidence", "allowed_values", "constraints", "format")
+        champ.cles(
+            "name", "description", "required", "nullable", "type", "evidence", "allowed_values",
+            "constraints", "format"
+        )
         require("format" !in champ) { "format non pris en charge : ${champ.txt("name")}" }
         require("allowed_values" !in champ || type(champ.obj("type")) == "String") {
             "valeurs énumérées non textuelles"
@@ -246,8 +257,12 @@ internal fun Contrat.modele(modele: JsonObject): String {
         val lu = lire(champ.obj("type"), contraintes(champ, "element"))
         when {
             obligatoire && nul -> "nullable(objet.getValue($cle)) { element -> $lu }"
+
             obligatoire -> "objet.getValue($cle).let { element -> $lu }"
-            nul -> "objet[$cle]?.let { Champ.Present(nullable(it) { element -> $lu }) } ?: Champ.Absent"
+
+            nul ->
+                "objet[$cle]?.let { Champ.Present(nullable(it) { element -> $lu }) } ?: Champ.Absent"
+
             else -> "objet[$cle]?.let { element -> $lu }"
         }
     }
@@ -259,8 +274,13 @@ internal fun Contrat.modele(modele: JsonObject): String {
         val encode = contraintes(champ, ecrire(champ.obj("type"), "element"))
         when {
             obligatoire && nul -> "put($cle, $valeur?.let { element -> $encode } ?: JsonNull)"
+
             obligatoire -> "put($cle, $valeur.let { element -> $encode })"
-            nul -> "($valeur as? Champ.Present)?.let { put($cle, it.valeur?.let { element -> $encode } ?: JsonNull) }"
+
+            nul ->
+                "($valeur as? Champ.Present)?.let { " +
+                    "put($cle, it.valeur?.let { element -> $encode } ?: JsonNull) }"
+
             else -> "$valeur?.let { element -> put($cle, $encode) }"
         }
     }
