@@ -6,6 +6,28 @@ Lancez `./verifier` avec le JDK 21, la plateforme Android 37.2 et les outils
 la frontière, puis l’APK release non signé sous `interface/build/outputs/apk/`.
 Pour corriger le format, lancez `./gradlew formater --no-daemon`.
 
+## Suivre un service
+
+Faites produire le nouveau contrat hors de `moteur/contrats/` par l’atelier
+front avec Node 26 et `bun run read:service --openapi … --service … --out …`.
+Depuis la coque, lancez `./suivre-service luth /chemin/nouveau.json` avec
+Python 3.9 ou ultérieur. Ici, `luth` désigne `moteur/contrats/luth.json`.
+
+Le rapport place les opérations utilisées qui disparaissent et les droits
+retirés en tête. Il signale aussi les changements de comportements et de
+données que Kotlin peut accepter sans erreur. Les fichiers sont des pistes
+tirées des appels avec récepteur repérable, des imports, des droits et des
+liaisons de session. Les appels indirects et les récepteurs dont le type est
+inféré peuvent échapper au repérage. `--tout` détaille les opérations résumées
+sur la dernière ligne. La comparaison est en lecture seule.
+
+Après décision, lancez `./suivre-service --adopter luth /chemin/nouveau.json`.
+Le fichier de contrat est remplacé en une opération atomique. Lancez ensuite
+`./verifier`, corrigez les usages concernés et essayez les parcours indiqués
+par le rapport. Revenez au contrat suivi par Git avec
+`git restore -- moteur/contrats/luth.json` si vous décidez de revenir à la
+version précédente.
+
 [Guide de réalisation](AGENTS.md)
 
 ## Écrire un parcours
