@@ -7,9 +7,11 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
@@ -22,6 +24,8 @@ class Fabrication : Plugin<Project> {
                 project.fileTree("contrats") { it.include("*.json") }
             )
             tache.sortie.set(project.layout.buildDirectory.dir("generated/moteur"))
+            tache.essais.set(project.layout.buildDirectory.dir("generated/essais-moteur"))
+            tache.operations.set(project.layout.buildDirectory.file("generated/operations.tsv"))
         }
     }
 }
@@ -34,6 +38,12 @@ abstract class Produire : DefaultTask() {
 
     @get:OutputDirectory
     abstract val sortie: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val essais: DirectoryProperty
+
+    @get:OutputFile
+    abstract val operations: RegularFileProperty
 
     @TaskAction
     fun produire() {
@@ -94,6 +104,22 @@ abstract class Produire : DefaultTask() {
         if (clients.size == 1) {
             sources["Service.kt"] = sources.getValue("Service.kt") + enumDroits(droits)
         }
+
+        val dossierEssais = essais.get().asFile
+        dossierEssais.deleteRecursively()
+        dossierEssais.mkdirs()
+        clients.forEach { client ->
+            dossierEssais.resolve("${client.identifiant}Essai.kt").writeText(client.essai())
+        }
+        val index = clients.flatMap { it.appels.toList() }.toMap().toMutableMap()
+        session?.repriseIndex?.let { cible ->
+            index["atelier/mobile/moteur/Service actualiserSession"] = index.getValue(cible)
+        }
+        operations.get().asFile.writeText(
+            index.entries.joinToString("\n") { (appel, valeur) ->
+                "$appel\t$valeur"
+            }
+        )
 
         val dossier = sortie.get().asFile
         dossier.deleteRecursively()
