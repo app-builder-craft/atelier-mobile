@@ -154,9 +154,11 @@ if ($service eq "lucioles") {
         [$fil, 'connectTimeoutMillis = 15_000', "connectTimeoutMillis = 15_000\n            requestTimeoutMillis = 15_000"]);
     mutant("silence sans délai", "transport/muet",
         [$fil, 'socketTimeoutMillis = 15_000', 'socketTimeoutMillis = 30_000']);
-    mutant("relance OkHttp", "transport/sans-relance", [$transport, 'retryOnConnectionFailure(false)', '']);
+    mutant("relance OkHttp", "transport/sans-relance", [$transport, 'isOneShot() = true', 'isOneShot() = false']);
     mutant("renvoi sur 503", "transport/503-sans-relance",
-        [$transport, 'reponseRecue || source.isOneShot()', 'source.isOneShot()']);
+        [$transport, 'isOneShot() = true', 'isOneShot() = false']);
+    mutant("lecture jamais rejouée", "transport/lecture-apres-pause",
+        [$transport, 'followRedirects(false)', "followRedirects(false)\n        retryOnConnectionFailure(false)"]);
     mutant("chemin", "parcourir/nominal", [$serviceKt, '"/navires"', '"/navire"']);
     mutant("note nulle perdue", "modifier/null",
         [$serviceKt, 'corpsJson(Ordre.serializer(), corps)',

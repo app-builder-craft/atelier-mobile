@@ -9,13 +9,18 @@ import atelier.mobile.android.transportHttp
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.io.InputStream
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import kotlinx.coroutines.delay
 
 private suspend fun avecServeur(
     traiter: (HttpExchange) -> Unit,
@@ -169,5 +174,47 @@ suspend fun refusSansRelance(): Boolean {
     }) { service ->
         val retour = service.modifier(Ordre("7"))
         retour is ResultatAppel.Refus && retour.statut == 503 && ecritures.get() == 1
+    }
+}
+
+// Un serveur ferme sans prévenir une connexion restée inactive.
+private fun repondrePuisFermer(client: Socket) = client.use {
+    val source = client.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+    val route = source.readLine() ?: return@use
+    var taille = 0
+    generateSequence { source.readLine()?.takeIf(String::isNotEmpty) }.forEach { entete ->
+        if (entete.startsWith("content-length:", ignoreCase = true)) {
+            taille = entete.substringAfter(':').trim().toInt()
+        }
+    }
+    repeat(taille) { source.read() }
+    val corps = if ("/navires" in route) """{"navires":[]}""" else connexion
+    val octets = corps.encodeToByteArray()
+    client.getOutputStream().apply {
+        write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${octets.size}\r\n\r\n".encodeToByteArray())
+        write(octets)
+        flush()
+    }
+    Thread.sleep(200)
+}
+
+suspend fun lectureApresPause(): Boolean {
+    val serveur = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+    thread(isDaemon = true) {
+        while (true) {
+            val client = runCatching { serveur.accept() }.getOrNull() ?: break
+            thread(isDaemon = true) { repondrePuisFermer(client) }
+        }
+    }
+    val moteur = transportHttp(setOf("127.0.0.1"))
+    val service = Service.raccorder(moteur, mapOf("port" to "http://127.0.0.1:${serveur.localPort}"), null)
+    try {
+        check(service.entrer(Entree("luc", "test")) is ResultatAppel.Succes)
+        delay(1.seconds)
+        return service.parcourir() is ResultatAppel.Succes
+    } finally {
+        service.fermerTransport()
+        moteur.close()
+        serveur.close()
     }
 }

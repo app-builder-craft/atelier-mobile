@@ -85,5 +85,6 @@ suspend fun corrections(cible: String?): Int {
     verifier("transport/muet") { serveurMuet() }
     verifier("transport/sans-relance") { ecritureUnique() }
     verifier("transport/503-sans-relance") { refusSansRelance() }
+    verifier("transport/lecture-apres-pause") { lectureApresPause() }
     return total
 }

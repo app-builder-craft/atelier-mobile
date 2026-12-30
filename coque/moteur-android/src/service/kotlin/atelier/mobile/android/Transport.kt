@@ -7,7 +7,6 @@ import okio.BufferedSink
 
 internal fun transportHttp(hotesLocaux: Set<String>) = OkHttp.create {
     config {
-        retryOnConnectionFailure(false)
         followRedirects(false)
         followSslRedirects(false)
     }
@@ -20,26 +19,19 @@ internal fun transportHttp(hotesLocaux: Set<String>) = OkHttp.create {
         if (requete.method in setOf("GET", "HEAD", "OPTIONS", "TRACE")) {
             chaine.proceed(requete)
         } else {
-            val corps = CorpsEcriture(requete.body ?: RequestBody.EMPTY)
+            val corps = EnvoiUnique(requete.body ?: RequestBody.EMPTY)
             chaine.proceed(requete.newBuilder().method(requete.method, corps).build())
         }
     }
-    addNetworkInterceptor { chaine ->
-        val reponse = chaine.proceed(chaine.request())
-        // OkHttp peut suivre un 503 ou un 421 même si les relances réseau sont désactivées.
-        (chaine.request().body as? CorpsEcriture)?.reponseRecue = true
-        reponse
-    }
 }
 
-private class CorpsEcriture(private val source: RequestBody) : RequestBody() {
-    var reponseRecue = false
-
+/** OkHttp peut rejouer une lecture. Une écriture part une seule fois. */
+private class EnvoiUnique(private val source: RequestBody) : RequestBody() {
     override fun contentType() = source.contentType()
 
     override fun contentLength() = source.contentLength()
 
     override fun writeTo(sink: BufferedSink) = source.writeTo(sink)
 
-    override fun isOneShot() = reponseRecue || source.isOneShot()
+    override fun isOneShot() = true
 }
