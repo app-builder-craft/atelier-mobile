@@ -1,0 +1,35 @@
+name: Vérifier la coque
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Préparer le SDK du runner
+        shell: bash
+        run: |
+          if [[ ! -s "$ANDROID_HOME/platforms/android-37.0/android.jar" || ! -x "$ANDROID_HOME/build-tools/36.1.0/aapt2" ]]; then
+            sdkmanager 'platforms;android-37.0' 'build-tools;36.1.0'
+          fi
+      - name: Créer et vérifier une coque temporaire
+        shell: bash
+        run: |
+          travail=$(mktemp -d "$RUNNER_TEMP/coque-mobile.XXXXXX")
+          trap 'rm -rf -- "$travail"' EXIT
+          ./creer.sh 'Coque de contrôle' example.temoin.mobile "$travail/projet"
+          "$travail/projet/verifier"
+      - name: Essayer la frontière
+        run: TMPDIR="$RUNNER_TEMP" ./essais/frontiere/verifier
