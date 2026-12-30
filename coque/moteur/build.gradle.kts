@@ -1,3 +1,5 @@
+import atelier.fabrication.Produire
+
 plugins {
     `java-library`
     alias(libs.plugins.kotlin.jvm)
@@ -11,7 +13,7 @@ val avecContrats =
 kotlin {
     jvmToolchain(21)
     sourceSets.main {
-        kotlin.srcDir(tasks.named("fabriquerMoteur"))
+        kotlin.srcDir(tasks.named<Produire>("fabriquerMoteur").flatMap { it.sortie })
         if (avecContrats) {
             kotlin.srcDir("src/service/kotlin")
         }
