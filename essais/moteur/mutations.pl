@@ -6,16 +6,26 @@ use open qw(:std :encoding(UTF-8));
 use File::Path qw(make_path);
 
 my ($service, $atelier) = @ARGV;
+my $serviceKt = "build/generated/moteur/Service.kt";
+my $client = "build/generated/moteur/verger/Client.kt";
+my $fil = "src/service/kotlin/atelier/mobile/moteur/Fil.kt";
+my $echange = "src/service/kotlin/atelier/mobile/moteur/Echange.kt";
+my $connexion = "src/service/kotlin/atelier/mobile/moteur/Connexion.kt";
+my $types = "src/service/kotlin/atelier/mobile/moteur/ResultatAppel.kt";
 my %sources = map { $_ => lire($_) } (
-    "build/generated/moteur/Service.kt",
+    $serviceKt,
+    glob("build/generated/moteur/*/*.kt"),
     glob("src/service/kotlin/atelier/mobile/moteur/*.kt"),
-    "$atelier/Banc.kt",
+    "$atelier/Assertions.kt",
     glob("$atelier/$service/*.kt"),
 );
-my $serviceKt = "build/generated/moteur/Service.kt";
-my $fil = "src/service/kotlin/atelier/mobile/moteur/Fil.kt";
-my $types = "src/service/kotlin/atelier/mobile/moteur/ResultatAppel.kt";
-$sources{"$atelier/Banc.kt"} =~ s/\nclass Banc \{.*\z//s or die "Banc introuvable";
+if ($service ne "verger") {
+    my $banc = "$atelier/Banc.kt";
+    $sources{$banc} = lire($banc);
+    $sources{$banc} =~ s/\nclass Banc \{.*\z//s or die "Banc introuvable";
+} else {
+    $sources{"$atelier/$service/Pilote.kt"} =~ s/\nclass Banc \{.*\z//s or die "Banc introuvable";
+}
 my $indice = 0;
 
 sub lire {
@@ -37,8 +47,11 @@ sub mutant {
     make_path($dossier);
     while (my ($fichier, $source) = each %code) {
         my ($nomFichier) = $fichier =~ m{([^/]+)$};
-        $source =~ s/^package atelier\.mobile\.moteur$/package $paquet/m or die "package introuvable dans $fichier";
-        open my $sortie, '>', "$dossier/$nomFichier" or die $!;
+        $source =~ s/atelier\.mobile\.moteur/$paquet/g or die "package introuvable dans $fichier";
+        my ($repertoire) = $fichier =~ m{build/generated/moteur/([^/]+)/};
+        my $destination = $repertoire ? "$dossier/$repertoire" : $dossier;
+        make_path($destination);
+        open my $sortie, '>', "$destination/$nomFichier" or die $!;
         print {$sortie} $source;
     }
     open my $essai, '>', "$dossier/Rouge.kt" or die $!;
@@ -82,6 +95,7 @@ if ($service eq "lucioles") {
     mutant("403 révoque", "session/403", [$fil, 'code == 401 && envoi', '(code == 401 || code == 403) && envoi']);
     mutant("session absente", "session/absence",
         [$fil, 'if (avant == null) return ResultatAppel.SessionFermee', ''],
+        [$fil, 'avant.etapes.firstOrNull()', 'avant?.etapes?.firstOrNull()'],
         [$fil, 'if (!avant.vue.autorise(requis))', 'if (avant != null && !avant.vue.autorise(requis))']);
     mutant("session conservée au départ", "session/deconnexion-en-panne", [$fil, 'if (fermer) remplacer(null)', '']);
     mutant("corps illisible", "session/reponse-illisible", [$fil, 'ResultatAppel.HorsContrat(code)', 'ResultatAppel.Injoignable']);
@@ -91,22 +105,37 @@ if ($service eq "lucioles") {
     mutant("relance d’écriture", "session/coupure-ecriture",
         [$fil, 'import io.ktor.client.HttpClient', "import io.ktor.client.plugins.HttpRequestRetry\nimport io.ktor.client.HttpClient"],
         [$fil, 'expectSuccess = false', "expectSuccess = false\n        install(HttpRequestRetry) { retryOnException(maxRetries = 1); constantDelay(1, 0) }"]);
-} else {
+} elsif ($service eq "port") {
     mutant("chemin", "parcourir/nominal", [$serviceKt, '"/navires"', '"/navire"']);
     mutant("note nulle perdue", "modifier/null",
         [$serviceKt, 'put("note", it.valeur?.let { element -> JsonPrimitive(element) } ?: JsonNull)',
             'it.valeur?.let { element -> put("note", JsonPrimitive(element)) }']);
-    mutant("pagination", "parcourir/page2", [$serviceKt, '"curseur" to', '"page" to']);
-    mutant("perte fichier", "deposer/nominal", [$fil, "                octets,", "                octets.dropLast(1).toByteArray(),"]);
+    mutant("pagination", "parcourir/page2", [$serviceKt, 'append(composant("curseur")', 'append(composant("page")']);
+    mutant("perte fichier", "deposer/nominal", [$echange, "valeur.octets,", "valeur.octets.dropLast(1).toByteArray(),"]);
     mutant("union", "simuler/deux", [$serviceKt, '.count { it in objet } == 1', '.count { it in objet } >= 1']);
-    mutant("fichier long", "deposer/fichier-long", [$fil, "                octets,", "                octets.take(1024).toByteArray(),"]);
+    mutant("fichier long", "deposer/fichier-long", [$echange, "valeur.octets,", "valeur.octets.take(1024).toByteArray(),"]);
     mutant("note longue", "modifier/note-longue",
         [$serviceKt, '(valeur.' . chr(96) . 'note' . chr(96) . ' as? Champ.Present)?.let',
             '(valeur.' . chr(96) . 'note' . chr(96) . ' as? Champ.Present)?.takeUnless { (it.valeur?.length ?: 0) > 80 }?.let']);
     mutant("casse du curseur", "parcourir/curseur-majuscule",
-        [$serviceKt, 'element -> (JsonPrimitive(element)).jsonPrimitive.content', 'element -> (JsonPrimitive(element.lowercase())).jsonPrimitive.content']);
+        [$serviceKt, '`curseur`?.let { element -> JsonPrimitive(element) }', '`curseur`?.let { element -> JsonPrimitive(element.lowercase()) }']);
     mutant("union ouverte", "simuler/autre-cle", [$serviceKt, 'require(objet.keys.all { it in setOf("delai", "numero") })', '']);
     mutant("quai obligatoire absent", "parcourir/sans-quai", [$serviceKt, 'objet.getValue("quai")', '(objet["quai"] ?: JsonNull)']);
     mutant("curseur nul", "parcourir/suivant-null", [$serviceKt, 'objet["suivant"]?.let', 'objet["suivant"]?.takeUnless { it == JsonNull }?.let']);
-    mutant("jeton dans un message", "modifier/champs-en-erreur", [$fil, 'secret?.let { texte.replace(it, "[masqué]") } ?: texte', 'texte']);
+    mutant("jeton dans un message", "modifier/champs-en-erreur", [$echange, 'valeur.replace(secret, "[masqué]")', 'valeur']);
+
+} else {
+    mutant("segment déjà encodé", "adresse/encodage", [$echange, 'c in "-._~"', 'c in "-._~%"']);
+    mutant("segment vide ou spécial", "adresse/invalide", [$echange, 'valeur.isNotBlank() && valeur !in setOf(".", "..") && ', '']);
+    mutant("liste éclatée", "adresse/encodage", [$client, 'appendAll(composant("filtres")', 'appendAll(composant("filtres_modifies")']);
+    mutant("pièces perdues", "formulaire/octets", [$echange, 'valeur.filterNotNull().forEach', 'valeur.filterNotNull().take(1).forEach']);
+    mutant("nom du téléchargement", "fichier/telechargement", [$echange, 'it.parameter("filename*")?.let(::nomEtendu) ?: ', '']);
+    mutant("refus illisible", "refus/hors-declaration", [$fil, 'in 400..599 -> {', 'in 400..499 -> {']);
+    mutant("message du problème", "refus/probleme", [$echange, '"detail", "message", "title"', '"title", "message", "detail"']);
+    mutant("enfants oubliés", "session/menu-et-services",
+        [$connexion, 'Menu(libelle, route.orEmpty(), droits, suivants)',
+            'Menu(libelle, route.orEmpty(), droits)']);
+    mutant("accès pendant une étape", "session/code-et-obligation",
+        [$fil, 'if (!fermer && etapeCourante != action.etape) return ResultatAppel.SessionFermee', '']);
+    mutant("délai du renvoi", "session/expiration-et-renvoi", [$fil, 'if (action.renvoi && !attente.peutRenvoyer()) return ResultatAppel.RequeteInvalide', '']);
 }

@@ -7,7 +7,6 @@ internal fun Contrat.type(ref: JsonObject): String = when (ref.txt("kind")) {
     "model" -> {
         ref.cles("kind", "model_id")
         val modele = modeles.getValue(ref.txt("model_id"))
-        require(!modele.binaire()) { "un fichier est réservé au multipart" }
         nom(modele.txt("id"))
     }
 
@@ -29,16 +28,32 @@ internal fun Contrat.type(ref: JsonObject): String = when (ref.txt("kind")) {
             "boolean" -> "Boolean"
             "date" -> "LocalDate"
             "datetime" -> "Instant"
-            else -> error("type $nom non pris en charge")
+            "json" -> "ValeurJson"
+            "null" -> "Nothing"
+            "binary" -> "Fichier"
+            else -> error("type $nom inconnu")
         }
     }
 
     else -> error("type non pris en charge : $ref")
 }
 
-internal fun JsonObject.binaire() = this["kind"] == JsonPrimitive("object") &&
-    champs().singleOrNull()?.obj("type") ==
-    JsonObject(mapOf("kind" to JsonPrimitive("primitive"), "name" to JsonPrimitive("binary")))
+internal fun JsonObject.contientFichier(): Boolean = when (txt("kind")) {
+    "primitive" -> txt("name") == "binary"
+    "array" -> obj("items").contientFichier()
+    else -> false
+}
+
+internal fun JsonObject.contientFichierDirect() = when (txt("kind")) {
+    "object" -> champs().any { it.obj("type").contientFichier() }
+    "array" -> obj("items").contientFichier()
+    else -> obj("type").contientFichier()
+}
+
+internal fun JsonObject.binaireHistorique() = champs().singleOrNull()?.let {
+    it.bool("required") && !it.bool("nullable") && it.obj("type").txt("kind") == "primitive" &&
+        it.obj("type").txt("name") == "binary" && "constraints" !in it
+} == true
 
 internal fun Contrat.lire(ref: JsonObject, valeur: String): String = when (val t = type(ref)) {
     "String" ->
@@ -50,6 +65,12 @@ internal fun Contrat.lire(ref: JsonObject, valeur: String): String = when (val t
     "Double" -> "nombre($valeur)"
 
     "Boolean" -> "booleen($valeur)"
+
+    "ValeurJson" -> "ValeurJson(($valeur).also { require(it != JsonNull) })"
+
+    "Nothing" -> "nul($valeur)"
+
+    "Fichier" -> "error(\"fichier dans JSON\")"
 
     "LocalDate", "Instant" -> "$t.parse(texte($valeur))"
 
@@ -78,6 +99,12 @@ internal fun Contrat.ecrire(ref: JsonObject, valeur: String): String = when (val
 
     "Double" -> "JsonPrimitive($valeur.also { require(it.isFinite()) })"
 
+    "ValeurJson" -> "$valeur.brut.also { require(it != JsonNull) }"
+
+    "Nothing" -> "JsonNull"
+
+    "Fichier" -> "error(\"fichier dans JSON\")"
+
     "LocalDate", "Instant" -> "JsonPrimitive($valeur.toString())"
 
     else -> when (ref.txt("kind")) {
@@ -93,8 +120,15 @@ internal fun Contrat.ecrire(ref: JsonObject, valeur: String): String = when (val
 }
 
 internal fun contraintes(doc: JsonObject, valeur: String): String {
-    val contraintes = doc["constraints"]?.let { doc.obj("constraints") } ?: return valeur
+    val contraintes = (doc["constraints"] as? JsonObject).orEmpty()
     val controles = contraintes.map { (cle, limite) ->
+        if (cle ==
+            "pattern"
+        ) {
+            return@map "require(Regex(${q(
+                doc.obj("constraints").txt(cle)
+            )}).containsMatchIn(texte(it)))"
+        }
         val source = when (cle) {
             "min_length", "max_length" ->
                 "texte(it).count { caractere -> !caractere.isLowSurrogate() }"
@@ -110,7 +144,7 @@ internal fun contraintes(doc: JsonObject, valeur: String): String {
                 ?: error("borne invalide : $cle")
         val signe = if (cle.startsWith("min")) ">=" else "<="
         "require($source $signe $borne)"
-    }
+    } + if (doc.option("format") == "email") listOf("verifierCourriel(texte(it))") else emptyList()
     return if (controles.isEmpty()) {
         valeur
     } else {
@@ -123,31 +157,35 @@ internal fun contraintes(doc: JsonObject, valeur: String): String {
 internal fun Contrat.modele(modele: JsonObject): String {
     val id = modele.txt("id")
     val n = nom(id)
-    val visibilite = if (session?.modele == id) "private " else ""
+    val visibilite = ""
     modele.cles(
         "id", "kind", "status", "description", "evidence", "fields", "items", "type",
         "additional_properties"
     )
-    if (modele.binaire()) {
-        require(
-            operations.values.any { op ->
-                op.obj("request")["body"]?.let { op.obj("request").obj("body") }?.let {
-                    it.txt("model_id") == id &&
-                        it.textes("media_types") == listOf("multipart/form-data")
-                } == true
-            }
-        ) { "modèle binaire employé hors multipart" }
-        return ""
-    }
     val composition = modele.liste("evidence").map { it.txt("locator") }
     val union = composition.filter { it.contains("/oneOf/") }
-    require(
+    accepte(
         composition.none {
             it.contains("/anyOf/") || it.contains("/allOf/")
         }
     ) { "composition non prise en charge" }
     val fermee = modele["additional_properties"] == JsonPrimitive(false)
-    require("additional_properties" !in modele || fermee) { "dictionnaire non pris en charge" }
+    val supplement = modele["additional_properties"] as? JsonObject
+    if (supplement != null) {
+        accepte(modele.txt("kind") == "object" && modele.champs().isEmpty()) {
+            "dictionnaire avec champs fixes"
+        }
+        val t = type(supplement)
+        val lu = lire(supplement, "valeur")
+        val encode = ecrire(supplement, "element")
+        return """
+            |typealias $n = Map<String, $t>
+            |internal fun lire$n(brut: JsonElement): $n =
+            |    brut.jsonObject.mapValues { (_, valeur) -> $lu }
+            |internal fun ecrire$n(valeur: $n): JsonElement =
+            |    JsonObject(valeur.mapValues { (_, element) -> $encode })
+        """.trimMargin()
+    }
     if (modele.txt("kind") != "object") {
         require(union.isEmpty() && !fermee)
         val alias = when (modele.txt("kind")) {
@@ -163,11 +201,13 @@ internal fun Contrat.modele(modele: JsonObject): String {
             else -> error("forme non prise en charge")
         }
         return "${visibilite}typealias $n = ${type(alias)}\n" +
-            "private fun lire$n(brut: JsonElement): $n = ${lire(alias, "brut")}\n" +
-            "private fun ecrire$n(valeur: $n): JsonElement = ${ecrire(alias, "valeur")}"
+            "internal fun lire$n(brut: JsonElement): $n = ${lire(alias, "brut")}\n" +
+            "internal fun ecrire$n(valeur: $n): JsonElement = ${ecrire(alias, "valeur")}"
     }
     val champs = modele.champs()
     val noms = champs.map { it.txt("name") }
+    val collisions = noms.groupBy(::membre).values.filter { it.size > 1 }
+    require(collisions.isEmpty()) { "collision des champs : $collisions" }
     require(noms.distinct().size == noms.size && noms.none { it.matches(Regex("component[0-9]+")) })
     val fermeture = if (fermee) {
         "require(objet.keys.all { it in setOf(${noms.joinToString(
@@ -178,33 +218,34 @@ internal fun Contrat.modele(modele: JsonObject): String {
         ""
     }
     if (union.isNotEmpty()) {
-        require(
+        accepte(
             union.size == 2 && champs.size == 2 &&
                 champs.all { !it.bool("required") && !it.bool("nullable") }
         ) {
             "union : deux branches à une clé obligatoire distincte sont prises en charge"
         }
         val branches = champs.associateWith { champ ->
-            modeles.values.single { branche ->
+            modeles.values.singleOrNull { branche ->
                 branche != modele && branche.txt("kind") == "object" &&
                     branche.champs().singleOrNull() ==
                     JsonObject(champ + ("required" to JsonPrimitive(true))) &&
                     branche.liste("evidence").any { it.txt("locator") in composition }
-            }
+            } ?: throw NonPrisEnCharge("branche d’union non décrite")
         }
         val fermetures = branches.values.map {
             it["additional_properties"] == JsonPrimitive(false)
         }.distinct()
-        require(fermetures.size == 1) { "union : fermeture différente entre les branches" }
+        accepte(fermetures.size == 1) { "union : fermeture différente entre les branches" }
         val controleBranche = if (fermetures.single()) "require(objet.size == 1)" else ""
         val nomsBranches = branches.mapValues { nom(it.value.txt("id")) }
+        branches.values.forEach { utiliser(it.txt("id")) }
         return """
             |${visibilite}sealed interface $n {
             |    ${nomsBranches.values.joinToString("\n    ") {
             "data class En$it(val valeur: $it) : $n"
         }}
             |}
-            |private fun lire$n(brut: JsonElement): $n {
+            |internal fun lire$n(brut: JsonElement): $n {
             |    val objet = brut.jsonObject
             |    $fermeture
             |    $controleBranche
@@ -220,7 +261,7 @@ internal fun Contrat.modele(modele: JsonObject): String {
             |        else -> error("branche absente")
             |    }
             |}
-            |private fun ecrire$n(valeur: $n): JsonElement = when (val branche = valeur) {
+            |internal fun ecrire$n(valeur: $n): JsonElement = when (val branche = valeur) {
             |    ${nomsBranches.values.joinToString("\n    ") {
             "is $n.En$it -> ecrire$it(branche.valeur)"
         }}
@@ -229,19 +270,15 @@ internal fun Contrat.modele(modele: JsonObject): String {
     }
     if (champs.isEmpty()) {
         return "${visibilite}data object $n\n" +
-            "private fun lire$n(brut: JsonElement): $n " +
+            "internal fun lire$n(brut: JsonElement): $n " +
             "{ val objet = brut.jsonObject; $fermeture; return $n }\n" +
-            "private fun ecrire$n(valeur: $n): JsonElement = JsonObject(emptyMap())"
+            "internal fun ecrire$n(valeur: $n): JsonElement = JsonObject(emptyMap())"
     }
     val declarations = champs.map { champ ->
         champ.cles(
             "name", "description", "required", "nullable", "type", "evidence", "allowed_values",
             "constraints", "format"
         )
-        require("format" !in champ) { "format non pris en charge : ${champ.txt("name")}" }
-        require("allowed_values" !in champ || type(champ.obj("type")) == "String") {
-            "valeurs énumérées non textuelles"
-        }
         val t = type(champ.obj("type"))
         val declaration = when {
             champ.bool("required") -> t + if (champ.bool("nullable")) "?" else ""
@@ -249,6 +286,10 @@ internal fun Contrat.modele(modele: JsonObject): String {
             else -> "$t? = null"
         }
         "val ${membre(champ.txt("name"))}: $declaration"
+    }
+    if (modele.contientFichierDirect()) {
+        return "data class $n(\n    ${declarations.joinToString(",\n    ")},\n) {\n" +
+            "    override fun toString() = ${q(n)}\n}"
     }
     val lecture = champs.joinToString(",\n        ") { champ ->
         val cle = q(champ.txt("name"))
@@ -290,14 +331,14 @@ internal fun Contrat.modele(modele: JsonObject): String {
         |) {
         |    override fun toString() = "$n"
         |}
-        |private fun lire$n(brut: JsonElement): $n {
+        |internal fun lire$n(brut: JsonElement): $n {
         |    val objet = brut.jsonObject
         |    $fermeture
         |    return $n(
         |        $lecture,
         |    )
         |}
-        |private fun ecrire$n(valeur: $n): JsonElement = buildJsonObject {
+        |internal fun ecrire$n(valeur: $n): JsonElement = buildJsonObject {
         |    $ecriture
         |}
     """.trimMargin()

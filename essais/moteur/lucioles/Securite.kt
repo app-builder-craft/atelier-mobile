@@ -191,7 +191,7 @@ suspend fun securite(cible: String?): Int {
             }
         }) { service ->
             service.connecter()
-            ok = service.lister() == ResultatAppel.HorsContrat(302)
+            ok = service.lister() == ResultatAppel.Injoignable
         }
         ok && envois == 1
     }

@@ -60,6 +60,7 @@ fun <T> resultat(res: ResultatAppel<T, Motif>, succes: (T) -> JsonElement): Json
     is ResultatAppel.HorsContrat -> horsContrat
     ResultatAppel.DroitManquant -> droitManquant
     ResultatAppel.SessionFermee -> JsonPrimitive("session fermée")
+    ResultatAppel.RequeteInvalide -> JsonPrimitive("requête invalide")
     ResultatAppel.Injoignable -> JsonPrimitive("injoignable")
 }
 
@@ -116,10 +117,6 @@ private suspend fun cas(cas: Cas): JsonElement {
         service.fermerTransport()
         moteur.close()
     }
-}
-
-fun assertion(cas: String, condition: Boolean, detail: String = "") {
-    if (!condition) throw AssertionError("$cas : $detail")
 }
 
 suspend fun comportement(cible: String?): Int {

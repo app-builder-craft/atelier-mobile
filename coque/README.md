@@ -36,15 +36,19 @@ les autres dans le rapport texte dont elle donne le chemin.
 
 ## Appeler le service depuis un écran
 
-Quand l’atelier installe `moteur/contrat.json`, Gradle produit `Service`, ses
-modèles et les constantes `Droit` dans `moteur/build/generated/moteur`. L’écran
-reçoit une instance de `Service` de l’atelier et découvre les opérations par
-l’autocomplétion Kotlin. Utilisez les fonctions `suspend` depuis le
-`ViewModel` ou une coroutine liée à l’écran. Le moteur choisit l’adresse,
-prépare la requête, contrôle les droits et décode la réponse.
+L’atelier place les contrats canoniques dans `moteur/contrats/<nom>.json`.
+Gradle fabrique les clients, leurs modèles et les droits à chaque changement
+d’entrée. Avec un service, l’écran appelle directement `service.reserver(Demande(...))`.
+Avec plusieurs services, il appelle par exemple `service.reservations.reserver(Demande(...))`.
+Les modèles et motifs appartiennent au paquet du service. Les coques équipées
+de `moteur/contrat.json` gardent leur entrée directe.
 
-Exemple avec le service fictif de réservation. Chaque branche produit un état
-que l’écran peut traduire avec ses ressources.
+L’écran reçoit `Service` de l’atelier. Appelez ses fonctions `suspend` depuis
+un `ViewModel` ou une coroutine liée à l’écran. Kotlin indique les paramètres de
+chemin, les listes et les corps attendus. Pour un formulaire, construisez le
+modèle avec les champs et les `Fichier` nécessaires. Un téléchargement réussit
+avec un `Fichier` qui fournit les octets, le type MIME et le nom si le serveur
+l’a envoyé.
 
 ```kotlin
 suspend fun reserver(service: Service, creneau: String) =
@@ -53,16 +57,21 @@ suspend fun reserver(service: Service, creneau: String) =
         is ResultatAppel.Refus -> ReservationUi.Refusee(retour.motif)
         ResultatAppel.DroitManquant -> ReservationUi.Interdite
         ResultatAppel.SessionFermee -> ReservationUi.Connexion
+        ResultatAppel.RequeteInvalide -> ReservationUi.SaisieInvalide
         ResultatAppel.Injoignable -> ReservationUi.Indisponible
         is ResultatAppel.HorsContrat -> ReservationUi.ReponseInvalide
     }
 ```
 
-Observez `service.session` pour afficher la personne, le menu et les droits.
-Utilisez `service.peut(Droit.RESERVER)` pour présenter une action de
-réservation. Pour un chemin de menu inconnu, ignorez l’entrée dans le
-routage de l’écran. L’ouverture et la fermeture de session sont elles aussi
-des appels typés. Le raccordement réseau Android est réservé à l’atelier.
+Un refus HTTP fournit toujours son statut. Utilisez `message` et `champs`
+quand le service en envoie. Le journal de fabrication explique les opérations
+écartées. Leur absence apparaît aussi dans l’autocomplétion et à la compilation.
+
+`moteur/session.json` décrit la session commune. Observez `service.session`
+pour la personne, l’arbre de menu et les droits, et `service.etape` pour
+afficher la saisie d’un code ou une obligation avant de continuer. Utilisez
+`service.peut(Droit.RESERVATIONS_CREER)` pour présenter une action. Le
+raccordement réseau Android est réservé à l’atelier.
 
 ## Dépendances
 

@@ -3,18 +3,13 @@ package atelier.mobile.moteur
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.request.bearerAuth
-import io.ktor.client.request.forms.MultiPartFormDataContent
-import io.ktor.client.request.forms.formData
-import io.ktor.client.request.parameter
 import io.ktor.client.request.prepareRequest
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsBytes
-import io.ktor.http.ContentType
-import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
+import io.ktor.http.ParametersBuilder
 import io.ktor.http.content.OutgoingContent
-import io.ktor.http.content.TextContent
 import io.ktor.http.contentType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,45 +17,63 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
 
-internal class Fil<P, D>(moteur: HttpClientEngine, private val base: String) {
+internal class Fil<P, D>(moteur: HttpClientEngine, private val base: String = "") {
     private val http = HttpClient(moteur) {
         followRedirects = false
         expectSuccess = false
     }
     private val verrou = Mutex()
     private val vue = MutableStateFlow<SessionActive<P, D>?>(null)
+    private val progression = MutableStateFlow<EtapeConnexion?>(null)
     val session = vue.asStateFlow()
+    val etape = progression.asStateFlow()
     private var connexion: Connexion<P, D>? = null
+    private var defi: Defi? = null
     private var generation = 0L
 
-    fun peut(droit: D) = vue.value?.autorise(setOf(droit)) == true
+    fun peut(droit: D) = progression.value == null && vue.value?.autorise(setOf(droit)) == true
 
     fun fermer() = http.close()
 
-    // Sous verrou : une arrivée, un départ ou une révocation change l’identité,
-    // même si le serveur a réémis exactement le même jeton.
-    private fun remplacer(nouvelle: Connexion<P, D>?) {
+    private fun remplacer(nouvelle: Connexion<P, D>?, attente: Defi? = null) {
         connexion = nouvelle
+        defi = attente
         generation++
+        progression.value =
+            attente?.vue ?: nouvelle?.etapes?.firstOrNull()?.let(EtapeConnexion::Obligation)
         vue.value = nouvelle?.vue
     }
 
     suspend fun <T, M> appel(
         verbe: String,
-        chemin: String,
+        chemin: () -> String,
         requis: Set<D>?,
         fermer: Boolean,
-        preparer: () -> Pair<List<Pair<String, String?>>, OutgoingContent?>,
+        sansMotif: M,
+        motiver: (Int, String) -> M,
+        adresse: String = base,
+        action: ActionSession = ActionSession(),
+        preparer: (String?) -> Pair<ParametersBuilder.() -> Unit, OutgoingContent?>,
         decoder: (Reponse<P, D>) -> ResultatAppel<T, M>
     ): ResultatAppel<T, M> {
+        var reference: String? = null
         val (sessionAuDepart, depart) = verrou.withLock {
             val avant = connexion
             if (fermer) remplacer(null)
+            if (action.defi) {
+                val attente = defi ?: return ResultatAppel.SessionFermee
+                if (!attente.valide()) {
+                    remplacer(null)
+                    return ResultatAppel.SessionFermee
+                }
+                if (action.renvoi && !attente.peutRenvoyer()) return ResultatAppel.RequeteInvalide
+                reference = attente.reference
+            }
             if (requis != null) {
                 if (avant == null) return ResultatAppel.SessionFermee
+                val etapeCourante = avant.etapes.firstOrNull()
+                if (!fermer && etapeCourante != action.etape) return ResultatAppel.SessionFermee
                 if (!avant.vue.autorise(requis)) return ResultatAppel.DroitManquant
             }
             avant to generation
@@ -68,22 +81,26 @@ internal class Fil<P, D>(moteur: HttpClientEngine, private val base: String) {
         val envoi = if (requis == null) null else sessionAuDepart
         var attendu = depart
         var statut: Int? = null
-        var ouverture: Connexion<P, D>? = null
+        var reponse: Reponse<P, D>? = null
+        val secrets = listOfNotNull(sessionAuDepart?.jeton, reference)
         val resultat = try {
-            val (query, corps) = preparer()
+            val destination = adresse + chemin()
+            val (query, corps) = preparer(reference)
             try {
                 withTimeoutOrNull(15_000) {
-                    http.prepareRequest(base + chemin) {
+                    http.prepareRequest(destination) {
                         method = HttpMethod.parse(verbe)
                         envoi?.let { bearerAuth(it.jeton) }
-                        query.forEach { (cle, valeur) -> parameter(cle, valeur) }
+                        url.encodedParameters.query()
                         if (corps != null) setBody(corps)
                     }.execute { rep ->
                         val code = rep.status.value
                         statut = code
                         val encoreCourante = verrou.withLock {
                             if (generation != attendu) return@withLock false
-                            if (code == 401 && envoi != null && !fermer) {
+                            if ((code == 401 && envoi != null && !fermer) ||
+                                code == action.expiration
+                            ) {
                                 remplacer(null)
                                 attendu = generation
                             }
@@ -91,77 +108,70 @@ internal class Fil<P, D>(moteur: HttpClientEngine, private val base: String) {
                         }
                         if (!encoreCourante) return@execute ResultatAppel.SessionFermee
                         val octets = rep.bodyAsBytes()
-                        try {
-                            val reponse = Reponse<P, D>(
-                                code,
-                                rep.contentType()?.withoutParameters()?.toString(),
-                                octets,
-                                sessionAuDepart?.jeton
-                            )
-                            decoder(reponse).also { ouverture = reponse.ouverture }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            ResultatAppel.HorsContrat(code)
+                        val lue = Reponse<P, D>(
+                            code,
+                            rep.contentType()?.withoutParameters()?.toString(),
+                            octets,
+                            rep.headers[HttpHeaders.ContentDisposition],
+                            secrets
+                        )
+                        reponse = lue
+                        when (code) {
+                            in 400..599 -> {
+                                if (code == 429 &&
+                                    action.attente != null
+                                ) {
+                                    lue.lireDelai(action.attente)
+                                }
+                                lue.refus(sansMotif, motiver)
+                            }
+
+                            in 200..299 -> try {
+                                decoder(lue)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                ResultatAppel.HorsContrat(code)
+                            }
+
+                            else -> ResultatAppel.Injoignable
                         }
                     }
-                } ?: ResultatAppel.Injoignable
+                } ?: indisponible(statut, sansMotif)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                ResultatAppel.Injoignable
+                indisponible(statut, sansMotif)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            ResultatAppel.HorsContrat(statut)
+            ResultatAppel.RequeteInvalide
         }
         return verrou.withLock {
             if (generation != attendu) return@withLock ResultatAppel.SessionFermee
-            if (resultat is ResultatAppel.Succes) ouverture?.let(::remplacer)
+            if (resultat is ResultatAppel.Succes) {
+                val lue = reponse
+                when {
+                    lue?.ouverture != null -> remplacer(lue.ouverture)
+
+                    lue?.defi != null -> remplacer(null, lue.defi)
+
+                    lue?.terminee == true -> remplacer(
+                        if (action.reconnecter) null else connexion?.sansPremiereEtape()
+                    )
+                }
+            }
+            reponse?.delai?.let { secondes ->
+                defi?.let { remplacer(null, it.avecDelai(secondes)) }
+            }
             resultat
         }
     }
-}
 
-internal class Reponse<P, D>(
-    val statut: Int,
-    private val media: String?,
-    private val corps: ByteArray,
-    private val secret: String?
-) {
-    var ouverture: Connexion<P, D>? = null
-        private set
-
-    fun vide() = require(corps.isEmpty())
-
-    fun json(type: String): JsonElement {
-        require(media == type)
-        return Json.parseToJsonElement(corps.decodeToString(throwOnInvalidSequence = true))
+    private fun <M> indisponible(code: Int?, sansMotif: M) = if (code != null && code in 400..599) {
+        ResultatAppel.Refus(code, sansMotif)
+    } else {
+        ResultatAppel.Injoignable
     }
-
-    fun cacher(texte: String) = secret?.let { texte.replace(it, "[masqué]") } ?: texte
-
-    fun ouvrir(connexion: Connexion<P, D>) {
-        ouverture = connexion
-    }
-}
-
-internal fun corpsJson(valeur: JsonElement) =
-    TextContent(valeur.toString(), ContentType.Application.Json)
-
-internal fun piece(cle: String, nom: String, octets: ByteArray): OutgoingContent {
-    require(nom.matches(Regex("[a-zA-Z0-9_.-]+")))
-    return MultiPartFormDataContent(
-        formData {
-            append(
-                cle,
-                octets,
-                Headers.build {
-                    append(HttpHeaders.ContentDisposition, "filename=\"$nom\"")
-                    append(HttpHeaders.ContentType, "application/octet-stream")
-                }
-            )
-        }
-    )
 }

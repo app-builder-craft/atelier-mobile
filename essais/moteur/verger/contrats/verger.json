@@ -1,0 +1,1333 @@
+{
+  "schema_version": "1.2.0",
+  "kind": "backend-contract",
+  "contract": {
+    "id": "verger-api",
+    "title": "verger",
+    "version": "1.0.0",
+    "status": "planned",
+    "description": "Service fictif."
+  },
+  "sources": [
+    {
+      "id": "verger-prevu",
+      "kind": "openapi",
+      "authority": "declared",
+      "status": "planned",
+      "snapshot_uri": "port.yaml",
+      "sha256": "85d2878c35c5ca1e56d78a71cd809baaa495453d1081ad6a9a6f8594620a760b"
+    }
+  ],
+  "services": [
+    {
+      "description": "Service d’essai",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "verger",
+      "status": "planned",
+      "base_urls": [
+        {
+          "environment": "demo",
+          "url": "https://verger.example/"
+        }
+      ]
+    }
+  ],
+  "security_schemes": [
+    {
+      "description": "Jeton",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "jeton",
+      "kind": "bearer",
+      "status": "planned"
+    }
+  ],
+  "models": [
+    {
+      "description": "entree",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "entree",
+      "status": "planned",
+      "kind": "object",
+      "fields": [
+        {
+          "description": "nom",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "nom",
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "required": true,
+          "nullable": false
+        },
+        {
+          "description": "secret",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "secret",
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "required": true,
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "description": "identite",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "identite",
+      "status": "planned",
+      "kind": "object",
+      "fields": [
+        {
+          "description": "surnom",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "surnom",
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "required": true,
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "description": "branche",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "branche",
+      "status": "planned",
+      "kind": "object",
+      "fields": [
+        {
+          "description": "titre",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "titre",
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "required": true,
+          "nullable": false
+        },
+        {
+          "description": "chemin",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "chemin",
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "required": false,
+          "nullable": false
+        },
+        {
+          "description": "enfants",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "enfants",
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "model",
+              "model_id": "branche"
+            }
+          },
+          "required": false,
+          "nullable": false
+        },
+        {
+          "description": "actions",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "actions",
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "primitive",
+              "name": "string"
+            }
+          },
+          "required": false,
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "description": "contenu",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "contenu",
+      "status": "planned",
+      "kind": "object",
+      "fields": [
+        {
+          "description": "jeton",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "jeton",
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "required": true,
+          "nullable": false
+        },
+        {
+          "description": "sujet",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "sujet",
+          "type": {
+            "kind": "model",
+            "model_id": "identite"
+          },
+          "required": true,
+          "nullable": false
+        },
+        {
+          "description": "menus",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "menus",
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "model",
+              "model_id": "branche"
+            }
+          },
+          "required": true,
+          "nullable": false
+        },
+        {
+          "description": "chemins",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "chemins",
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "primitive",
+              "name": "string"
+            }
+          },
+          "required": true,
+          "nullable": false
+        },
+        {
+          "description": "changer",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "changer",
+          "type": {
+            "kind": "primitive",
+            "name": "boolean"
+          },
+          "required": true,
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "description": "racine",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "racine",
+      "status": "planned",
+      "kind": "object",
+      "fields": [
+        {
+          "description": "session",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "session",
+          "type": {
+            "kind": "model",
+            "model_id": "contenu"
+          },
+          "required": false,
+          "nullable": false
+        },
+        {
+          "description": "defi",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "defi",
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "required": false,
+          "nullable": false
+        },
+        {
+          "description": "duree",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "duree",
+          "type": {
+            "kind": "primitive",
+            "name": "integer"
+          },
+          "required": false,
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "description": "enveloppe",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "enveloppe",
+      "status": "planned",
+      "kind": "object",
+      "fields": [
+        {
+          "description": "donnees",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "donnees",
+          "type": {
+            "kind": "model",
+            "model_id": "racine"
+          },
+          "required": true,
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "description": "verification",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "verification",
+      "status": "planned",
+      "kind": "object",
+      "fields": [
+        {
+          "description": "reprise",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "reprise",
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "required": true,
+          "nullable": false
+        },
+        {
+          "description": "code",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "code",
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "required": true,
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "description": "renvoi",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "renvoi",
+      "status": "planned",
+      "kind": "object",
+      "fields": [
+        {
+          "description": "reprise",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "reprise",
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "required": true,
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "description": "etat",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "etat",
+      "status": "planned",
+      "kind": "object",
+      "fields": [
+        {
+          "description": "ok",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "ok",
+          "type": {
+            "kind": "primitive",
+            "name": "boolean"
+          },
+          "required": true,
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "description": "attente",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "attente",
+      "status": "planned",
+      "kind": "object",
+      "fields": [
+        {
+          "description": "secondes",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "secondes",
+          "type": {
+            "kind": "primitive",
+            "name": "integer"
+          },
+          "required": true,
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "description": "pieces",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "pieces",
+      "status": "planned",
+      "kind": "object",
+      "fields": [
+        {
+          "description": "titre",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "titre",
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "required": true,
+          "nullable": false
+        },
+        {
+          "description": "priorite",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "priorite",
+          "type": {
+            "kind": "primitive",
+            "name": "integer"
+          },
+          "required": true,
+          "nullable": false
+        },
+        {
+          "description": "photo",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "photo",
+          "type": {
+            "kind": "primitive",
+            "name": "binary"
+          },
+          "required": false,
+          "nullable": false
+        },
+        {
+          "description": "annexes",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "annexes",
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "primitive",
+              "name": "binary"
+            }
+          },
+          "required": false,
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "description": "probleme",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "probleme",
+      "status": "planned",
+      "kind": "object",
+      "fields": [
+        {
+          "description": "type",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "name": "type",
+          "type": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "required": false,
+          "nullable": false,
+          "allowed_values": [
+            "urn:verger:deja-cueilli"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fichier-brut",
+      "kind": "scalar",
+      "status": "planned",
+      "description": "Téléchargement fictif.",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "type": {
+        "kind": "primitive",
+        "name": "binary"
+      }
+    }
+  ],
+  "operations": [
+    {
+      "description": "entrer",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "entrer",
+      "status": "planned",
+      "method": "POST",
+      "path": "/entrer",
+      "service_id": "verger",
+      "access": {
+        "mode": "public",
+        "permissions": [],
+        "security_scheme_ids": []
+      },
+      "tags": [],
+      "request": {
+        "parameters": [],
+        "body": {
+          "required": true,
+          "media_types": [
+            "application/json"
+          ],
+          "model_id": "entree",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ]
+        }
+      },
+      "responses": [
+        {
+          "description": "Réponse",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "status": 200,
+          "outcome": "success",
+          "body": {
+            "model_id": "enveloppe",
+            "media_type": "application/json",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "verger-prevu",
+                "locator": "#/preuve"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "description": "confirmer",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "confirmer",
+      "status": "planned",
+      "method": "POST",
+      "path": "/confirmer",
+      "service_id": "verger",
+      "access": {
+        "mode": "public",
+        "permissions": [],
+        "security_scheme_ids": []
+      },
+      "tags": [],
+      "request": {
+        "parameters": [],
+        "body": {
+          "required": true,
+          "media_types": [
+            "application/json"
+          ],
+          "model_id": "verification",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ]
+        }
+      },
+      "responses": [
+        {
+          "description": "Réponse",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "status": 200,
+          "outcome": "success",
+          "body": {
+            "model_id": "enveloppe",
+            "media_type": "application/json",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "verger-prevu",
+                "locator": "#/preuve"
+              }
+            ]
+          }
+        },
+        {
+          "description": "Réponse",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "status": 410,
+          "outcome": "error"
+        }
+      ]
+    },
+    {
+      "description": "renvoyer",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "renvoyer",
+      "status": "planned",
+      "method": "POST",
+      "path": "/renvoyer",
+      "service_id": "verger",
+      "access": {
+        "mode": "public",
+        "permissions": [],
+        "security_scheme_ids": []
+      },
+      "tags": [],
+      "request": {
+        "parameters": [],
+        "body": {
+          "required": true,
+          "media_types": [
+            "application/json"
+          ],
+          "model_id": "renvoi",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ]
+        }
+      },
+      "responses": [
+        {
+          "description": "Réponse",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "status": 200,
+          "outcome": "success",
+          "body": {
+            "model_id": "etat",
+            "media_type": "application/json",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "verger-prevu",
+                "locator": "#/preuve"
+              }
+            ]
+          }
+        },
+        {
+          "description": "Réponse",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "status": 429,
+          "outcome": "error",
+          "body": {
+            "model_id": "attente",
+            "media_type": "application/json",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "verger-prevu",
+                "locator": "#/preuve"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "description": "actualiser",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "actualiser",
+      "status": "planned",
+      "method": "POST",
+      "path": "/actualiser",
+      "service_id": "verger",
+      "access": {
+        "mode": "authenticated",
+        "permissions": [],
+        "security_scheme_ids": [
+          "jeton"
+        ]
+      },
+      "tags": [],
+      "request": {
+        "parameters": []
+      },
+      "responses": [
+        {
+          "description": "Réponse",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "status": 200,
+          "outcome": "success",
+          "body": {
+            "model_id": "etat",
+            "media_type": "application/json",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "verger-prevu",
+                "locator": "#/preuve"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "description": "sortir",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "sortir",
+      "status": "planned",
+      "method": "DELETE",
+      "path": "/sortir",
+      "service_id": "verger",
+      "access": {
+        "mode": "authenticated",
+        "permissions": [],
+        "security_scheme_ids": [
+          "jeton"
+        ]
+      },
+      "tags": [],
+      "request": {
+        "parameters": []
+      },
+      "responses": [
+        {
+          "description": "Réponse",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "status": 204,
+          "outcome": "success"
+        }
+      ]
+    },
+    {
+      "description": "consulter",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "consulter",
+      "status": "planned",
+      "method": "GET",
+      "path": "/arbres/{cle}",
+      "service_id": "verger",
+      "access": {
+        "mode": "authorized",
+        "permissions": [
+          "/arbres#lire"
+        ],
+        "security_scheme_ids": [
+          "jeton"
+        ]
+      },
+      "tags": [],
+      "request": {
+        "parameters": [
+          {
+            "description": "cle",
+            "evidence": [
+              {
+                "source_id": "verger-prevu",
+                "locator": "#/preuve"
+              }
+            ],
+            "name": "cle",
+            "type": {
+              "kind": "primitive",
+              "name": "string"
+            },
+            "required": true,
+            "in": "path"
+          },
+          {
+            "description": "cle",
+            "evidence": [
+              {
+                "source_id": "verger-prevu",
+                "locator": "#/preuve"
+              }
+            ],
+            "name": "cle",
+            "type": {
+              "kind": "primitive",
+              "name": "string"
+            },
+            "required": true,
+            "in": "query"
+          },
+          {
+            "description": "filtres",
+            "evidence": [
+              {
+                "source_id": "verger-prevu",
+                "locator": "#/preuve"
+              }
+            ],
+            "name": "filtres",
+            "type": {
+              "kind": "array",
+              "items": {
+                "kind": "primitive",
+                "name": "string"
+              }
+            },
+            "required": true,
+            "in": "query",
+            "explode": true
+          },
+          {
+            "description": "rangs",
+            "evidence": [
+              {
+                "source_id": "verger-prevu",
+                "locator": "#/preuve"
+              }
+            ],
+            "name": "rangs",
+            "type": {
+              "kind": "array",
+              "items": {
+                "kind": "primitive",
+                "name": "integer"
+              }
+            },
+            "required": true,
+            "in": "query",
+            "explode": false
+          },
+          {
+            "description": "lots",
+            "evidence": [
+              {
+                "source_id": "verger-prevu",
+                "locator": "#/preuve"
+              }
+            ],
+            "name": "lots",
+            "type": {
+              "kind": "array",
+              "items": {
+                "kind": "primitive",
+                "name": "string"
+              }
+            },
+            "required": true,
+            "in": "query",
+            "style": "pipeDelimited"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "description": "Réponse",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "status": 200,
+          "outcome": "success",
+          "body": {
+            "model_id": "etat",
+            "media_type": "application/json",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "verger-prevu",
+                "locator": "#/preuve"
+              }
+            ]
+          }
+        },
+        {
+          "description": "Réponse",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "status": 409,
+          "outcome": "error",
+          "body": {
+            "model_id": "probleme",
+            "media_type": "application/problem+json",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "verger-prevu",
+                "locator": "#/preuve"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "description": "deposer",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "deposer",
+      "status": "planned",
+      "method": "POST",
+      "path": "/pieces",
+      "service_id": "verger",
+      "access": {
+        "mode": "public",
+        "permissions": [],
+        "security_scheme_ids": []
+      },
+      "tags": [],
+      "request": {
+        "parameters": [],
+        "body": {
+          "required": true,
+          "media_types": [
+            "multipart/form-data"
+          ],
+          "model_id": "pieces",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ]
+        }
+      },
+      "responses": [
+        {
+          "description": "Réponse",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "status": 200,
+          "outcome": "success",
+          "body": {
+            "model_id": "etat",
+            "media_type": "application/json",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "verger-prevu",
+                "locator": "#/preuve"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "description": "telecharger",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "telecharger",
+      "status": "planned",
+      "method": "GET",
+      "path": "/fiche",
+      "service_id": "verger",
+      "access": {
+        "mode": "public",
+        "permissions": [],
+        "security_scheme_ids": []
+      },
+      "tags": [],
+      "request": {
+        "parameters": []
+      },
+      "responses": [
+        {
+          "description": "Réponse",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "status": 200,
+          "outcome": "success",
+          "body": {
+            "model_id": "fichier-brut",
+            "media_type": "application/pdf",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "verger-prevu",
+                "locator": "#/preuve"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "description": "incertain",
+      "evidence": [
+        {
+          "source_id": "verger-prevu",
+          "locator": "#/preuve"
+        }
+      ],
+      "id": "incertain",
+      "status": "planned",
+      "method": "GET",
+      "path": "/incertain",
+      "service_id": "verger",
+      "access": {
+        "mode": "public",
+        "permissions": [],
+        "security_scheme_ids": []
+      },
+      "tags": [],
+      "request": {
+        "parameters": [
+          {
+            "description": "en-tete",
+            "evidence": [
+              {
+                "source_id": "verger-prevu",
+                "locator": "#/preuve"
+              }
+            ],
+            "name": "en-tete",
+            "type": {
+              "kind": "primitive",
+              "name": "string"
+            },
+            "required": true,
+            "in": "header"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "description": "Réponse",
+          "evidence": [
+            {
+              "source_id": "verger-prevu",
+              "locator": "#/preuve"
+            }
+          ],
+          "status": 200,
+          "outcome": "success",
+          "body": {
+            "model_id": "etat",
+            "media_type": "application/json",
+            "envelope": {
+              "kind": "none"
+            },
+            "evidence": [
+              {
+                "source_id": "verger-prevu",
+                "locator": "#/preuve"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
