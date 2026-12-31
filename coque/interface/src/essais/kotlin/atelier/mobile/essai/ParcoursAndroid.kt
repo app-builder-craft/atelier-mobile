@@ -10,6 +10,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import atelier.mobile.android.FournisseurService
 import atelier.mobile.moteur.Service
+import kotlinx.coroutines.runBlocking
 import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
@@ -39,6 +40,11 @@ class ParcoursAndroid<A : ComponentActivity>(private val activite: Class<A>) : T
 
     fun recreer() {
         requireNotNull(scenario).recreate()
+        compose.waitForIdle()
+    }
+
+    fun relireSession() {
+        runBlocking { faux.relireSession() }
         compose.waitForIdle()
     }
 

@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+essai=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+atelier=$(cd -- "$essai/../../.." && pwd -P)
+destination=$1
+"$atelier/creer.sh" 'Session témoin' example.session.mobile "$destination"
+cd -- "$destination"
+mkdir -p moteur/contrats moteur/src/test/kotlin
+jq '
+    (.operations[] | select(.id == "session-courante")) |= (
+        .request.parameters = [{in:"header", name:"If-None-Match", required:false, type:{kind:"primitive",name:"string"}}] |
+        .responses += [{status:304,outcome:"error"}] |
+        .["session_refresh"] = {poll_interval_seconds:2,signal_operation_id:"ecouter"}
+    ) |
+    (.models[] | select(.id == "profil") | .fields[] | select(.name == "personne") | .type.model_id) = "personne-relue" |
+    .models += [(.models[] | select(.id == "personne") | .id = "personne-relue" |
+        del(.fields[].constraints))] |
+    .models += [{id:"motif", kind:"scalar", type:{kind:"primitive",name:"string"}, evidence:[]}] |
+    .models += [{id:"evenement", kind:"scalar", type:{kind:"primitive",name:"string"}}] |
+    .operations += [(.operations[] | select(.id == "session-courante") |
+        .id = "ecouter" | .path = "/signal" | del(.["session_refresh"]) |
+        .request.parameters = [] |
+        .responses = [{status:200,outcome:"success",body:{media_type:"text/event-stream",model_id:"evenement",envelope:{kind:"none"}}}]
+    )]
+' "$essai/../lucioles/contrats/lucioles.json" > moteur/contrats/studio.json
+jq 'del(.refresh)' "$essai/../lucioles/session.json" > moteur/session.json
+cp "$essai/SessionVivanteTest.kt" moteur/src/test/kotlin/
+if [[ ${2:-} == avec-etapes ]]; then
+    jq '
+        (.models[] | select(.id == "profil" or .id == "session").fields) += [
+            {name:"changer",required:true,nullable:false,type:{kind:"primitive",name:"boolean"}},
+            {name:"confirmation",required:true,nullable:true,type:{kind:"primitive",name:"string"}},
+            {name:"permissions",required:true,nullable:false,type:{kind:"array",items:{kind:"primitive",name:"string"}}}
+        ] |
+        (.models[] | select(.id == "session").fields[] | select(.name == "menu").nullable) = true |
+        .operations += [(.operations[] | select(.id == "lister") |
+            .method = "POST" | .request.parameters = [] |
+            (.id = "valider" | .path = "/valider"), (.id = "confirmer" | .path = "/confirmer"))]
+    ' moteur/contrats/studio.json > moteur/contrats/studio.tmp
+    mv moteur/contrats/studio.tmp moteur/contrats/studio.json
+    jq '.projection.permissions_pointer = "/permissions" | .stages = [
+        {id:"changement",predicate:{pointer:"/changer",operator:"is-true"},
+         completion:{producer:{operation_ref:{operation_id:"valider"}},effect:"clear-and-reconnect"}},
+        {id:"confirmation",predicate:{pointer:"/confirmation",operator:"is-null"},
+         completion:{producer:{operation_ref:{operation_id:"confirmer"}},effect:"acknowledge"}}
+    ]' moteur/session.json > moteur/session.tmp
+    mv moteur/session.tmp moteur/session.json
+    cp "$essai/RelectureTest.kt" moteur/src/test/kotlin/
+fi
+cat >> moteur/build.gradle.kts <<'GRADLE'
+
+dependencies {
+    testImplementation(libs.ktor.okhttp)
+    testImplementation(libs.ktor.mock)
+    testImplementation(libs.coroutines.test)
+}
+kotlin.sourceSets.test {
+    kotlin.srcDir(layout.buildDirectory.dir("mutants"))
+}
+tasks.test {
+    testLogging {
+        showStandardStreams = true
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}
+GRADLE

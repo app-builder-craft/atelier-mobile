@@ -18,7 +18,8 @@ internal class ActionSession(
     val renvoi: Boolean = false,
     val attente: String? = null,
     val ouverture: Boolean = false,
-    val actualisation: Boolean = false
+    val actualisation: Boolean = false,
+    val conditionnelle: Boolean = false
 )
 
 internal class Defi(
@@ -119,10 +120,13 @@ internal fun <P, D> projeterSession(
     droits: Iterable<D>,
     code: (D) -> String,
     etapes: List<Triple<String, String, JsonElement>>,
-    jetonEnvoye: String?
+    jetonEnvoye: String?,
+    fixerJeton: Boolean
 ): Connexion<P, D> {
     val routes = textes(requireNotNull(valeur.pointeur(chemins))).toSet()
-    val arbre = menus(valeur.pointeur(menu), routes, titre, chemin, actions, enfants)
+    val menuRecu = valeur.pointeur(menu)
+    require(!fixerJeton || menuRecu is JsonArray) { "Menu attendu : $menu" }
+    val arbre = menus(menuRecu, routes, titre, chemin, actions, enfants)
     val permissionsRecues = permissions?.let {
         textes(requireNotNull(valeur.pointeur(it)))
     }.orEmpty()
@@ -133,12 +137,19 @@ internal fun <P, D> projeterSession(
     }
     val personne = jsonMoteur.decodeFromJsonElement(serie, requireNotNull(valeur.pointeur(sujet)))
     val obligations = etapes.takeIf {
-        jetonEnvoye == null
+        jetonEnvoye == null || fixerJeton
     }.orEmpty().mapNotNull { (id, pointeur, attendu) ->
-        id.takeIf { valeur.pointeur(pointeur) == attendu }
+        val champ = requireNotNull(valeur.pointeur(pointeur)) { "Étape absente : $pointeur" }
+        if (attendu == JsonPrimitive(true)) {
+            require(champ == attendu || champ == JsonPrimitive(false)) {
+                "Étape booléenne attendue : $pointeur"
+            }
+        }
+        id.takeIf { champ == attendu }
     }
     return Connexion(
-        valeur.pointeur(jeton)?.takeUnless { it == JsonNull }?.let(::texte)
+        jetonEnvoye.takeIf { fixerJeton }
+            ?: valeur.pointeur(jeton)?.takeUnless { it == JsonNull }?.let(::texte)
             ?: requireNotNull(jetonEnvoye),
         SessionActive(personne, arbre, droits.filter { code(it) in codes }.toSet()),
         obligations

@@ -29,7 +29,9 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
 
     private fun producteur(doc: JsonObject): Producteur {
         val op = operation(doc.obj("operation_ref"))
-        val reponses = op.operation.liste("responses").filter { it.txt("outcome") == "success" }
+        val reponses = op.operation.liste("responses").filter {
+            it.txt("outcome") == "success" && it.entier("status") in 200..299
+        }
         val rep = if (complet || "response_status" in doc) {
             reponses.single { it.entier("status") == doc.entier("response_status") }
         } else {
@@ -47,6 +49,13 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
     }
 
     private val roles = linkedMapOf<OperationSession, RoleSession>()
+    private val protegees = mutableSetOf<OperationSession>()
+
+    fun permetOperation(contrat: Contrat, operation: JsonObject): Boolean {
+        val op = OperationSession(contrat, operation)
+        return !complet || operation.obj("access").txt("mode") == "public" ||
+            op in protegees || op == actualisation || op == signal
+    }
     private fun ajouter(op: OperationSession, role: RoleSession) =
         require(roles.put(op, role) == null) { "rôles de session en collision : ${op.id}" }
 
@@ -69,7 +78,41 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
     }
     val sujet = type(sujetRef)
     val serialiseur = "${proprietaire.paquet}.$sujet.serializer()"
-    private val reprise = doc["refresh"]?.jsonObject?.let(::producteur)
+    private val actualisation = proprietaire.operations.values.filter {
+        "session_refresh" in it
+    }.let {
+        require(it.size <= 1) { "plusieurs opérations session_refresh sur le service de session" }
+        it.singleOrNull()?.let { op -> OperationSession(proprietaire, op) }
+    }
+    private val reprise =
+        doc["refresh"]?.jsonObject?.let(::producteur) ?: actualisation?.let { op ->
+            val rep = op.operation.liste("responses").singleOrNull { it.entier("status") == 200 }
+                ?: error("refresh : HTTP 200 doit être déclaré comme succès")
+            val modele = rep.obj("body").txt("model_id")
+            Producteur(op, 200, modele)
+        }
+    private val protocole = actualisation?.operation?.obj("session_refresh")
+    val intervalle = protocole?.entier("poll_interval_seconds")?.also {
+        require(
+            protocole.keys.all { cle ->
+                cle in setOf("poll_interval_seconds", "signal_operation_id")
+            }
+        )
+        require(it in 1..Int.MAX_VALUE / 1_000) { "poll_interval_seconds : entier positif attendu" }
+    }
+    private val signal = protocole?.option("signal_operation_id")?.let { id ->
+        val contrat = requireNotNull(actualisation).contrat
+        OperationSession(
+            contrat,
+            contrat.operations[id] ?: error("signal_operation_id inconnu : $id")
+        )
+    }
+    val adresseSignal = signal?.let { op ->
+        "adresses.getValue(${q(op.contrat.identifiant)}) + ${q(op.operation.txt("path"))}"
+    }
+
+    fun estSignal(contrat: Contrat, id: String) =
+        signal?.let { it.contrat === contrat && it.id == id } == true
     val repriseIndex = reprise?.let {
         "${it.op.contrat.proprietaireJvm} ${membre(it.op.id).trim('`')}"
     }
@@ -147,41 +190,111 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
             )
         }
         reprise?.let {
-            it.op.exigerAcces("authenticated")
+            verifierLecture(it.op)
             val operation = it.op.operation
-            val requete = operation.obj("request")
+            val reponses = operation.liste("responses")
+            val conditionnelle = operation.parametresConditionnels()
+            val succes = reponses.filter { rep ->
+                rep.txt("outcome") == "success" && rep.entier("status") != 304
+            }
             require(
-                operation.txt("method") == "GET" && requete.liste("parameters").isEmpty() &&
-                    "body" !in requete && operation.liste("responses").count { rep ->
-                        rep.txt("outcome") == "success"
-                    } == 1
-            ) { "refresh : GET sans arguments et à succès unique requis" }
-            require(
-                verifierProjection(it.op.contrat, it.modele, actualisation = true) == sujetRef
+                succes.singleOrNull()?.entier("status") == it.statut &&
+                    (!conditionnelle || it.statut == 200)
             ) {
+                "refresh : HTTP ${it.statut} doit être le seul succès avec une projection"
+            }
+            val media = succes.single().obj("body").txt("media_type")
+            require(media == "application/json" || media.endsWith("+json")) {
+                "refresh : succès JSON requis"
+            }
+            val sansCorps = reponses.any { rep -> rep.entier("status") == 304 && "body" !in rep }
+            require(!conditionnelle || sansCorps) {
+                "refresh : 304 sans corps requis si If-None-Match"
+            }
+            require(
+                actualisation == null ||
+                    (actualisation == it.op && it.statut == 200 && conditionnelle)
+            ) {
+                "session_refresh : liaison refresh, 200 JSON et If-None-Match requis"
+            }
+            val sujetRelu = verifierProjection(
+                it.op.contrat,
+                it.modele,
+                actualisation = true,
+                stagesRevises = conditionnelle
+            )
+            require(sujetCompatible(it.op.contrat, sujetRelu)) {
                 "projection de refresh incompatible avec le sujet"
             }
+            val action = "ActionSession(actualisation = true, conditionnelle = $conditionnelle)"
             ajouter(
                 it.op,
-                RoleSession(action = "ActionSession(actualisation = true)", reponse = {
-                        c,
-                        _,
-                        brut
-                    ->
-                    "rep.ouvrir(${projectionDepuis(c)}(${requireNotNull(brut)}, rep.jetonEnvoye))"
-                })
+                RoleSession(
+                    actualisation = true,
+                    conditionnelle = conditionnelle,
+                    action = action,
+                    reponse = {
+                            contrat,
+                            statut,
+                            brut
+                        ->
+                        if (statut != it.statut) {
+                            null
+                        } else {
+                            val projeter = projectionDepuis(contrat)
+                            "rep.ouvrir($projeter(${requireNotNull(brut)}, rep.jetonEnvoye, " +
+                                "fixerJeton = $conditionnelle))"
+                        }
+                    }
+                )
             )
+        }
+        signal?.let {
+            val jeton = verifierLecture(it, signal = true)
+            require(jeton == verifierLecture(requireNotNull(actualisation))) {
+                "signal : même schéma Bearer que la relecture requis"
+            }
+            val rep = it.operation.liste("responses").single { rep ->
+                rep.txt("outcome") ==
+                    "success"
+            }
+            val corps = rep.obj("body")
+            require(
+                it.opSansParametres() && rep.entier("status") == 200 &&
+                    corps.txt("media_type") == "text/event-stream" &&
+                    it.contrat.modeles.getValue(corps.txt("model_id")).let { modele ->
+                        modele.txt("kind") == "scalar" && type(modele.obj("type")) == "String"
+                    }
+            ) { "signal : GET sans arguments et 200 text/event-stream de type chaîne requis" }
+            ajouter(it, RoleSession())
         }
         defi?.installer()
     }
 
+    private fun verifierLecture(op: OperationSession, signal: Boolean = false): String {
+        op.exigerAcces("authenticated")
+        val acces = op.operation.obj("access")
+        val schemata = acces.textes("security_scheme_ids")
+        val requete = op.operation.obj("request")
+        require(
+            schemata.size == 1 && acces.textes("permissions").isEmpty() &&
+                op.contrat.securites.getValue(schemata.single()).txt("kind") == "bearer" &&
+                op.operation.txt("method") == "GET" && cheminValide(op.operation.txt("path")) &&
+                "body" !in requete &&
+                (op.opSansParametres() || (!signal && op.operation.parametresConditionnels()))
+        ) { "${op.id} : GET fixe, Bearer et sans arguments publics requis" }
+        return schemata.single()
+    }
+
+    private fun OperationSession.opSansParametres() =
+        operation.obj("request").liste("parameters").isEmpty()
+
     private fun verifierOperationsProtegees(entrees: List<JsonObject>) {
-        val vues = mutableSetOf<OperationSession>()
         entrees.forEach {
             val op = operation(it)
             val access = op.operation.obj("access")
             require(
-                vues.add(op) && it.txt("service_id") == op.contrat.service.txt("id") &&
+                protegees.add(op) && it.txt("service_id") == op.contrat.service.txt("id") &&
                     it.txt("method") == op.operation.txt("method") &&
                     it.txt("path") == op.operation.txt("path") &&
                     access.txt("mode") != "public" &&
@@ -193,36 +306,86 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
     private fun verifierProjection(
         contrat: Contrat,
         modele: String,
-        actualisation: Boolean = false
+        actualisation: Boolean = false,
+        stagesRevises: Boolean = false
     ): JsonObject {
-        fun ref(racine: String, doc: JsonObject, cle: String) =
-            champ(contrat, racine, doc.pointeur(cle))
+        fun ref(
+            racine: String,
+            doc: JsonObject,
+            cle: String,
+            indispensable: Boolean = actualisation
+        ) = champ(contrat, racine, doc.pointeur(cle), indispensable)
         fun type(racine: String, doc: JsonObject, cle: String, type: String) =
             require(atelier.fabrication.type(ref(racine, doc, cle)) == type) {
-                "$cle : $type attendu"
+                "${doc.pointeur(cle)} : le service doit déclarer un $type sans élément nul"
             }
         if (!actualisation) type(modele, projection, "token_pointer", "String")
+        if (stagesRevises) {
+            val jetonDansProjection =
+                runCatching { ref(modele, projection, "token_pointer", false) }
+            require(jetonDansProjection.isFailure) {
+                "refresh : la projection ne doit pas déclarer le jeton"
+            }
+        }
         type(modele, projection, "allowed_paths_pointer", "List<String>")
         if ("permissions_pointer" in projection) {
             type(modele, projection, "permissions_pointer", "List<String>")
         }
+        fun modeleEntree(liste: JsonObject, pointeur: String): String {
+            require(
+                liste.txt("kind") == "array" && liste.obj("items").txt("kind") == "model" &&
+                    (!actualisation || "items_nullable" !in liste)
+            ) { "$pointeur : le service doit déclarer une liste d’objets sans élément nul" }
+            return liste.obj("items").txt("model_id")
+        }
         val liste = ref(modele, projection, "menu_pointer")
-        require(liste.txt("kind") == "array") { "menu_pointer : liste attendue" }
-        val item = liste.obj("items").txt("model_id")
-        type(item, menu, "label_pointer", "String")
-        type(item, menu, "path_pointer", "String")
-        if ("actions_pointer" in menu) type(item, menu, "actions_pointer", "List<String>")
-        if ("children_pointer" in menu) {
-            val enfants = ref(item, menu, "children_pointer")
-            require(enfants.txt("kind") == "array" && enfants.obj("items").txt("kind") == "model") {
-                "children_pointer : liste d’objets attendue"
+        val vus = mutableSetOf<String>()
+        fun verifierEntree(item: String, premierNiveau: Boolean) {
+            if (!vus.add(item)) return
+            type(item, menu, "label_pointer", "String")
+            type(item, menu, "path_pointer", "String")
+            if ("actions_pointer" in menu) type(item, menu, "actions_pointer", "List<String>")
+            if ("children_pointer" in menu) {
+                val enfants = if (premierNiveau) {
+                    ref(item, menu, "children_pointer", false)
+                } else {
+                    runCatching { ref(item, menu, "children_pointer", false) }.getOrNull() ?: return
+                }
+                val enfant = modeleEntree(enfants, menu.pointeur("children_pointer"))
+                if (actualisation) verifierEntree(enfant, false)
             }
         }
-        etapes.takeUnless { actualisation }.orEmpty().forEach {
-            val champ = ref(modele, it.predicat, "pointer")
-            if (it.predicat.txt("operator") == "is-true") require(type(champ) == "Boolean")
+        verifierEntree(modeleEntree(liste, projection.pointeur("menu_pointer")), true)
+        // Un service sans relecture vivante garde ses règles d’avant.
+        etapes.takeUnless { actualisation && !stagesRevises }.orEmpty().forEach {
+            val estNul = it.predicat.txt("operator") == "is-null"
+            val champ = champ(
+                contrat,
+                modele,
+                it.predicat.pointeur("pointer"),
+                indispensable = protocole != null,
+                nullableFinal = estNul
+            )
+            if (!estNul) require(type(champ) == "Boolean")
         }
         return ref(modele, projection, "subject_pointer")
+    }
+
+    private fun sujetCompatible(contrat: Contrat, ref: JsonObject): Boolean {
+        if (ref == sujetRef) return true
+        if (contrat !== proprietaire || ref.txt("kind") != "model") return false
+        // Deux réponses peuvent déclarer le même objet en ligne sous des identifiants distincts.
+        fun forme(modele: JsonObject) = modele.champs().associate { champ ->
+            champ.txt("name") to champ.filterKeys { it in setOf("required", "nullable", "type") }
+        }
+        val modeles = listOf(sujetRef, ref).map { contrat.modeles.getValue(it.txt("model_id")) }
+        return modeles.all { modele ->
+            modele.txt("kind") == "object" && modele["additional_properties"] !is JsonObject &&
+                modele.liste("evidence").none {
+                    val preuve = it.txt("locator")
+                    "/oneOf/" in preuve || "/anyOf/" in preuve || "/allOf/" in preuve
+                }
+        } && forme(modeles.first()) == forme(modeles.last())
     }
 
     fun projette(droits: List<String>) = droits.all { droit ->
@@ -253,7 +416,7 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
             "Triple(${q(it.id)}, ${it.predicat.cle("pointer")}, $attendu)"
         }
         return """
-            |internal fun projeter(valeur: JsonElement, jetonEnvoye: String? = null): Connexion<$sujet, Droit> = projeterSession(
+            |internal fun projeter(valeur: JsonElement, jetonEnvoye: String? = null, fixerJeton: Boolean = false): Connexion<$sujet, Droit> = projeterSession(
             |    valeur, ${proprietaire.serialiseur(
             sujetRef
         )}, ${projection.cle("subject_pointer")},
@@ -264,7 +427,7 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
         )}, ${menu.cle("path_pointer")}, ${menu.cle("actions_pointer")},
             |    ${menu.cle(
             "children_pointer"
-        )}, Droit.entries, Droit::code, listOf($stages), jetonEnvoye,
+        )}, Droit.entries, Droit::code, listOf($stages), jetonEnvoye, fixerJeton,
             |)
         """.trimMargin()
     }
@@ -463,6 +626,8 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
 
 internal class RoleSession(
     val sortie: Boolean = false,
+    val actualisation: Boolean = false,
+    val conditionnelle: Boolean = false,
     val action: String? = null,
     val reference: Boolean = false,
     val corps: Charge? = null,
@@ -494,21 +659,36 @@ private fun JsonObject.pointeur(cle: String) = txt(cle).also {
     }
 }
 
-private fun champ(contrat: Contrat, modele: String, pointeur: String): JsonObject =
-    contexte("pointeur $pointeur dans $modele") {
-        val racine = JsonObject(
-            mapOf(
-                "kind" to JsonPrimitive("model"),
-                "model_id" to JsonPrimitive(modele)
-            )
+private fun champ(
+    contrat: Contrat,
+    modele: String,
+    pointeur: String,
+    indispensable: Boolean = false,
+    nullableFinal: Boolean = false
+): JsonObject = contexte("pointeur $pointeur dans $modele") {
+    val racine = JsonObject(
+        mapOf(
+            "kind" to JsonPrimitive("model"),
+            "model_id" to JsonPrimitive(modele)
         )
-        if (pointeur.isEmpty()) return@contexte racine
-        pointeur.drop(1).split('/').fold(racine) { ref, segment ->
-            val cle = segment.replace("~1", "/").replace("~0", "~")
-            val parent = contrat.modeles.getValue(ref.txt("model_id"))
-            parent.champs().single { it.txt("name") == cle }.obj("type")
+    )
+    if (pointeur.isEmpty()) return@contexte racine
+    val segments = pointeur.drop(1).split('/')
+    segments.foldIndexed(racine) { index, ref, segment ->
+        val cle = segment.replace("~1", "/").replace("~0", "~")
+        val parent = contrat.modeles.getValue(ref.txt("model_id"))
+        val champ = parent.champs().singleOrNull { it.txt("name") == cle }
+            ?: error("le service doit déclarer le champ $cle")
+        if (indispensable) {
+            val accepteNull = nullableFinal && index == segments.lastIndex
+            require(champ.bool("required") && (accepteNull || !champ.bool("nullable"))) {
+                "le service doit déclarer le champ $cle obligatoire" +
+                    if (accepteNull) "" else " et non nullable"
+            }
         }
+        champ.obj("type")
     }
+}
 
 private fun verifierChamps(corps: JsonObject, noms: List<String>, exact: Boolean) {
     val champs = corps.champs().associateBy { it.txt("name") }
@@ -526,3 +706,9 @@ private fun verifierChamps(corps: JsonObject, noms: List<String>, exact: Boolean
 }
 
 private fun literal(valeur: JsonPrimitive) = "Json.parseToJsonElement(${q(valeur.toString())})"
+
+internal fun JsonObject.parametresConditionnels() =
+    obj("request").liste("parameters").singleOrNull()?.let {
+        it.txt("in") == "header" && it.txt("name").equals("If-None-Match", ignoreCase = true) &&
+            !it.bool("required") && type(it.obj("type")) == "String"
+    } == true

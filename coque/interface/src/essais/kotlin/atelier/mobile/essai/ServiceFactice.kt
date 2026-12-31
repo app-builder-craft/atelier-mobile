@@ -100,6 +100,8 @@ class ServiceFactice : AutoCloseable {
 
     val service = Service.raccorder(moteur, emptyMap(), null)
 
+    suspend fun relireSession() = service.reprendreSession()
+
     internal fun repondre(operation: String, reponse: ReponseFactice, attendre: Long) {
         synchronized(verrou) {
             reponses.getOrPut(operation, ::ArrayDeque).addLast(Attente(reponse, attendre))
