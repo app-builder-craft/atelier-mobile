@@ -51,8 +51,14 @@ private fun Context.creerService(): Service {
     val hotesLocaux = adresses.values.map { URI(it).host }.toSet()
     val stockage = SessionChiffree(noBackupFilesDir)
     if (!Service.appareil) stockage.effacer()
+    val agent = if (BuildConfig.PAGES_A2UI) {
+        val version = packageManager.getPackageInfo(packageName, 0).longVersionCode
+        "$packageName/$version"
+    } else {
+        null
+    }
     return Service.raccorder(
-        transportHttp(hotesLocaux),
+        transportHttp(hotesLocaux, agent),
         adresses,
         stockage.takeIf {
             Service.appareil

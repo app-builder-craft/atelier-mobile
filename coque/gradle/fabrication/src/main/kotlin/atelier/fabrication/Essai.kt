@@ -29,7 +29,8 @@ internal fun Contrat.reponseEssai(
     cle: String,
     reponse: JsonObject,
     index: Int,
-    nombre: Int
+    nombre: Int,
+    pageBrute: Boolean = false
 ): String {
     val statut = reponse.entier("status")
     val suffixe = if (nombre == 1) "" else "Http${statut}_${index + 1}"
@@ -40,6 +41,8 @@ internal fun Contrat.reponseEssai(
     val champ = enveloppe?.takeUnless { it.txt("kind") == "none" }?.txt("data_field")
     val (parametre, contenu) = when {
         corps == null -> "" to "byteArrayOf()"
+
+        pageBrute -> "document: String" to "document.encodeToByteArray()"
 
         media!!.estJson() -> {
             val id = corps.txt("model_id")

@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+essai=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+travail=$(mktemp -d)
+trap 'rm -rf -- "$travail"' EXIT
+"$essai/preparer" "$travail/projet"
+cd "$travail/projet"
+cp "$essai/Pilote.kt" moteur/src/test/kotlin/
+cp "$essai/FauxPagesTest.kt" interface/src/essais-jvm/kotlin/atelier/mobile/essai/
+cat >> moteur/build.gradle.kts <<'GRADLE'
+
+dependencies {
+    testImplementation(libs.ktor.mock)
+}
+
+tasks.test {
+    testLogging { events("passed", "failed", "skipped") }
+}
+GRADLE
+./gradlew :pages-a2ui:testDebugUnitTest :moteur:test :interface:testDebugUnitTest \
+    :interface:verifierFrontiere --no-daemon --console=plain
+
+for rapport in \
+    pages-a2ui/build/test-results/testDebugUnitTest/TEST-atelier.mobile.pages.DocumentTest.xml \
+    pages-a2ui/build/test-results/testDebugUnitTest/TEST-atelier.mobile.pages.ActionTest.xml \
+    moteur/build/test-results/test/TEST-atelier.mobile.moteur.PilotePages.xml \
+    interface/build/test-results/testDebugUnitTest/TEST-atelier.mobile.essai.FauxPagesTest.xml; do
+    grep -m 1 -F '<testsuite ' "$rapport"
+done
+
+source=interface/src/main/java/atelier/mobile/interfaceui/Detour.kt
+cat > "$source" <<'KOTLIN'
+package atelier.mobile.interfaceui
+
+import atelier.mobile.moteur.Service
+
+fun contourner(service: Service) = service.pagesAtelier
+KOTLIN
+journal="$travail/frontiere.log"
+if ./gradlew :interface:verifierFrontiereDebug --no-daemon --console=plain >"$journal" 2>&1; then
+    printf 'Le pont brut des pages est accessible depuis l’interface.\n' >&2
+    exit 1
+fi
+if ! grep -F 'atelier.mobile.moteur.Service#getPagesAtelier()' "$journal"; then
+    cat "$journal"
+    exit 1
+fi

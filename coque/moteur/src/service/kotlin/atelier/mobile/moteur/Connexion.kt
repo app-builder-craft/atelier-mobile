@@ -71,7 +71,8 @@ internal fun menus(
     require(brut is JsonArray && profondeur <= 64)
     return brut.mapNotNull { item ->
         val libelle = texte(requireNotNull(item.pointeur(titre)))
-        val route = item.pointeur(chemin).chaine()?.takeIf { it in chemins && cheminMenu(it) }
+        val cheminDemande = item.pointeur(chemin).chaine()
+        val route = cheminDemande?.takeIf { it in chemins && cheminMenu(it) }
         val droits = actions?.let {
             item.pointeur(it)
         }?.takeUnless { it == JsonNull }?.let(::textes).orEmpty()
@@ -91,7 +92,9 @@ internal fun menus(
         ) {
             null
         } else {
-            Menu(libelle, route.orEmpty(), droits, suivants)
+            Menu(libelle, route.orEmpty(), droits, suivants).also {
+                it.ancetreAdmis = cheminDemande.isNullOrEmpty() || route != null
+            }
         }
     }
 }

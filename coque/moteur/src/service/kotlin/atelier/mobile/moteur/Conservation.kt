@@ -83,11 +83,14 @@ internal class Conservation<P, D>(
         val titre: String,
         val chemin: String,
         val enfants: List<Entree>,
-        val actions: List<String> = emptyList()
+        val actions: List<String> = emptyList(),
+        val ancetreAdmis: Boolean = true
     ) {
-        fun menu(): Menu = Menu(titre, chemin, actions, enfants.map { it.menu() })
+        fun menu(): Menu = Menu(titre, chemin, actions, enfants.map { it.menu() }).also {
+            it.ancetreAdmis = ancetreAdmis
+        }
     }
 
     private fun apercu(menu: Menu): Entree =
-        Entree(menu.titre, menu.chemin, menu.enfants.map(::apercu), menu.actions)
+        Entree(menu.titre, menu.chemin, menu.enfants.map(::apercu), menu.actions, menu.ancetreAdmis)
 }

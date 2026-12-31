@@ -6,7 +6,7 @@ import okhttp3.ConnectionPool
 import okhttp3.RequestBody
 import okio.BufferedSink
 
-internal fun transportHttp(hotesLocaux: Set<String>) = OkHttp.create {
+internal fun transportHttp(hotesLocaux: Set<String>, agent: String? = null) = OkHttp.create {
     val connexions = ConnectionPool()
     config {
         connectionPool(connexions)
@@ -14,7 +14,12 @@ internal fun transportHttp(hotesLocaux: Set<String>) = OkHttp.create {
         followSslRedirects(false)
     }
     addInterceptor { chaine ->
-        val requete = chaine.request()
+        val originale = chaine.request()
+        val requete = if (agent == null) {
+            originale
+        } else {
+            originale.newBuilder().header("User-Agent", agent).build()
+        }
         val url = requete.url
         if (!url.isHttps && url.host !in hotesLocaux) {
             throw IOException("HTTPS requis")

@@ -14,9 +14,19 @@ L’atelier et le backend évoluent aussi. La commande `mettre-a-jour` de l’at
 4. Dessine dans `interface/src/main/java/atelier/mobile/interfaceui/`, connexion comprise. Remplace l’écran provisoire. Travaille avec des données fictives et des actions déléguées. Place les textes et descriptions dans `res/values/strings.xml` et lis-les avec `stringResource`. Le français est la langue par défaut. Complète chaque traduction déclarée.
 5. Avant de dessiner, discute du style avec le propriétaire. Propose-lui trois directions vraiment différentes et suis son choix. L’apparence lui appartient, l’atelier ne la juge pas. Emploie Material 3. Place couleurs, formes et polices dans `IdentiteProvisoire.kt` et les ressources de couleur claires et sombres qu’il lit. Remplace l’icône adaptative `res/mipmap-anydpi/icone_provisoire.xml` et son signe et actualise le démarrage natif dans `res/values/themes.xml`.
 
+### Choisir le rendu d’une page
+
+1. Photo, position, micro, scanner, mot de passe, enregistrement sans réseau, très longue liste, ou page qui change rarement : écran natif.
+2. La page doit changer sans nouvelle version, et le catalogue officiel A2UI pour Android suffit : page A2UI.
+3. Il manque une interaction ou un dessin : DivKit, avec le besoin écrit. Pas encore disponible dans l'atelier.
+
+Une donnée réservée à un droit ne choisit pas l'outil : le service ne l'envoie pas.
+
+Pour une page A2UI, lis [Ouvrir une page A2UI](README.md#ouvrir-une-page-a2ui).
+
 ## Raccorder et éprouver
 
-6. À l’entrée, appelle `context.obtenirService()` dans une coroutine (import `atelier.mobile.android.obtenirService`). Transmets le `Service` commun à l’interface. Observe `session` et `etape`, garde cette session comme autorité et appelle `peut` avec le `Droit` généré. Avec plusieurs contrats, appelle le client correspondant sur `service`. Confie le réseau et le stockage au moteur et à son raccord Android. `moteur/src/`, `moteur-android/`, `gradle/fabrication/` et `gradle/regles-lint/` appartiennent à l’atelier. S’ils te bloquent, décris le cas au propriétaire sans les modifier. Lis [Raccorder un écran](.agents/skills/raccorder-ecran/SKILL.md).
+6. À l’entrée, appelle `context.obtenirService()` dans une coroutine (import `atelier.mobile.android.obtenirService`). Transmets le `Service` commun à l’interface. Observe `session` et `etape`, garde cette session comme autorité et appelle `peut` avec le `Droit` généré. Avec plusieurs contrats, appelle le client correspondant sur `service`. Confie le réseau et le stockage au moteur et à son raccord Android. `moteur/src/`, `moteur-android/`, `pages-a2ui/`, `gradle/fabrication/` et `gradle/regles-lint/` appartiennent à l’atelier. S’ils te bloquent, décris le cas au propriétaire sans les modifier. Lis [Raccorder un écran](.agents/skills/raccorder-ecran/SKILL.md).
    Construis le menu depuis `session` et vérifie la destination avec `permetPage`.
    Hors ligne, conserve la dernière projection et la saisie en cours.
    Dans `ParcoursAndroid`, programme la réponse du faux service puis appelle `relireSession()` pour éprouver le changement.

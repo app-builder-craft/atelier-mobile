@@ -2,5 +2,5 @@
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 exec ./gradlew :verifierFormat :interface:lintDebug :interface:lintRelease \
-    :interface:testDebugUnitTest :interface:testReleaseUnitTest :moteur:test \
+    :interface:testDebugUnitTest :interface:testReleaseUnitTest :moteur:test :verifierPages \
     :interface:verifierAppels :interface:verifierFrontiere :interface:assembleRelease --console=plain --no-daemon
