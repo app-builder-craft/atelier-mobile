@@ -16,7 +16,7 @@ compiler() {
 }
 
 compiler :moteur:test :interface:verifierFrontiereDebug :interface:testDebugUnitTest
-"$essai/saboter" "$essai/SessionVivanteTest.kt"
+(cd moteur && "$essai/saboter" "$essai/SessionVivanteTest.kt")
 compiler :moteur:test --tests '*.Rouge'
 cp "$essai/ProjectionFabriquee.java" interface/src/main/java/atelier/mobile/interfaceui/
 if compiler :interface:verifierFrontiereDebug > "$travail/echec.log" 2>&1; then

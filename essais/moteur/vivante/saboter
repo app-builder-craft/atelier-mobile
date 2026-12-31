@@ -7,6 +7,7 @@ source = Path("src/service/kotlin/atelier/mobile/moteur")
 genere = Path("build/generated/moteur")
 banc = Path(sys.argv[1]).read_text()
 destination = Path("build/mutants")
+assert (source / "Fil.kt").is_file() and (genere / "Service.kt").is_file(), "Moteur fabriqué requis"
 
 variantes = [
     ("Menu", "ResultatAppel.kt", "chemin in chemins && autorise(requis)", "autorise(requis)",
