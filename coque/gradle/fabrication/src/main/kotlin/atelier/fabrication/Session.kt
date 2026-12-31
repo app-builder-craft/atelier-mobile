@@ -305,15 +305,20 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
         actualisation: Boolean = false,
         stagesRevises: Boolean = false
     ): JsonObject {
-        fun ref(racine: String, doc: JsonObject, cle: String) =
-            champ(contrat, racine, doc.pointeur(cle))
+        fun ref(
+            racine: String,
+            doc: JsonObject,
+            cle: String,
+            indispensable: Boolean = actualisation
+        ) = champ(contrat, racine, doc.pointeur(cle), indispensable)
         fun type(racine: String, doc: JsonObject, cle: String, type: String) =
             require(atelier.fabrication.type(ref(racine, doc, cle)) == type) {
-                "$cle : $type attendu"
+                "${doc.pointeur(cle)} : le service doit déclarer un $type sans élément nul"
             }
         if (!actualisation) type(modele, projection, "token_pointer", "String")
         if (stagesRevises) {
-            val jetonDansProjection = runCatching { ref(modele, projection, "token_pointer") }
+            val jetonDansProjection =
+                runCatching { ref(modele, projection, "token_pointer", false) }
             require(jetonDansProjection.isFailure) {
                 "refresh : la projection ne doit pas déclarer le jeton"
             }
@@ -322,20 +327,33 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
         if ("permissions_pointer" in projection) {
             type(modele, projection, "permissions_pointer", "List<String>")
         }
+        fun modeleEntree(liste: JsonObject, pointeur: String): String {
+            require(
+                liste.txt("kind") == "array" && liste.obj("items").txt("kind") == "model" &&
+                    (!actualisation || "items_nullable" !in liste)
+            ) { "$pointeur : le service doit déclarer une liste d’objets sans élément nul" }
+            return liste.obj("items").txt("model_id")
+        }
         val liste = ref(modele, projection, "menu_pointer")
-        require(liste.txt("kind") == "array") { "menu_pointer : liste attendue" }
-        val item = liste.obj("items").txt("model_id")
-        type(item, menu, "label_pointer", "String")
-        type(item, menu, "path_pointer", "String")
-        if ("actions_pointer" in menu) type(item, menu, "actions_pointer", "List<String>")
-        if ("children_pointer" in menu) {
-            val enfants = ref(item, menu, "children_pointer")
-            require(enfants.txt("kind") == "array" && enfants.obj("items").txt("kind") == "model") {
-                "children_pointer : liste d’objets attendue"
+        val vus = mutableSetOf<String>()
+        fun verifierEntree(item: String, premierNiveau: Boolean) {
+            if (!vus.add(item)) return
+            type(item, menu, "label_pointer", "String")
+            type(item, menu, "path_pointer", "String")
+            if ("actions_pointer" in menu) type(item, menu, "actions_pointer", "List<String>")
+            if ("children_pointer" in menu) {
+                val enfants = if (premierNiveau) {
+                    ref(item, menu, "children_pointer", false)
+                } else {
+                    runCatching { ref(item, menu, "children_pointer", false) }.getOrNull() ?: return
+                }
+                val enfant = modeleEntree(enfants, menu.pointeur("children_pointer"))
+                if (actualisation) verifierEntree(enfant, false)
             }
         }
+        verifierEntree(modeleEntree(liste, projection.pointeur("menu_pointer")), true)
         etapes.takeUnless { actualisation && !stagesRevises }.orEmpty().forEach {
-            val champ = ref(modele, it.predicat, "pointer")
+            val champ = ref(modele, it.predicat, "pointer", false)
             if (it.predicat.txt("operator") == "is-true") require(type(champ) == "Boolean")
         }
         return ref(modele, projection, "subject_pointer")
@@ -629,21 +647,32 @@ private fun JsonObject.pointeur(cle: String) = txt(cle).also {
     }
 }
 
-private fun champ(contrat: Contrat, modele: String, pointeur: String): JsonObject =
-    contexte("pointeur $pointeur dans $modele") {
-        val racine = JsonObject(
-            mapOf(
-                "kind" to JsonPrimitive("model"),
-                "model_id" to JsonPrimitive(modele)
-            )
+private fun champ(
+    contrat: Contrat,
+    modele: String,
+    pointeur: String,
+    indispensable: Boolean = false
+): JsonObject = contexte("pointeur $pointeur dans $modele") {
+    val racine = JsonObject(
+        mapOf(
+            "kind" to JsonPrimitive("model"),
+            "model_id" to JsonPrimitive(modele)
         )
-        if (pointeur.isEmpty()) return@contexte racine
-        pointeur.drop(1).split('/').fold(racine) { ref, segment ->
-            val cle = segment.replace("~1", "/").replace("~0", "~")
-            val parent = contrat.modeles.getValue(ref.txt("model_id"))
-            parent.champs().single { it.txt("name") == cle }.obj("type")
+    )
+    if (pointeur.isEmpty()) return@contexte racine
+    pointeur.drop(1).split('/').fold(racine) { ref, segment ->
+        val cle = segment.replace("~1", "/").replace("~0", "~")
+        val parent = contrat.modeles.getValue(ref.txt("model_id"))
+        val champ = parent.champs().singleOrNull { it.txt("name") == cle }
+            ?: error("le service doit déclarer le champ $cle")
+        if (indispensable) {
+            require(champ.bool("required") && !champ.bool("nullable")) {
+                "le service doit déclarer le champ $cle obligatoire et non nullable"
+            }
         }
+        champ.obj("type")
     }
+}
 
 private fun verifierChamps(corps: JsonObject, noms: List<String>, exact: Boolean) {
     val champs = corps.champs().associateBy { it.txt("name") }
