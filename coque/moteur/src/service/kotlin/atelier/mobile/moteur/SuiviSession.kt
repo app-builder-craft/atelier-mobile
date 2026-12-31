@@ -6,6 +6,7 @@ import io.ktor.client.plugins.sse.sse
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.bearerAuth
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import java.io.IOException
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
@@ -28,7 +29,8 @@ internal class SuiviSession(
     private val http: HttpClient,
     intervalleSecondes: Long,
     private val identite: StateFlow<Long?>,
-    private val jetonPour: suspend (Long) -> String?
+    private val jetonPour: suspend (Long) -> String?,
+    private val invalider: suspend (Long) -> Unit
 ) {
     private val demandes = Channel<Unit>(Channel.CONFLATED)
     private val intervalle = intervalleSecondes * 1_000
@@ -85,6 +87,10 @@ internal class SuiviSession(
                 throw e
             } catch (e: SSEClientException) {
                 val reponse = e.response
+                if (reponse?.status == HttpStatusCode.Unauthorized) {
+                    invalider(id)
+                    return
+                }
                 minimum = reponse?.headers?.get(HttpHeaders.RetryAfter)?.toLongOrNull()
                     ?.coerceIn(0L, Long.MAX_VALUE / 1_000)?.times(1_000) ?: 0L
             } catch (_: IOException) {

@@ -219,6 +219,60 @@ class SessionVivanteTest {
     }
 
     @Test
+    fun refusDuSignal() = runBlocking {
+        FauxService().use { faux ->
+            val stockage = Memoire()
+            val service = faux.ouvrir(stockage)
+            try {
+                check(service.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes)
+                for (code in listOf(403, 429, 503, 401)) {
+                    faux.statutSignal = code
+                    val avant = faux.ouvertures.get()
+                    val suivi = launch { service.suivreSession(MutableStateFlow(true)) }
+                    try {
+                        if (code == 401) {
+                            check(withTimeoutOrNull(2_000) {
+                                service.session.first { it == null }
+                                stockage.lire() == null
+                            } == true) { "Le 401 du signal doit effacer la session" }
+                            check(faux.ouvertures.get() == avant + 1)
+                        } else {
+                            attendre { faux.ouvertures.get() >= avant + 2 }
+                            check(service.peut(Droit.STUDIO_RESERVER) && stockage.lire() != null)
+                        }
+                    } finally {
+                        suivi.cancelAndJoin()
+                    }
+                }
+            } finally {
+                service.fermerTransport()
+            }
+        }
+    }
+
+    @Test
+    fun refusDuSignalAncien() = runBlocking {
+        val moteur = MockEngine { respond("{}", headers = headersOf(HttpHeaders.ContentType, "application/json")) }
+        val fil = Fil<Personne, Droit>(moteur, null)
+        try {
+            val resultat = fil.appel(
+                "entrer", "POST", { "/sessions" }, null, false, Unit, { _, _ -> Unit },
+                "https://temoin.example", ActionSession(ouverture = true)
+            ) {
+                it.ouvrir(Connexion(SECRET, SessionActive(Personne("nouvelle"), emptyList(), emptySet()), emptyList()))
+            }
+            check(resultat is ResultatAppel.Succes)
+            fil.invalider(0)
+            check(fil.session.value?.personne == Personne("nouvelle")) {
+                "Le 401 d’un ancien signal doit laisser la nouvelle session"
+            }
+        } finally {
+            fil.fermer()
+            moteur.close()
+        }
+    }
+
+    @Test
     fun relecturesSerialisees() = runBlocking {
         FauxService().use { faux ->
             val service = faux.ouvrir(Memoire())
@@ -300,6 +354,8 @@ private class FauxService : AutoCloseable {
     val conditions = AtomicInteger()
     val ecritures = AtomicInteger()
     val flux = AtomicInteger()
+    val ouvertures = AtomicInteger()
+    @Volatile var statutSignal = 200
     private val signaux = LinkedBlockingQueue<String>()
     private val executor = Executors.newCachedThreadPool()
     private val moteurs = mutableListOf<HttpClientEngine>()
@@ -382,8 +438,10 @@ private class FauxService : AutoCloseable {
     }
 
     private fun transmettre(echange: HttpExchange) {
-        if (!signalDisponible) {
-            envoyer(echange, 503)
+        ouvertures.incrementAndGet()
+        val statut = if (signalDisponible) statutSignal else 503
+        if (statut != 200) {
+            envoyer(echange, statut)
             return
         }
         echange.responseHeaders.set("Content-Type", "text/event-stream")

@@ -51,7 +51,9 @@ internal class Fil<P, D>(
     private val vue = MutableStateFlow(connexion?.vue)
     private val generationConnectee = MutableStateFlow(if (connexion != null) 0L else null)
     private val relecture = Mutex()
-    private val suivi = intervalle?.let { SuiviSession(http, it, generationConnectee, ::jetonPour) }
+    private val suivi = intervalle?.let {
+        SuiviSession(http, it, generationConnectee, ::jetonPour, ::invalider)
+    }
     private val progression = MutableStateFlow<EtapeConnexion?>(null)
     val session = vue.asStateFlow()
     val etape = progression.asStateFlow()
@@ -73,6 +75,10 @@ internal class Fil<P, D>(
 
     private suspend fun jetonPour(id: Long): String? = verrou.withLock {
         connexion?.jeton.takeIf { generation == id }
+    }
+
+    suspend fun invalider(id: Long) = verrou.withLock {
+        if (generation == id) remplacer(null)
     }
 
     fun fermer() = http.close()

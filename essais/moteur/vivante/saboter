@@ -37,6 +37,10 @@ variantes = [
      "cacheEtValidateurLiesAUneSession", "Une nouvelle ouverture doit repartir sans validateur"),
     ("Reseau", "SuiviSession.kt", "id.takeIf { enLigne }", "id",
      "changementsEtReprises", "La perte du réseau doit fermer le flux"),
+    ("Signal401", "SuiviSession.kt", "reponse?.status == HttpStatusCode.Unauthorized", "false",
+     "refusDuSignal", "Le 401 du signal doit effacer la session"),
+    ("SignalAncien", "Fil.kt", "if (generation == id) remplacer(null)", "remplacer(null)",
+     "refusDuSignalAncien", "Le 401 d’un ancien signal doit laisser la nouvelle session"),
     ("Compte", "Fil.kt", "code == 401 && envoi", "code == 498 && envoi",
      "cacheEtValidateurLiesAUneSession", "Le 401 doit effacer l’aperçu restauré"),
 ]
