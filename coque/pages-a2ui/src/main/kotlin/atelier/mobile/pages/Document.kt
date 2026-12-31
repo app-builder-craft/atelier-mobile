@@ -295,7 +295,7 @@ private fun decouper(source: String): List<String> {
             }
 
             '}', ']' -> {
-                val objet = piles.removeLast()
+                val objet = piles.removeAt(piles.lastIndex)
                 require((objet == null) == (texte[position] == ']'))
                 if (piles.size == 1) {
                     require(objet != null && messages.size < MAX_MESSAGES)

@@ -92,7 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: ['28', '37.2']
+        api: ['30', '37.2']
     env:
       VERSION_ANDROID: ${{ matrix.api }}
       M3B_IMAGE: system-images/android-${{ matrix.api }}/google_apis/x86_64
@@ -147,7 +147,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: ['28', '36']
+        api: ['30', '36']
     steps:
       - *checkout
       - *java

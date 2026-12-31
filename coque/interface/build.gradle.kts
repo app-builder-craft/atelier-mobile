@@ -67,6 +67,8 @@ android {
 
     lint {
         warningsAsErrors = true
+        // Juger aussi le raccord Android et le lecteur de pages sur la version minimum.
+        checkDependencies = true
         // Une version publiée ailleurs ne doit pas rendre rouge un projet qui n’a pas changé.
         disable += setOf(
             "AndroidGradlePluginVersion",

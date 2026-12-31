@@ -29,11 +29,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.UriHandler
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -440,8 +439,8 @@ private fun SurfaceDistante(
         }
     }
     val cadre = if (document.listeEnRacine) {
-        val fenetre = LocalConfiguration.current
-        modifier.widthIn(max = fenetre.screenWidthDp.dp).heightIn(max = fenetre.screenHeightDp.dp)
+        val fenetre = LocalWindowInfo.current.containerDpSize
+        modifier.widthIn(max = fenetre.width).heightIn(max = fenetre.height)
     } else {
         modifier
     }
