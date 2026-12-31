@@ -278,11 +278,10 @@ internal class Fil<P, D>(
                     lue?.defi != null -> remplacer(null, lue.defi)
 
                     lue?.terminee == true -> {
-                        if (connexion?.etapes?.firstOrNull() == action.etape) {
-                            remplacer(
-                                if (action.reconnecter) null else connexion?.sansPremiereEtape(),
-                                memeSession = !action.reconnecter
-                            )
+                        if (action.reconnecter) {
+                            remplacer(null)
+                        } else if (connexion?.etapes?.firstOrNull() == action.etape) {
+                            remplacer(connexion?.sansPremiereEtape(), memeSession = true)
                         }
                     }
                 }

@@ -7,7 +7,9 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.encodedPath
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Test
@@ -18,6 +20,8 @@ class RelectureTest {
         """"changer":false,"confirmation":"ok"}"""
     private val media = headersOf(HttpHeaders.ContentType, "application/json")
     private val droit = Droit.STUDIO_RESERVER
+    private val validationCommencee = CompletableDeferred<Unit>()
+    private val terminerValidation = CompletableDeferred<Unit>()
 
     private class Disque : StockageSession {
         private var octets: ByteArray? = null
@@ -43,6 +47,11 @@ class RelectureTest {
                     "/sessions" -> {
                         val entree = projections.removeFirst().removePrefix("{")
                         respond("{\"jeton\":\"cle-test\",$entree", headers = media)
+                    }
+                    "/valider", "/confirmer" -> {
+                        validationCommencee.complete(Unit)
+                        terminerValidation.await()
+                        respond("[]", headers = media)
                     }
                     "/session-courante" -> relire(requete.headers[HttpHeaders.IfNoneMatch])
                     else -> error("Appel inattendu : ${requete.url.encodedPath}")
@@ -85,6 +94,50 @@ class RelectureTest {
             check(service.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes)
             check(!service.peut(droit))
             check(service.actualiserSession() is ResultatAppel.HorsContrat && !service.peut(droit))
+        }
+    }
+
+    @Test
+    fun reconnexionApresRelecture() {
+        val obligation = vue.replace("\"changer\":false", "\"changer\":true")
+        scenario(listOf(obligation), { respond(vue, headers = media) }) { service, stockage, _ ->
+            check(service.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes)
+            val validation = async { service.valider() }
+            validationCommencee.await()
+            check(service.actualiserSession() is ResultatAppel.Succes && service.peut(droit))
+            terminerValidation.complete(Unit)
+            check(validation.await() is ResultatAppel.Succes)
+            check(service.session.value == null && stockage.lire() == null) {
+                "L’étape validée doit fermer la session même si la relecture l’a levée"
+            }
+        }
+    }
+
+    @Test
+    fun validationSimplePreserveLaPremiereEtape() {
+        val confirmation = vue.replace("\"confirmation\":\"ok\"", "\"confirmation\":null")
+        val deuxEtapes = confirmation.replace("\"changer\":false", "\"changer\":true")
+        scenario(listOf(confirmation), { respond(deuxEtapes, headers = media) }) { service, _, _ ->
+            check(service.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes)
+            val validation = async { service.confirmer() }
+            validationCommencee.await()
+            check(service.actualiserSession() is ResultatAppel.Succes)
+            terminerValidation.complete(Unit)
+            check(validation.await() is ResultatAppel.Succes)
+            check(service.etape.value == EtapeConnexion.Obligation("changement"))
+        }
+    }
+
+    @Test
+    fun validationAncienneNeFermePasLaNouvelleSession() {
+        val obligation = vue.replace("\"changer\":false", "\"changer\":true")
+        scenario(listOf(obligation, vue), { respond(vue, headers = media) }) { service, _, _ ->
+            check(service.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes)
+            val validation = async { service.valider() }
+            validationCommencee.await()
+            check(service.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes)
+            terminerValidation.complete(Unit)
+            check(validation.await() == ResultatAppel.SessionFermee && service.peut(droit))
         }
     }
 }
