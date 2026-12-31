@@ -65,13 +65,16 @@ internal fun lireDocument(octets: ByteArray): Document {
             )
     )
 
+    val misesAJour = 1..objets.lastIndex
+    val indexComposants = misesAJour.single { "updateComponents" in objets[it] }
+    val indexModele = misesAJour.singleOrNull { it != indexComposants }
     val donnees = linkedMapOf<String, JsonPrimitive>()
-    if (objets.size == MAX_MESSAGES) {
-        val modele = contenu(1, "updateDataModel", setOf("path", "value"))
+    if (indexModele != null) {
+        val modele = contenu(indexModele, "updateDataModel", setOf("path", "value"))
         require(modele.texte("surfaceId") == surface && modele.texte("path") == "/")
         aplatir(modele.objet("value"), "", donnees)
     }
-    val composants = contenu(objets.lastIndex, "updateComponents", setOf("components"))
+    val composants = contenu(indexComposants, "updateComponents", setOf("components"))
     require(composants.texte("surfaceId") == surface)
     val noeuds = composants.getValue("components").tableau().map { it as JsonObject }
     require(noeuds.size in 1..MAX_COMPOSANTS)
@@ -205,7 +208,8 @@ internal fun lireDocument(octets: ByteArray): Document {
     return Document(
         version,
         surface,
-        messages,
+        // Le rendu part du modèle complet avant de monter les composants.
+        listOfNotNull(messages.first(), indexModele?.let(messages::get), messages[indexComposants]),
         champs,
         champsParComposant,
         donnees,

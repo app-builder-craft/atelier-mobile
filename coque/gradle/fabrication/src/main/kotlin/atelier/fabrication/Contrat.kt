@@ -93,6 +93,15 @@ internal class Contrat(
         url.toASCIIString().trimEnd('/')
     }
     val operations = doc.liste("operations").let { liste ->
+        liste.forEach { operation ->
+            val reponse = operation.liste("responses").firstOrNull { "bodies" in it }
+                ?: return@forEach
+            val medias = reponse.liste("bodies").joinToString(", ") { it.txt("media_type") }
+            throw IllegalArgumentException(
+                "opération ${operation.txt("id")} — HTTP ${reponse.entier("status")} : " +
+                    "plusieurs types de réponse non pris en charge ($medias)"
+            )
+        }
         liste.associateBy { it.txt("id") }.also {
             require(it.size == liste.size) { "identifiants d’opération dupliqués" }
         }

@@ -137,13 +137,15 @@ Donne la priorité à tes écrans natifs. Pour le reste du menu autorisé, appel
 l’application vérifie la destination actuelle et gère le retour. Donne au lecteur l’espace dont
 il a besoin et, si la page ne contient pas de liste, le défilement approprié.
 
-Publie une surface Basic v0.9 ou v0.9.1 par réponse. Envoie `createSurface`, éventuellement
-`updateDataModel` à la racine, puis `updateComponents`. Le profil de l’atelier accepte
+Publie une surface Basic v0.9 ou v0.9.1 par réponse. Envoie `createSurface` en premier, puis
+`updateComponents` et, si nécessaire, `updateDataModel` à la racine, dans l’un ou l’autre ordre.
+Le profil de l’atelier accepte
 Row, Column, List en racine à enfants explicites, Card, Divider, Text, Icon, Button, TextField et CheckBox.
 Les liaisons ciblent des valeurs scalaires absolues. Un bouton émet un événement avec ses
 liaisons, ou appelle `openUrl` avec un chemin littéral du menu. L’enfant du bouton est un
-texte ou une icône. Les médias, les gabarits de liste, les calculs et les expressions régulières
-sont exclus. Budgets par page de 128 Kio décompressés, 128 composants, 16 niveaux de vue et
+texte ou une icône. Garde en natif les pages avec une image ou une longue liste issue des données.
+Les médias, les gabarits de liste, les calculs et les expressions régulières sont exclus.
+Budgets par page de 128 Kio décompressés, 128 composants, 16 niveaux de vue et
 2 048 caractères par texte. Un 422 porte un `errors` avec des pointeurs vers le modèle
 ou vers `/action/context/<clé>`. Les messages de refus s’affichent auprès du champ lié.
 

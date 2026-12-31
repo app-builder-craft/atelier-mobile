@@ -7,6 +7,9 @@ trap 'rm -rf -- "$travail"' EXIT
 cd "$travail/projet"
 cp "$essai/Pilote.kt" moteur/src/test/kotlin/
 cp "$essai/FauxPagesTest.kt" interface/src/essais-jvm/kotlin/atelier/mobile/essai/
+cp "$essai/StudioTest.kt" pages-a2ui/src/test/kotlin/atelier/mobile/pages/
+mkdir -p pages-a2ui/src/test/resources
+cp "$essai"/studio-*-2026-12-31.json pages-a2ui/src/test/resources/
 cat >> moteur/build.gradle.kts <<'GRADLE'
 
 dependencies {
@@ -22,6 +25,7 @@ GRADLE
 
 for rapport in \
     pages-a2ui/build/test-results/testDebugUnitTest/TEST-atelier.mobile.pages.DocumentTest.xml \
+    pages-a2ui/build/test-results/testDebugUnitTest/TEST-atelier.mobile.pages.StudioTest.xml \
     pages-a2ui/build/test-results/testDebugUnitTest/TEST-atelier.mobile.pages.ActionTest.xml \
     moteur/build/test-results/test/TEST-atelier.mobile.moteur.PilotePages.xml \
     interface/build/test-results/testDebugUnitTest/TEST-atelier.mobile.essai.FauxPagesTest.xml; do
@@ -42,6 +46,21 @@ if ./gradlew :interface:verifierFrontiereDebug --no-daemon --console=plain >"$jo
     exit 1
 fi
 if ! grep -F 'atelier.mobile.moteur.Service#getPagesAtelier()' "$journal"; then
+    cat "$journal"
+    exit 1
+fi
+
+contrat=moteur/contrats/lanterne.json
+jq '(.operations[] | select(.id == "lire-page") | .responses[] | select(.status == 200)) |=
+    (.bodies = [.body, (.body | .media_type = "application/json")] | del(.body))' \
+    "$contrat" > "$contrat.tmp"
+mv "$contrat.tmp" "$contrat"
+journal="$travail/plusieurs-medias.log"
+if ./gradlew :moteur:fabriquerMoteur --no-daemon --console=plain >"$journal" 2>&1; then
+    printf 'Une opération à plusieurs types de réponse a été fabriquée.\n' >&2
+    exit 1
+fi
+if ! grep -F 'opération lire-page — HTTP 200 : plusieurs types de réponse non pris en charge (application/a2ui+json, application/json)' "$journal"; then
     cat "$journal"
     exit 1
 fi
