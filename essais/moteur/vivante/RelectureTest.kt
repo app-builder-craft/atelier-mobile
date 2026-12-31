@@ -198,4 +198,20 @@ class RelectureTest {
             }
         }
     }
+
+    @Test
+    fun refuseLesAutresSuccesHttp() {
+        val sansDroit = vue.replace("\"reserver\"", "")
+        for (statut in listOf(HttpStatusCode.Created, HttpStatusCode.NoContent, HttpStatusCode.PartialContent)) {
+            scenario(relire = { respond(sansDroit, statut, media) }) { service, disque, _ ->
+                check(service.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes)
+                val avant = service.session.value
+                val sauvegarde = disque.lire()
+                val resultat = service.actualiserSession()
+                check(resultat is ResultatAppel.HorsContrat &&
+                    service.session.value === avant && service.peut(droit) && disque.lire() === sauvegarde
+                ) { "Un succès HTTP autre que 200 ou 304 doit laisser la session précédente" }
+            }
+        }
+    }
 }

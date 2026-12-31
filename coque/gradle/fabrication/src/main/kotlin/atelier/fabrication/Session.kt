@@ -86,8 +86,9 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
     }
     private val reprise =
         doc["refresh"]?.jsonObject?.let(::producteur) ?: actualisation?.let { op ->
-            val modele = op.operation.liste("responses").single { it.entier("status") == 200 }
-                .obj("body").txt("model_id")
+            val rep = op.operation.liste("responses").singleOrNull { it.entier("status") == 200 }
+                ?: error("refresh : HTTP 200 doit être déclaré comme succès")
+            val modele = rep.obj("body").txt("model_id")
             Producteur(op, 200, modele)
         }
     private val protocole = actualisation?.operation?.obj("session_refresh")
@@ -193,19 +194,19 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
             val operation = it.op.operation
             val reponses = operation.liste("responses")
             val conditionnelle = operation.parametresConditionnels()
-            val media = reponses.single { rep ->
-                rep.entier("status") == it.statut
-            }.obj("body").txt("media_type")
+            val succes = reponses.filter { rep ->
+                rep.txt("outcome") == "success" && rep.entier("status") != 304
+            }
+            require(it.statut == 200 && succes.singleOrNull()?.entier("status") == 200) {
+                "refresh : HTTP 200 doit être le seul succès avec une projection"
+            }
+            val media = succes.single().obj("body").txt("media_type")
             require(media == "application/json" || media.endsWith("+json")) {
                 "refresh : succès JSON requis"
             }
-            val succes = reponses.filter { rep ->
-                rep.txt("outcome") == "success" &&
-                    rep.entier("status") != 304
-            }
             val sansCorps = reponses.any { rep -> rep.entier("status") == 304 && "body" !in rep }
-            require(succes.size == 1 && (!conditionnelle || sansCorps)) {
-                "refresh : succès JSON unique et 304 sans corps si If-None-Match"
+            require(!conditionnelle || sansCorps) {
+                "refresh : 304 sans corps requis si If-None-Match"
             }
             require(
                 actualisation == null ||

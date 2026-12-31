@@ -195,6 +195,9 @@ internal class Fil<P, D>(
                         true
                     }
                     if (!encoreCourante) return@execute ResultatAppel.SessionFermee
+                    if (action.actualisation && code != 200 && code != 304 && code !in 400..599) {
+                        return@execute ResultatAppel.HorsContrat(code)
+                    }
                     if (envoi != null && action.conditionnelle) {
                         etag = rep.headers[HttpHeaders.ETag]?.takeIf { etagValide(it, envoi.jeton) }
                     }

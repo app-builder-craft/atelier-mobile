@@ -47,6 +47,9 @@ variantes = [
      "refusDuSignal", "Le 401 du signal doit effacer la session"),
     ("SignalAncien", "Fil.kt", "if (generation == id) remplacer(null)", "remplacer(null)",
      "refusDuSignalAncien", "Le 401 d’un ancien signal doit laisser la nouvelle session"),
+    ("SuccesPartiel", "Fil.kt", "action.actualisation && code != 200 && code != 304 && code !in 400..599",
+     "false", "RelectureTest.refuseLesAutresSuccesHttp",
+     "Un succès HTTP autre que 200 ou 304 doit laisser la session précédente"),
     ("ValidateurSurDisque", "Conservation.kt",
      "apercu.droits.mapNotNull(droitsParCode::get).toSet()\n                )",
      "apercu.droits.mapNotNull(droitsParCode::get).toSet()\n                ),\n"
