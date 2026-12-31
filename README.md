@@ -2,7 +2,7 @@
 
 Un atelier pour qu'une IA construise une application Android, en Kotlin avec Compose, à partir d'un besoin confirmé par son propriétaire.
 
-Il est repris de l'[atelier front](https://github.com/app-builder-craft/atelier-front) :
+Il est repris de l'[atelier web](https://github.com/app-builder-craft/atelier-web) :
 
 1. Un briefing complet, mené par exemple avec le skill [`briefing`](https://github.com/app-builder-craft/atelier-skills), se termine par `BESOIN.md`, confirmé par le propriétaire.
 2. L'IA lit ce que le service publie.
