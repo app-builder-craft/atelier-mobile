@@ -74,7 +74,7 @@ class ParcoursTemoinTest {
   requêtes reçues au transport. Chaque écriture appelée doit avoir une réponse
   HTTP acceptée et une refusée. Le faux service reste dans les sources d’essai.
 - Les parcours tournent en clair et en sombre à 200 %. `./verifier-telephone`
-  les joue dès Android 9. AndroidX contrôle les noms et les cibles des actions
+  les joue dès Android 11. AndroidX contrôle les noms et les cibles des actions
   à partir d’Android 14. La commande affiche un avis sur les versions antérieures.
 - Défilez avec le clavier ouvert à 200 %. Vérifiez le contraste sur le fond réel.
   Avec TalkBack, écoutez l’ordre de lecture et le motif d’une erreur de champ.

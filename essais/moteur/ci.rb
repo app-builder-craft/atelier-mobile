@@ -35,7 +35,7 @@ android = jobs.fetch('android')
 raise 'Quinze minutes pour chaque téléphone' if android.fetch('timeout-minutes') > 15
 strategie = android.fetch('strategy')
 raise 'Deux versions Android indépendantes requises' unless strategie.fetch('fail-fast') == false &&
-  strategie.fetch('matrix').fetch('api').sort == %w[28 37.2]
+  strategie.fetch('matrix').fetch('api').sort == %w[30 37.2]
 essai = android.fetch('steps').find { |etape| etape['id'] == 'parcours' }
 raise 'Le parcours Android doit être obligatoire' if android['continue-on-error'] ||
   !essai || essai.key?('if') || essai['continue-on-error'] ||
