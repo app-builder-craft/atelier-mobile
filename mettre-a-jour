@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+refuser() { printf '%s\n' "$*" >&2; exit 1; }
+
+if [[ $# != 1 && ( $# != 2 || $2 != --appliquer ) ]]; then
+    refuser "Usage : $0 <application> [--appliquer]"
+fi
+
+atelier=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+application=$(cd -- "$1" && pwd -P)
+racine=$(git -C "$application" rev-parse --show-toplevel) ||
+    refuser 'Indiquez une application dans un dépôt Git.'
+prefixe=$(git -C "$application" rev-parse --show-prefix)
+git_app() { git -C "$racine" "$@"; }
+git_atelier() { git -C "$atelier" "$@"; }
+export GIT_OPTIONAL_LOCKS=0
+[[ $racine != "$(git_atelier rev-parse --show-toplevel)" ]] ||
+    refuser 'Indiquez une application dans un dépôt distinct de l’atelier.'
+debut=$(git_app rev-parse --verify HEAD)
+git_app symbolic-ref -q HEAD >/dev/null || refuser 'Placez l’application sur une branche Git.'
+
+exiger_propre() {
+    local etat
+    for etat in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD sequencer rebase-merge rebase-apply; do
+        [[ ! -e $(git_app rev-parse --path-format=absolute --git-path "$etat") ]] ||
+            refuser 'Terminez ou annulez l’opération Git en cours dans l’application.'
+    done
+    etat=$(git_app ls-files -v)
+    [[ ! $etat =~ (^|$'\n')[a-zS]\  ]] ||
+        refuser 'Rétablissez les chemins masqués dans l’index Git (assume-unchanged ou skip-worktree).'
+    etat=$(git_app status --porcelain --untracked-files=all --ignore-submodules=none)
+    [[ -z $etat ]] || refuser "Application avec du travail en cours. Commitez-le ou mettez-le de côté."
+}
+exiger_propre
+
+origine=$(git_app show "$debut:${prefixe}.atelier-revision" 2>/dev/null) ||
+    refuser 'Révision d’origine absente. Consultez « Mettre l’application à jour » dans le README de l’atelier.'
+cible=$(git_atelier rev-parse HEAD)
+[[ $origine =~ ^[0-9a-f]+$ && ${#origine} == ${#cible} ]] &&
+    git_atelier cat-file -e "$origine^{commit}" 2>/dev/null &&
+    git_atelier merge-base --is-ancestor "$origine" "$cible" ||
+    refuser "Révision d’origine inconnue ou hors de l’historique de l’atelier : $origine."
+liste=$(git_atelier show "$cible:proprietaires")
+motifs=() roles=()
+while read -r role motif; do
+    case "$role" in
+        ''|'#'*) continue ;;
+        atelier|application|partage) [[ -n $motif ]] || refuser 'Motif de propriété manquant.' ;;
+        *) refuser "Propriétaire inconnu : $role" ;;
+    esac
+    motifs+=("$motif") roles+=("$role")
+done <<< "$liste"
+
+possesseur() {
+    local i
+    for i in "${!motifs[@]}"; do
+        if [[ $1 == ${motifs[i]} ]]; then
+            role=${roles[i]}
+            return
+        fi
+    done
+    refuser "Chemin sans propriétaire : $1"
+}
+
+possesseur .gitignore
+possesseur .atelier-revision
+
+# Deux arbres Git réduits aux chemins de l’atelier et aux chemins partagés.
+# L’aperçu construit les objets dans un dossier temporaire, hors de l’application.
+travail=$(mktemp -d)
+trap 'rm -rf -- "$travail"' EXIT
+trap 'exit 1' HUP INT TERM
+mkdir -p "$travail/objets/info"
+printf '%s\n' "$(git_app rev-parse --path-format=absolute --git-path objects)" \
+    "$(git_atelier rev-parse --path-format=absolute --git-path objects)" > "$travail/objets/info/alternates"
+bac() {
+    GIT_OBJECT_DIRECTORY="$travail/objets" GIT_INDEX_FILE="$travail/index" \
+        git_app -c core.hooksPath=/dev/null -c core.splitIndex=false "$@"
+}
+
+arbre() {
+    local revision=$1 entree chemin marque
+    bac read-tree --empty || return
+    git_atelier ls-tree -rz "$revision:coque" > "$travail/chemins" || return
+    marque=$(printf '%s\n' "$revision" | bac hash-object -w --stdin) || return
+    {
+        while IFS= read -r -d '' entree; do
+            chemin=${entree#*$'\t'}
+            possesseur "$chemin"
+            [[ $role == application ]] ||
+                printf '%s\t%s%s\0' "${entree%%$'\t'*}" "$prefixe" "$chemin"
+        done < "$travail/chemins"
+        printf '100644 blob %s\t%s.atelier-revision\0' \
+            "$marque" "$prefixe"
+    } | bac update-index -z --index-info || return
+    bac write-tree
+}
+
+avant=$(arbre "$origine")
+if [[ $origine != "$cible" ]]; then
+    apres=$(arbre "$cible")
+    printf 'Atelier %s → %s\n' "$origine" "$cible"
+    bac diff --name-status --find-renames "$avant" "$apres"
+fi
+
+# Une modification locale sur un fichier livré par l’atelier exige une décision.
+# Les ajouts propres à l’application n’apparaissent pas dans ce filtre Git.
+bac diff --name-only --no-renames --diff-filter=DMRT -z "$avant" "$debut" -- ":(exclude,literal)${prefixe}.atelier-revision" > "$travail/ecarts"
+blocage=0
+while IFS= read -r -d '' chemin; do
+    possesseur "${chemin#"$prefixe"}"
+    case "$role" in
+        atelier) printf 'Fichier atelier modifié dans l’application : %q\n' "$chemin" >&2; blocage=1 ;;
+        partage)
+            if [[ $origine != "$cible" ]] &&
+                ! bac diff --quiet "$avant" "$apres" -- ":(literal)$chemin"; then
+                printf 'Modification applicative à conserver par fusion : %q\n' "$chemin"
+            fi
+            ;;
+    esac
+done < "$travail/ecarts"
+[[ $blocage == 0 ]] || refuser 'Rétablissez ces fichiers depuis la révision d’origine après avoir sauvegardé vos retouches.'
+if [[ $origine == "$cible" ]]; then
+    printf 'Application déjà à jour (%s).\n' "$cible"
+    exit 0
+fi
+
+# Protéger aussi les fichiers ignorés par Git aux destinations entrantes.
+bac diff --name-only --no-renames --diff-filter=AMT -z "$avant" "$apres" > "$travail/entrants"
+while IFS= read -r -d '' chemin; do
+    possesseur "${chemin#"$prefixe"}"
+    if [[ -e $racine/$chemin || -L $racine/$chemin ]]; then
+        if [[ $(git_app cat-file -t "$debut:$chemin" 2>/dev/null || true) != blob ]] ||
+            { [[ $role == atelier ]] && ! bac cat-file -e "$avant:$chemin" 2>/dev/null; }; then
+            refuser "Chemin entrant déjà occupé dans l’application : $chemin."
+        fi
+    fi
+    while [[ $chemin == */* ]]; do
+        chemin=${chemin%/*}
+        if [[ -L $racine/$chemin || (-e $racine/$chemin && ! -d $racine/$chemin) ]]; then
+            refuser "Parent d’un chemin entrant déjà occupé dans l’application : $chemin."
+        fi
+    done
+done < "$travail/entrants"
+
+if [[ ${2:-} != --appliquer ]]; then
+    printf 'Pour appliquer ce plan, relancez avec --appliquer.\n'
+    exit 0
+fi
+
+# Le parent du commit importé fournit sa base à la fusion à trois du cherry-pick.
+base=$(bac commit-tree "$avant" -m "Coque $origine")
+mise_a_jour=$(bac commit-tree "$apres" -p "$base" -m "build: mettre à jour la coque Android" -m "Atelier : $origine → $cible")
+printf '%s\n' "$mise_a_jour" | bac pack-objects --stdout --revs | git_app unpack-objects -q
+
+exiger_propre
+[[ $(git_app rev-parse HEAD) == "$debut" ]] || refuser 'La branche a changé. Relancez l’aperçu.'
+# Éviter qu’une détection de renommage déplace un chemin appartenant à l’application.
+if ! git_app -c merge.renames=false -c rerere.enabled=false cherry-pick --strategy=ort "$mise_a_jour"; then
+    if git_app rev-parse -q --verify CHERRY_PICK_HEAD >/dev/null; then
+        printf '%s\n' 'Mise à jour en cours dans Git. Résolvez les conflits, puis git add et git cherry-pick --continue, ou lancez git cherry-pick --abort.' >&2
+    fi
+    exit 1
+fi
