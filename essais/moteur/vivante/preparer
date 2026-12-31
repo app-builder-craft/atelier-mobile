@@ -13,6 +13,9 @@ jq '
         .responses += [{status:304,outcome:"error"}] |
         .["session_refresh"] = {poll_interval_seconds:2,signal_operation_id:"ecouter"}
     ) |
+    (.models[] | select(.id == "profil") | .fields[] | select(.name == "personne") | .type.model_id) = "personne-relue" |
+    .models += [(.models[] | select(.id == "personne") | .id = "personne-relue" |
+        del(.fields[].constraints))] |
     .models += [{id:"evenement", kind:"scalar", type:{kind:"primitive",name:"string"}}] |
     .operations += [(.operations[] | select(.id == "session-courante") |
         .id = "ecouter" | .path = "/signal" | del(.["session_refresh"]) |

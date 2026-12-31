@@ -213,15 +213,13 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
             ) {
                 "session_refresh : liaison refresh, 200 JSON et If-None-Match requis"
             }
-            require(
-                verifierProjection(
-                    it.op.contrat,
-                    it.modele,
-                    actualisation = true,
-                    stagesRevises = conditionnelle
-                ) ==
-                    sujetRef
-            ) {
+            val sujetRelu = verifierProjection(
+                it.op.contrat,
+                it.modele,
+                actualisation = true,
+                stagesRevises = conditionnelle
+            )
+            require(sujetCompatible(it.op.contrat, sujetRelu)) {
                 "projection de refresh incompatible avec le sujet"
             }
             val action = "ActionSession(actualisation = true, conditionnelle = $conditionnelle)"
@@ -341,6 +339,23 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
             if (it.predicat.txt("operator") == "is-true") require(type(champ) == "Boolean")
         }
         return ref(modele, projection, "subject_pointer")
+    }
+
+    private fun sujetCompatible(contrat: Contrat, ref: JsonObject): Boolean {
+        if (ref == sujetRef) return true
+        if (contrat !== proprietaire || ref.txt("kind") != "model") return false
+        // Deux réponses peuvent déclarer le même objet en ligne sous des identifiants distincts.
+        fun forme(modele: JsonObject) = modele.champs().associate { champ ->
+            champ.txt("name") to champ.filterKeys { it in setOf("required", "nullable", "type") }
+        }
+        val modeles = listOf(sujetRef, ref).map { contrat.modeles.getValue(it.txt("model_id")) }
+        return modeles.all { modele ->
+            modele.txt("kind") == "object" && modele["additional_properties"] !is JsonObject &&
+                modele.liste("evidence").none {
+                    val preuve = it.txt("locator")
+                    "/oneOf/" in preuve || "/anyOf/" in preuve || "/allOf/" in preuve
+                }
+        } && forme(modeles.first()) == forme(modeles.last())
     }
 
     fun projette(droits: List<String>) = droits.all { droit ->

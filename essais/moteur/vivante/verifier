@@ -33,12 +33,13 @@ rm interface/src/main/java/atelier/mobile/interfaceui/ProjectionFabriquee.java
 mv interface/frontiere-service.signatures.bak interface/frontiere-service.signatures
 
 cp moteur/contrats/studio.json "$travail/contrat.json"
-for couple in 'signal|signal_operation_id inconnu' '304|304 sans corps' 'en-tete|sans arguments publics'; do
+for couple in 'signal|signal_operation_id inconnu' '304|304 sans corps' 'en-tete|sans arguments publics' 'sujet|projection de refresh incompatible avec le sujet'; do
     sabotage=${couple%%|*}
     attendu=${couple#*|}
     case "$sabotage" in
         signal) filtre='(.operations[] | select(.id=="session-courante") | .["session_refresh"].signal_operation_id) = "absent"' ;;
         304) filtre='(.operations[] | select(.id=="session-courante") | .responses) |= map(select(.status != 304))' ;;
+        sujet) filtre='(.models[] | select(.id=="personne-relue") | .fields[0].nullable) = true' ;;
         en-tete) filtre='(.operations[] | select(.id=="session-courante") | .request.parameters[0].in) = "query"' ;;
     esac
     jq "$filtre" "$travail/contrat.json" > moteur/contrats/studio.json
