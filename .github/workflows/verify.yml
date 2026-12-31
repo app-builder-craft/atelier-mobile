@@ -86,6 +86,7 @@ jobs:
       - *checkout
       - *java
       - *sdk
+      - *depots
       - name: Essayer la session qui suit le service
         run: TMPDIR="$RUNNER_TEMP" ./essais/moteur/vivante/verifier
   android:
