@@ -165,6 +165,19 @@ class RelectureTest {
     }
 
     @Test
+    fun menuNulALaConnexion() {
+        val sansMenu = vue.replace(Regex("\"menu\":\\[.*?\\}\\]"), "\"menu\":null")
+        check(sansMenu != vue)
+        scenario(listOf(sansMenu), { respond(vue, headers = media) }) { service, _, _ ->
+            check(service.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes)
+            check(service.session.value?.menu?.isEmpty() == true && !service.peut(droit)) {
+                "Un menu nul à la connexion ouvre une session sans menu"
+            }
+            check(service.actualiserSession() is ResultatAppel.Succes && service.peut(droit))
+        }
+    }
+
+    @Test
     fun apercuDuneAncienneVersion() {
         val etag = JsonPrimitive("version-1").toString()
         val avecValidateur = headersOf(

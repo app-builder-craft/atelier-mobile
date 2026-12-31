@@ -33,6 +33,7 @@ if [[ ${2:-} == avec-etapes ]]; then
             {name:"confirmation",required:true,nullable:true,type:{kind:"primitive",name:"string"}},
             {name:"permissions",required:true,nullable:false,type:{kind:"array",items:{kind:"primitive",name:"string"}}}
         ] |
+        (.models[] | select(.id == "session").fields[] | select(.name == "menu").nullable) = true |
         .operations += [(.operations[] | select(.id == "lister") |
             .method = "POST" | .request.parameters = [] |
             (.id = "valider" | .path = "/valider"), (.id = "confirmer" | .path = "/confirmer"))]

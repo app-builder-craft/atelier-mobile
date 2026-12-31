@@ -197,8 +197,11 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
             val succes = reponses.filter { rep ->
                 rep.txt("outcome") == "success" && rep.entier("status") != 304
             }
-            require(it.statut == 200 && succes.singleOrNull()?.entier("status") == 200) {
-                "refresh : HTTP 200 doit être le seul succès avec une projection"
+            require(
+                succes.singleOrNull()?.entier("status") == it.statut &&
+                    (!conditionnelle || it.statut == 200)
+            ) {
+                "refresh : HTTP ${it.statut} doit être le seul succès avec une projection"
             }
             val media = succes.single().obj("body").txt("media_type")
             require(media == "application/json" || media.endsWith("+json")) {
@@ -353,13 +356,14 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
             }
         }
         verifierEntree(modeleEntree(liste, projection.pointeur("menu_pointer")), true)
-        etapes.forEach {
+        // Un service sans relecture vivante garde ses règles d’avant.
+        etapes.takeUnless { actualisation && !stagesRevises }.orEmpty().forEach {
             val estNul = it.predicat.txt("operator") == "is-null"
             val champ = champ(
                 contrat,
                 modele,
                 it.predicat.pointeur("pointer"),
-                indispensable = reprise != null,
+                indispensable = protocole != null,
                 nullableFinal = estNul
             )
             if (!estNul) require(type(champ) == "Boolean")

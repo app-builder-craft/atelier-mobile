@@ -69,3 +69,16 @@ for couple in 'signal|signal_operation_id inconnu' '304|304 sans corps' 'statut|
         exit 1
     fi
 done
+
+# Un service sans relecture vivante décrit ses étapes à la connexion seulement.
+jq '
+    (.models[] | select(.id == "session").fields) += [
+        {name:"changer",required:false,nullable:false,type:{kind:"primitive",name:"boolean"}}
+    ] |
+    .operations += [(.operations[] | select(.id == "lister") |
+        .method = "POST" | .request.parameters = [] | .id = "valider" | .path = "/valider")]
+' "$essai/../lucioles/contrats/lucioles.json" > moteur/contrats/studio.json
+jq '.stages = [{id:"changement",predicate:{pointer:"/changer",operator:"is-true"},
+    completion:{producer:{operation_ref:{operation_id:"valider"}},effect:"clear-and-reconnect"}}]
+' "$essai/../lucioles/session.json" > moteur/session.json
+compiler :moteur:fabriquerMoteur
