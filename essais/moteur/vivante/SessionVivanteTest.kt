@@ -2,11 +2,13 @@ package atelier.mobile.moteur
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.sse.SSE
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -306,6 +308,49 @@ class SessionVivanteTest {
     }
 
     @Test
+    fun relectureLenteEtSignauxFusionnes() = runBlocking {
+        FauxService().use { faux ->
+            val service = faux.ouvrir(Memoire())
+            val moteur = OkHttp.create()
+            val http = HttpClient(moteur) { install(SSE) }
+            try {
+                check(service.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes)
+                faux.signalInitial = false
+                faux.delaiLecture = 6_000
+                val suivi = SuiviSession(http, Int.MAX_VALUE.toLong() / 1_000, MutableStateFlow(0L), { SECRET }, {})
+                val resultats = LinkedBlockingQueue<ResultatAppel<Unit, Motif>>()
+                val travail = launch {
+                    suivi.suivre(MutableStateFlow(true), faux.adresse + "/signal") {
+                        resultats.offer(service.actualiserSession())
+                    }
+                }
+                try {
+                    attendre { faux.flux.get() == 1 && faux.picLectures.get() == 1 }
+                    faux.delaiLecture = 0
+                    repeat(20) { faux.changer(droit = false) }
+                    attendre { faux.signauxRelis.get() == 20 }
+                    check(faux.lectures.get() == 0)
+                    attendre { resultats.size >= 2 }
+                    check(resultats.remove() is ResultatAppel.Succes) {
+                        "Une relecture de six secondes doit aboutir"
+                    }
+                    check(resultats.remove() is ResultatAppel.Succes && !service.peut(Droit.STUDIO_RESERVER))
+                    delay(350)
+                    check(faux.lectures.get() == 2 && faux.picLectures.get() == 1) {
+                        "Les signaux doivent laisser une seule relecture en attente"
+                    }
+                } finally {
+                    travail.cancelAndJoin()
+                }
+            } finally {
+                http.close()
+                moteur.close()
+                service.fermerTransport()
+            }
+        }
+    }
+
+    @Test
     fun relecturesSerialisees() = runBlocking {
         FauxService().use { faux ->
             val service = faux.ouvrir(Memoire())
@@ -390,6 +435,8 @@ private class FauxService : AutoCloseable {
     val ouvertures = AtomicInteger()
     @Volatile var statutSignal = 200
     @Volatile var signauxBrefs = 0
+    @Volatile var signalInitial = true
+    val signauxRelis = AtomicInteger()
     val instantsSignal = LinkedBlockingQueue<TimeSource.Monotonic.ValueTimeMark>()
     private val signaux = LinkedBlockingQueue<String>()
     private val executor = Executors.newCachedThreadPool()
@@ -413,9 +460,11 @@ private class FauxService : AutoCloseable {
         start()
     }
 
+    val adresse get() = "http://127.0.0.1:${serveur.address.port}"
+
     fun ouvrir(stockage: StockageSession): Service {
         val moteur = OkHttp.create().also(moteurs::add)
-        return Service.raccorder(moteur, mapOf("studio" to "http://127.0.0.1:${serveur.address.port}"), stockage)
+        return Service.raccorder(moteur, mapOf("studio" to adresse), stockage)
     }
 
     fun changer(
@@ -442,9 +491,10 @@ private class FauxService : AutoCloseable {
         when {
             entree -> envoyer(echange, 200, corps(vue, connexion = true))
             chemin == "/session-courante" -> {
+                val delai = delaiLecture
                 picLectures.accumulateAndGet(lecturesEnCours.incrementAndGet(), ::maxOf)
                 try {
-                    if (delaiLecture > 0) Thread.sleep(delaiLecture)
+                    if (delai > 0) Thread.sleep(delai)
                     relire(echange, vue)
                 } finally {
                     lecturesEnCours.decrementAndGet()
@@ -488,11 +538,12 @@ private class FauxService : AutoCloseable {
         flux.incrementAndGet()
         instantsSignal.offer(TimeSource.Monotonic.markNow())
         try {
-            var signal: String? = "relis"
+            var signal: String? = if (signalInitial) "relis" else null
             while (signal != "fermer") {
                 val trame = if (signal == "relis") "event: relis\ndata:\n\n" else ": battement\n\n"
                 echange.responseBody.write(trame.encodeToByteArray())
                 echange.responseBody.flush()
+                if (signal == "relis") signauxRelis.incrementAndGet()
                 if (numero <= signauxBrefs) break
                 signal = signaux.poll(40, TimeUnit.MILLISECONDS)
             }

@@ -30,6 +30,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+private const val DELAI_HTTP_MILLIS = 15_000L
+
 private val operationAtelier = AttributeKey<String>("atelier.operation")
 
 internal class Fil<P, D>(
@@ -42,8 +44,8 @@ internal class Fil<P, D>(
         expectSuccess = false
         install(SSE) { showCommentEvents() }
         install(HttpTimeout) {
-            connectTimeoutMillis = 15_000
-            socketTimeoutMillis = 15_000
+            connectTimeoutMillis = DELAI_HTTP_MILLIS
+            socketTimeoutMillis = DELAI_HTTP_MILLIS
         }
     }
     private val verrou = Mutex()
@@ -175,7 +177,7 @@ internal class Fil<P, D>(
                     envoi?.let { bearerAuth(it.jeton) }
                     if (validateur != null) header(HttpHeaders.IfNoneMatch, validateur)
                     if (action.actualisation && intervalle != null) {
-                        timeout { requestTimeoutMillis = intervalle.coerceAtMost(5L) * 1_000 }
+                        timeout { requestTimeoutMillis = DELAI_HTTP_MILLIS }
                     }
                     url.encodedParameters.query()
                     if (corps != null) setBody(corps)
