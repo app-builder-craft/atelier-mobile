@@ -15,11 +15,14 @@ internal fun Contrat.operation(op: JsonObject): String {
                 "session",
                 "etape",
                 "peut",
+                "permetPage",
                 "fermerTransport",
                 "fil",
                 "fermerSession",
                 "actualiserSession",
-                "reprendreSession"
+                "reprendreSession",
+                "suivreSession",
+                "sessionVivante"
             )
     ) {
         "nom réservé : $id"
@@ -48,6 +51,9 @@ internal fun Contrat.operation(op: JsonObject): String {
     val parametres = requete.liste("parameters")
     val nomsRepetees = parametres.groupingBy { it.txt("name") }.eachCount()
     for (param in parametres) {
+        if (role?.conditionnelle == true) {
+            continue
+        }
         val cle = param.txt("name")
         val brut = param.obj("type")
         val ref = dereferencer(brut)
@@ -185,7 +191,10 @@ internal fun Contrat.operation(op: JsonObject): String {
     } ?: "null"
 
     val responses = op.liste("responses")
-    val succes = responses.filter { it.txt("outcome") == "success" }
+    val succes = responses.filter {
+        it.txt("outcome") == "success" &&
+            (role?.conditionnelle != true || it.entier("status") != 304)
+    }
     accepte(succes.isNotEmpty()) { "aucun succès déclaré" }
     val branches = succes.map { rep ->
         contexte("HTTP ${rep.entier("status")}") { succes(rep, role) }
@@ -209,7 +218,7 @@ internal fun Contrat.operation(op: JsonObject): String {
         ""
     }
     val lectures = branches.map { it.second }.distinct()
-    val decoder = if (lectures.size == 1) {
+    val lecture = if (lectures.size == 1) {
         lectures.single()
     } else {
         val defaut = lectures.joinToString(
@@ -222,6 +231,11 @@ internal fun Contrat.operation(op: JsonObject): String {
             prefix = "when (rep.statut) {\n            ",
             postfix = "\n            else -> $defaut\n        }"
         ) { (rep, branche) -> "${rep.entier("status")} -> ${branche.second}" }
+    }
+    val decoder = if (role?.conditionnelle == true) {
+        "if (rep.statut == 304) Unit else { $lecture }"
+    } else {
+        lecture
     }
     val rep = if ("rep." in decoder) "rep" else "_"
     val resultat = if (decoder == "Unit") "{}" else "{ $rep ->\n        $decoder\n    }"
@@ -256,7 +270,14 @@ internal fun Contrat.operation(op: JsonObject): String {
         |    Motif.SansMotif, $motiver, adresse = $adresse, $action$corpsSucces$preparation
         |) $resultat
     """.trimMargin()
-    val execution = if (sortie) "fil.sortir {\n${appel.prependIndent("    ")}\n}" else appel
+    val execution = when {
+        sortie -> "fil.sortir {\n${appel.prependIndent("    ")}\n}"
+
+        role?.actualisation == true ->
+            "fil.actualiser {\n${appel.prependIndent("    ")}\n}"
+
+        else -> appel
+    }
     return "suspend fun $fonction($signature): ResultatAppel<${types.single()}, Motif> =\n" +
         execution.prependIndent("    ") + surcharge
 }

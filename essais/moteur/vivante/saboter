@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Construit les variantes locales dont les protections ont été neutralisées une à une."""
+from pathlib import Path
+import sys
+
+source = Path("src/service/kotlin/atelier/mobile/moteur")
+genere = Path("build/generated/moteur")
+bancs = {Path(fichier).stem: Path(fichier).read_text() for fichier in sys.argv[1:]}
+destination = Path("build/mutants")
+assert (source / "Fil.kt").is_file() and (genere / "Service.kt").is_file(), "Moteur fabriqué requis"
+
+variantes = [
+    ("Menu", "ResultatAppel.kt", "chemin in chemins && autorise(requis)", "autorise(requis)",
+     "changementsEtReprises", "La page absente du menu doit être refusée"),
+    ("PageDroits", "ResultatAppel.kt", "chemin in chemins && autorise(requis)", "chemin in chemins",
+     "changementsEtReprises", "Les droits requis de la page doivent être vérifiés"),
+    ("Inconnue", "ResultatAppel.kt", "chemins - cheminsConnus", "emptySet()",
+     "changementsEtReprises", "Le chemin inconnu doit être signalé"),
+    ("Validateur", "Fil.kt", "header(HttpHeaders.IfNoneMatch, validateur)", "Unit",
+     "changementsEtReprises", "304 doit garder le même aperçu"),
+    ("Signal", "SuiviSession.kt", 'if (evenement.event == "relis") demander()', "Unit",
+     "changementsEtReprises", "Le signal doit devancer le minuteur"),
+    ("Minuteur", "SuiviSession.kt", "demander()\n                        delay(intervalle)",
+     "delay(intervalle)",
+     "changementsEtReprises", "Le minuteur doit relire avec un flux sain"),
+    ("Refus", "Fil.kt", "if (statut == 403 && envoi != null && !action.actualisation) suivi?.demander()", "Unit",
+     "changementsEtReprises", "Le 403 doit déclencher une relecture"),
+    ("Peremption", "Fil.kt", "requireNotNull(suivi).suivre(reseaux, signal, lire)",
+     "kotlinx.coroutines.coroutineScope {\n"
+     "            launch { kotlinx.coroutines.delay(10_000); vue.value = null }\n"
+     "            requireNotNull(suivi).suivre(reseaux, signal, lire)\n        }",
+     "dixMinutesHorsLigne", "La projection et le droit doivent rester après dix minutes hors ligne"),
+    ("Concurrence", "Fil.kt", "relecture.withLock { lire() }", "lire()",
+     "relecturesSerialisees", "Une seule relecture doit partir à la fois"),
+    ("Identite", "Fil.kt", "ouverture != null -> remplacer(ouverture)",
+     "ouverture != null -> remplacer(Connexion(ouverture.jeton, ouverture.vue, ouverture.etapes, connexion?.etag))",
+     "cacheEtValidateurLiesAUneSession", "Une nouvelle ouverture doit repartir sans validateur"),
+    ("Reseau", "SuiviSession.kt", "id.takeIf { enLigne }", "id",
+     "changementsEtReprises", "La perte du réseau doit fermer le flux"),
+    ("LectureLente", "Fil.kt", "requestTimeoutMillis = DELAI_HTTP_MILLIS", "requestTimeoutMillis = 5_000",
+     "relectureLenteEtSignauxFusionnes", "Une relecture de six secondes doit aboutir"),
+    ("SignauxFusionnes", "SuiviSession.kt", "Channel.CONFLATED", "Channel.UNLIMITED",
+     "relectureLenteEtSignauxFusionnes", "Les signaux doivent laisser une seule relecture en attente"),
+    ("DelaiSignal", "SuiviSession.kt", "ouverture.elapsedNow() >= 10.seconds", "true",
+     "delaiDesReconnexions", "Le relis initial ne doit pas réinitialiser le délai"),
+    ("Signal401", "SuiviSession.kt", "reponse?.status == HttpStatusCode.Unauthorized", "false",
+     "refusDuSignal", "Le 401 du signal doit effacer la session"),
+    ("SignalAncien", "Fil.kt", "if (generation == id) remplacer(null)", "remplacer(null)",
+     "refusDuSignalAncien", "Le 401 d’un ancien signal doit laisser la nouvelle session"),
+    ("SuccesPartiel", "Fil.kt", "action.actualisation && code != 200 && code != 304 && code !in 400..599",
+     "false", "RelectureTest.refuseLesAutresSuccesHttp",
+     "Un succès HTTP autre que 200 ou 304 doit laisser la session précédente"),
+    ("ValidateurSurDisque", "Conservation.kt",
+     "apercu.droits.mapNotNull(droitsParCode::get).toSet()\n                )",
+     "apercu.droits.mapNotNull(droitsParCode::get).toSet()\n                ),\n"
+     "                etag = jsonMoteur.parseToJsonElement(it.decodeToString()).pointeur(\"/etag\").chaine()",
+     "RelectureTest.apercuDuneAncienneVersion",
+     "La première relecture doit ignorer le validateur enregistré par l’ancienne version"),
+    ("MenuAbsent", "Connexion.kt", 'require(!fixerJeton || menuRecu is JsonArray) { "Menu attendu : $menu" }', "Unit",
+     "RelectureTest.champsDeProjectionAbsents", "Une projection incomplète doit laisser la session précédente"),
+    ("EffetReconnexion", "Fil.kt", "if (action.reconnecter) {",
+     "if (action.reconnecter && connexion?.etapes?.firstOrNull() == action.etape) {",
+     "RelectureTest.reconnexionApresRelecture", "L’étape validée doit fermer la session même si la relecture l’a levée"),
+    ("EtapeAbsente", "Connexion.kt", 'requireNotNull(valeur.pointeur(pointeur)) { "Étape absente : $pointeur" }',
+     "valeur.pointeur(pointeur) ?: JsonPrimitive(false)", "RelectureTest.etapeAbsente",
+     "Une étape absente doit rendre la projection hors contrat"),
+    ("Compte", "Fil.kt", "code == 401 && envoi", "code == 498 && envoi",
+     "cacheEtValidateurLiesAUneSession", "Le 401 doit effacer l’aperçu restauré"),
+]
+
+for nom, fichier, avant, apres, test, message in variantes:
+    paquet = f"atelier.mobile.moteur.mutant{nom}"
+    dossier = destination / nom
+    dossier.mkdir(parents=True, exist_ok=True)
+    for original in [*source.glob("*.kt"), *genere.glob("*.kt")]:
+        contenu = original.read_text()
+        if original.name == fichier:
+            assert avant in contenu, fichier
+            contenu = contenu.replace(avant, apres)
+        if nom == "Peremption" and original.name == fichier:
+            contenu = contenu.replace("import kotlinx.coroutines.async", "import kotlinx.coroutines.async\nimport kotlinx.coroutines.launch")
+        (dossier / original.name).write_text(contenu.replace("atelier.mobile.moteur", paquet))
+    classe, separateur, methode = test.partition(".")
+    if not separateur:
+        classe, methode = "SessionVivanteTest", classe
+    (dossier / "Banc.kt").write_text(
+        bancs[classe].replace("atelier.mobile.moteur", paquet).replace("    @Test\n", "")
+    )
+    (dossier / "Rouge.kt").write_text(f"""package {paquet}
+
+import org.junit.Test
+
+class Rouge {{
+    @Test
+    fun sabotage{nom}() {{
+        val echec = runCatching {{ {classe}().{methode}() }}.exceptionOrNull()
+        check(echec?.message == "{message}") {{ "Le sabotage {nom} survit ou échoue ailleurs : ${{echec?.message}}" }}
+        println("ROUGE {nom} : {message}")
+    }}
+}}
+""")

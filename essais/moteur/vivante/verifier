@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+essai=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+travail=$(mktemp -d "${TMPDIR:-/tmp}/session-vivante.XXXXXX")
+trap 'rm -rf -- "$travail"' EXIT
+trap 'exit 1' HUP INT TERM
+"$essai/preparer" "$travail/coque" avec-etapes
+cd -- "$travail/coque"
+
+compiler() {
+    local options=()
+    if [[ ${MOTEUR_HORS_LIGNE:-0} == 1 ]]; then options+=(--offline); fi
+    ./gradlew --no-daemon --console=plain --max-workers=2 \
+        ${options[@]+"${options[@]}"} "$@"
+}
+
+compiler :moteur:test :interface:verifierFrontiereDebug :interface:testDebugUnitTest
+(cd moteur && "$essai/saboter" "$essai/SessionVivanteTest.kt" "$essai/RelectureTest.kt")
+compiler :moteur:test --tests '*.Rouge'
+cp "$essai/ProjectionFabriquee.java" interface/src/main/java/atelier/mobile/interfaceui/
+if compiler :interface:verifierFrontiereDebug > "$travail/echec.log" 2>&1; then
+    echo 'La frontière a accepté la construction d’une projection inventée.' >&2
+    exit 1
+fi
+for signature in Menu SessionActive; do
+    grep -F "atelier.mobile.moteur.$signature#<init>" "$travail/echec.log" ||
+        { cat "$travail/echec.log" >&2; exit 1; }
+done
+sed -i.bak '/#<init>/d' interface/frontiere-service.signatures
+compiler :interface:verifierFrontiereDebug
+rm interface/src/main/java/atelier/mobile/interfaceui/ProjectionFabriquee.java
+mv interface/frontiere-service.signatures.bak interface/frontiere-service.signatures
+
+cp moteur/contrats/studio.json "$travail/contrat.json"
+for couple in 'signal|signal_operation_id inconnu' '304|304 sans corps' 'statut|HTTP 200 doit être le seul succès' 'en-tete|sans arguments publics' 'sujet|projection de refresh incompatible avec le sujet' 'modele|collision des modèles' \
+    'titre|pointeur /titre dans entree-menu : le service doit déclarer le champ titre obligatoire et non nullable' \
+    'chemin|pointeur /chemin dans entree-menu : le service doit déclarer le champ chemin obligatoire et non nullable' \
+    'personne|pointeur /personne dans profil : le service doit déclarer le champ personne obligatoire et non nullable' \
+    'liste|/menu : le service doit déclarer une liste d’objets sans élément nul' \
+    'chemins|pointeur /chemins dans profil : le service doit déclarer le champ chemins obligatoire et non nullable' \
+    'etape-optionnelle|pointeur /changer dans profil : le service doit déclarer le champ changer obligatoire et non nullable' \
+    'etape-nulle-optionnelle|pointeur /confirmation dans profil : le service doit déclarer le champ confirmation obligatoire' \
+    'etape-connexion-optionnelle|pointeur /changer dans session : le service doit déclarer le champ changer obligatoire et non nullable'; do
+    sabotage=${couple%%|*}
+    attendu=${couple#*|}
+    case "$sabotage" in
+        etape-optionnelle) filtre='(.models[] | select(.id=="profil") | .fields[] | select(.name=="changer").required) = false' ;;
+        etape-nulle-optionnelle) filtre='(.models[] | select(.id=="profil") | .fields[] | select(.name=="confirmation").required) = false' ;;
+        etape-connexion-optionnelle) filtre='(.models[] | select(.id=="session") | .fields[] | select(.name=="changer").required) = false' ;;
+        titre) filtre='(.models[] | select(.id=="entree-menu") | .fields[] | select(.name=="titre") | .nullable) = true' ;;
+        chemin) filtre='(.models[] | select(.id=="entree-menu") | .fields[] | select(.name=="chemin") | .required) = false' ;;
+        personne) filtre='(.models[] | select(.id=="profil") | .fields[] | select(.name=="personne") | .nullable) = true' ;;
+        liste) filtre='(.models[] | select(.id=="profil") | .fields[] | select(.name=="menu") | .type.items_nullable) = true' ;;
+        chemins) filtre='(.models[] | select(.id=="profil") | .fields[] | select(.name=="chemins") | .required) = false' ;;
+        statut) filtre='(.operations[] | select(.id=="session-courante") | .responses) |=
+            (map(if .status == 200 then .outcome = "error" else . end) + [{status:204,outcome:"success"}])' ;;
+        signal) filtre='(.operations[] | select(.id=="session-courante") | .["session_refresh"].signal_operation_id) = "absent"' ;;
+        304) filtre='(.operations[] | select(.id=="session-courante") | .responses) |= map(select(.status != 304))' ;;
+        modele) filtre='(.models[] | select(.id=="personne" or .id=="personne-relue") |
+            .fields[0].type) = {kind:"model",model_id:"motif"}' ;;
+        sujet) filtre='(.models[] | select(.id=="personne-relue") | .fields[0].nullable) = true' ;;
+        en-tete) filtre='(.operations[] | select(.id=="session-courante") | .request.parameters[0].in) = "query"' ;;
+    esac
+    jq "$filtre" "$travail/contrat.json" > moteur/contrats/studio.json
+    if compiler :moteur:fabriquerMoteur > "$travail/echec.log" 2>&1 ||
+        ! grep -F "$attendu" "$travail/echec.log"; then
+        cat "$travail/echec.log" >&2
+        exit 1
+    fi
+done
+
+# Un service sans relecture vivante décrit ses étapes à la connexion seulement.
+jq '
+    (.models[] | select(.id == "session").fields) += [
+        {name:"changer",required:false,nullable:false,type:{kind:"primitive",name:"boolean"}}
+    ] |
+    .operations += [(.operations[] | select(.id == "lister") |
+        .method = "POST" | .request.parameters = [] | .id = "valider" | .path = "/valider")]
+' "$essai/../lucioles/contrats/lucioles.json" > moteur/contrats/studio.json
+jq '.stages = [{id:"changement",predicate:{pointer:"/changer",operator:"is-true"},
+    completion:{producer:{operation_ref:{operation_id:"valider"}},effect:"clear-and-reconnect"}}]
+' "$essai/../lucioles/session.json" > moteur/session.json
+compiler :moteur:fabriquerMoteur

@@ -152,9 +152,9 @@ if ($service eq "lucioles") {
                 source.use { it.readNBytes(10 * 1024 * 1024) }.inputStream()
             }']);
     mutant("délai total", "fichier/actif",
-        [$fil, 'connectTimeoutMillis = 15_000', "connectTimeoutMillis = 15_000\n            requestTimeoutMillis = 15_000"]);
+        [$fil, 'connectTimeoutMillis = DELAI_HTTP_MILLIS', "connectTimeoutMillis = DELAI_HTTP_MILLIS\n            requestTimeoutMillis = 15_000"]);
     mutant("silence sans délai", "transport/muet",
-        [$fil, 'socketTimeoutMillis = 15_000', 'socketTimeoutMillis = 30_000']);
+        [$fil, 'socketTimeoutMillis = DELAI_HTTP_MILLIS', 'socketTimeoutMillis = 30_000']);
     mutant("relance OkHttp", "transport/sans-relance",
         [$transport, 'isOneShot() = true', 'isOneShot() = false'], [$transport, 'connexions.evictAll()', '']);
     mutant("écriture sur connexion inactive", "transport/ecriture-apres-pause", [$transport, 'connexions.evictAll()', '']);

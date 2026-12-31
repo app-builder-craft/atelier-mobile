@@ -3,7 +3,10 @@ package atelier.mobile.moteur
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.sse.SSE
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.header
 import io.ktor.client.request.prepareRequest
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsChannel
@@ -19,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -26,27 +30,58 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+private const val DELAI_HTTP_MILLIS = 15_000L
+
 private val operationAtelier = AttributeKey<String>("atelier.operation")
 
-internal class Fil<P, D>(moteur: HttpClientEngine, private val conservation: Conservation<P, D>?) {
+internal class Fil<P, D>(
+    moteur: HttpClientEngine,
+    private val conservation: Conservation<P, D>?,
+    private val intervalle: Long? = null
+) {
     private val http = HttpClient(moteur) {
         followRedirects = false
         expectSuccess = false
+        install(SSE) { showCommentEvents() }
         install(HttpTimeout) {
-            connectTimeoutMillis = 15_000
-            socketTimeoutMillis = 15_000
+            connectTimeoutMillis = DELAI_HTTP_MILLIS
+            socketTimeoutMillis = DELAI_HTTP_MILLIS
         }
     }
     private val verrou = Mutex()
     private var connexion = conservation?.lire()
     private val vue = MutableStateFlow(connexion?.vue)
+    private val generationConnectee = MutableStateFlow(if (connexion != null) 0L else null)
+    private val relecture = Mutex()
+    private val suivi = intervalle?.let {
+        SuiviSession(http, it, generationConnectee, ::jetonPour, ::invalider)
+    }
     private val progression = MutableStateFlow<EtapeConnexion?>(null)
     val session = vue.asStateFlow()
     val etape = progression.asStateFlow()
     private var defi: Defi? = null
     private var generation = 0L
 
-    fun peut(droit: D) = progression.value == null && vue.value?.autorise(setOf(droit)) == true
+    val connecte get() = generationConnectee.value != null
+
+    fun peut(droit: D) = progression.value == null &&
+        vue.value?.autorise(setOf(droit)) == true
+
+    fun permetPage(chemin: String, requis: Set<D>) = progression.value == null &&
+        vue.value?.permetPage(chemin, requis) == true
+
+    suspend fun <T> actualiser(lire: suspend () -> T): T = relecture.withLock { lire() }
+
+    suspend fun suivre(reseaux: Flow<Boolean>, signal: String?, lire: suspend () -> Unit) =
+        requireNotNull(suivi).suivre(reseaux, signal, lire)
+
+    private suspend fun jetonPour(id: Long): String? = verrou.withLock {
+        connexion?.jeton.takeIf { generation == id }
+    }
+
+    suspend fun invalider(id: Long) = verrou.withLock {
+        if (generation == id) remplacer(null)
+    }
 
     fun fermer() = http.close()
 
@@ -74,6 +109,7 @@ internal class Fil<P, D>(moteur: HttpClientEngine, private val conservation: Con
         progression.value =
             attente?.vue ?: nouvelle?.etapes?.firstOrNull()?.let(EtapeConnexion::Obligation)
         vue.value = nouvelle?.vue
+        generationConnectee.value = generation.takeIf { nouvelle != null }
     }
 
     suspend fun <T, M> sortir(action: suspend () -> ResultatAppel<T, M>): ResultatAppel<T, M> =
@@ -113,10 +149,13 @@ internal class Fil<P, D>(moteur: HttpClientEngine, private val conservation: Con
             if (requis != null) {
                 if (avant == null) return ResultatAppel.SessionFermee
                 val etapeCourante = avant.etapes.firstOrNull()
-                if (!fermer && etapeCourante != action.etape) {
+                if (!fermer && !action.actualisation && etapeCourante != action.etape) {
                     return ResultatAppel.SessionFermee
                 }
-                if (!avant.vue.autorise(requis)) return ResultatAppel.DroitManquant
+                if (!avant.vue.autorise(requis)) {
+                    suivi?.demander()
+                    return ResultatAppel.DroitManquant
+                }
             }
             avant to generation
         }
@@ -124,6 +163,8 @@ internal class Fil<P, D>(moteur: HttpClientEngine, private val conservation: Con
         val envoi = if (requis == null) null else sessionAuDepart
         var attendu = depart
         var statut: Int? = null
+        val validateur = envoi?.etag.takeIf { action.conditionnelle }
+        var etag: String? = null
         var reponse: Reponse<P, D>? = null
         val secrets = listOfNotNull(sessionAuDepart?.jeton, reference)
         val resultat = try {
@@ -134,6 +175,10 @@ internal class Fil<P, D>(moteur: HttpClientEngine, private val conservation: Con
                     attributes.put(operationAtelier, operation)
                     method = HttpMethod.parse(verbe)
                     envoi?.let { bearerAuth(it.jeton) }
+                    if (validateur != null) header(HttpHeaders.IfNoneMatch, validateur)
+                    if (action.actualisation && intervalle != null) {
+                        timeout { requestTimeoutMillis = DELAI_HTTP_MILLIS }
+                    }
                     url.encodedParameters.query()
                     if (corps != null) setBody(corps)
                 }.execute { rep ->
@@ -150,6 +195,12 @@ internal class Fil<P, D>(moteur: HttpClientEngine, private val conservation: Con
                         true
                     }
                     if (!encoreCourante) return@execute ResultatAppel.SessionFermee
+                    if (action.actualisation && code != 200 && code != 304 && code !in 400..599) {
+                        return@execute ResultatAppel.HorsContrat(code)
+                    }
+                    if (envoi != null && action.conditionnelle) {
+                        etag = rep.headers[HttpHeaders.ETag]?.takeIf { etagValide(it, envoi.jeton) }
+                    }
                     val lireCorps = code in 400..599 || (code in 200..299 && corpsSucces(code))
                     val octets = if (lireCorps) rep.bodyAsChannel().toByteArray() else byteArrayOf()
                     val lue = Reponse<P, D>(
@@ -162,6 +213,16 @@ internal class Fil<P, D>(moteur: HttpClientEngine, private val conservation: Con
                     )
                     reponse = lue
                     when (code) {
+                        304 -> when {
+                            !action.conditionnelle -> ResultatAppel.Injoignable
+
+                            validateur != null && validateur == etag -> ResultatAppel.Succes(
+                                decoder(lue)
+                            )
+
+                            else -> ResultatAppel.HorsContrat(code)
+                        }
+
                         in 400..599 -> {
                             if (code == 429 &&
                                 action.attente != null
@@ -195,20 +256,37 @@ internal class Fil<P, D>(moteur: HttpClientEngine, private val conservation: Con
         if (!lieSession) return resultat
         return verrou.withLock {
             if (generation != attendu) return@withLock ResultatAppel.SessionFermee
+            if (statut == 403 && envoi != null && !action.actualisation) suivi?.demander()
             if (resultat is ResultatAppel.Succes) {
                 val lue = reponse
+                val ouverture = lue?.ouverture
                 when {
-                    lue?.ouverture != null -> remplacer(
-                        lue.ouverture,
+                    ouverture != null && action.actualisation -> remplacer(
+                        Connexion(
+                            ouverture.jeton,
+                            ouverture.vue,
+                            if (action.conditionnelle) {
+                                ouverture.etapes
+                            } else {
+                                connexion?.etapes.orEmpty()
+                            },
+                            etag
+                        ),
                         memeSession =
                             action.actualisation && lue.ouverture?.jeton == connexion?.jeton
                     )
 
+                    ouverture != null -> remplacer(ouverture)
+
                     lue?.defi != null -> remplacer(null, lue.defi)
 
-                    lue?.terminee == true -> remplacer(
-                        if (action.reconnecter) null else connexion?.sansPremiereEtape()
-                    )
+                    lue?.terminee == true -> {
+                        if (action.reconnecter) {
+                            remplacer(null)
+                        } else if (connexion?.etapes?.firstOrNull() == action.etape) {
+                            remplacer(connexion?.sansPremiereEtape(), memeSession = true)
+                        }
+                    }
                 }
             }
             reponse?.delai?.let { secondes ->

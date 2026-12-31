@@ -29,7 +29,8 @@ class PolitiquesAndroidTest {
         val attendues = if (avecContrats) {
             setOf(
                 permissionInterne,
-                internet
+                internet,
+                "android.permission.ACCESS_NETWORK_STATE"
             )
         } else {
             setOf(permissionInterne)
