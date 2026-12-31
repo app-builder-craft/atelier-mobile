@@ -134,10 +134,14 @@ internal fun <P, D> projeterSession(
         permissionsRecues.filterNot { it.startsWith('/') && '#' in it } + codesMenu(arbre)
     }
     val personne = jsonMoteur.decodeFromJsonElement(serie, requireNotNull(valeur.pointeur(sujet)))
-    val obligations = etapes.takeIf {
-        jetonEnvoye == null || fixerJeton
-    }.orEmpty().mapNotNull { (id, pointeur, attendu) ->
-        id.takeIf { valeur.pointeur(pointeur) == attendu }
+    val obligations = etapes.mapNotNull { (id, pointeur, attendu) ->
+        val champ = requireNotNull(valeur.pointeur(pointeur)) { "Étape absente : $pointeur" }
+        if (attendu == JsonPrimitive(true)) {
+            require(champ == attendu || champ == JsonPrimitive(false)) {
+                "Étape booléenne attendue : $pointeur"
+            }
+        }
+        id.takeIf { (jetonEnvoye == null || fixerJeton) && champ == attendu }
     }
     return Connexion(
         jetonEnvoye.takeIf { fixerJeton }

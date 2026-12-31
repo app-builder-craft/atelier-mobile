@@ -352,9 +352,16 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
             }
         }
         verifierEntree(modeleEntree(liste, projection.pointeur("menu_pointer")), true)
-        etapes.takeUnless { actualisation && !stagesRevises }.orEmpty().forEach {
-            val champ = ref(modele, it.predicat, "pointer", false)
-            if (it.predicat.txt("operator") == "is-true") require(type(champ) == "Boolean")
+        etapes.forEach {
+            val estNul = it.predicat.txt("operator") == "is-null"
+            val champ = champ(
+                contrat,
+                modele,
+                it.predicat.pointeur("pointer"),
+                indispensable = reprise != null,
+                nullableFinal = estNul
+            )
+            if (!estNul) require(type(champ) == "Boolean")
         }
         return ref(modele, projection, "subject_pointer")
     }
@@ -651,7 +658,8 @@ private fun champ(
     contrat: Contrat,
     modele: String,
     pointeur: String,
-    indispensable: Boolean = false
+    indispensable: Boolean = false,
+    nullableFinal: Boolean = false
 ): JsonObject = contexte("pointeur $pointeur dans $modele") {
     val racine = JsonObject(
         mapOf(
@@ -660,14 +668,17 @@ private fun champ(
         )
     )
     if (pointeur.isEmpty()) return@contexte racine
-    pointeur.drop(1).split('/').fold(racine) { ref, segment ->
+    val segments = pointeur.drop(1).split('/')
+    segments.foldIndexed(racine) { index, ref, segment ->
         val cle = segment.replace("~1", "/").replace("~0", "~")
         val parent = contrat.modeles.getValue(ref.txt("model_id"))
         val champ = parent.champs().singleOrNull { it.txt("name") == cle }
             ?: error("le service doit déclarer le champ $cle")
         if (indispensable) {
-            require(champ.bool("required") && !champ.bool("nullable")) {
-                "le service doit déclarer le champ $cle obligatoire et non nullable"
+            val accepteNull = nullableFinal && index == segments.lastIndex
+            require(champ.bool("required") && (accepteNull || !champ.bool("nullable"))) {
+                "le service doit déclarer le champ $cle obligatoire" +
+                    if (accepteNull) "" else " et non nullable"
             }
         }
         champ.obj("type")

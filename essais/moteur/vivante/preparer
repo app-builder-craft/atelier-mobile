@@ -26,6 +26,26 @@ jq '
 ' "$essai/../lucioles/contrats/lucioles.json" > moteur/contrats/studio.json
 jq 'del(.refresh)' "$essai/../lucioles/session.json" > moteur/session.json
 cp "$essai/SessionVivanteTest.kt" moteur/src/test/kotlin/
+if [[ ${2:-} == avec-etapes ]]; then
+    jq '
+        (.models[] | select(.id == "profil" or .id == "session").fields) += [
+            {name:"changer",required:true,nullable:false,type:{kind:"primitive",name:"boolean"}},
+            {name:"confirmation",required:true,nullable:true,type:{kind:"primitive",name:"string"}}
+        ] |
+        .operations += [(.operations[] | select(.id == "lister") |
+            .method = "POST" | .request.parameters = [] |
+            (.id = "valider" | .path = "/valider"), (.id = "confirmer" | .path = "/confirmer"))]
+    ' moteur/contrats/studio.json > moteur/contrats/studio.tmp
+    mv moteur/contrats/studio.tmp moteur/contrats/studio.json
+    jq '.stages = [
+        {id:"changement",predicate:{pointer:"/changer",operator:"is-true"},
+         completion:{producer:{operation_ref:{operation_id:"valider"}},effect:"clear-and-reconnect"}},
+        {id:"confirmation",predicate:{pointer:"/confirmation",operator:"is-null"},
+         completion:{producer:{operation_ref:{operation_id:"confirmer"}},effect:"acknowledge"}}
+    ]' moteur/session.json > moteur/session.tmp
+    mv moteur/session.tmp moteur/session.json
+    cp "$essai/RelectureTest.kt" moteur/src/test/kotlin/
+fi
 cat >> moteur/build.gradle.kts <<'GRADLE'
 
 dependencies {

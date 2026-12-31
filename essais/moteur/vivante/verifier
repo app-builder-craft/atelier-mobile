@@ -5,7 +5,7 @@ essai=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 travail=$(mktemp -d "${TMPDIR:-/tmp}/session-vivante.XXXXXX")
 trap 'rm -rf -- "$travail"' EXIT
 trap 'exit 1' HUP INT TERM
-"$essai/preparer" "$travail/coque"
+"$essai/preparer" "$travail/coque" avec-etapes
 cd -- "$travail/coque"
 
 compiler() {
@@ -16,7 +16,7 @@ compiler() {
 }
 
 compiler :moteur:test :interface:verifierFrontiereDebug :interface:testDebugUnitTest
-(cd moteur && "$essai/saboter" "$essai/SessionVivanteTest.kt")
+(cd moteur && "$essai/saboter" "$essai/SessionVivanteTest.kt" "$essai/RelectureTest.kt")
 compiler :moteur:test --tests '*.Rouge'
 cp "$essai/ProjectionFabriquee.java" interface/src/main/java/atelier/mobile/interfaceui/
 if compiler :interface:verifierFrontiereDebug > "$travail/echec.log" 2>&1; then
@@ -38,10 +38,16 @@ for couple in 'signal|signal_operation_id inconnu' '304|304 sans corps' 'en-tete
     'chemin|pointeur /chemin dans entree-menu : le service doit déclarer le champ chemin obligatoire et non nullable' \
     'personne|pointeur /personne dans profil : le service doit déclarer le champ personne obligatoire et non nullable' \
     'liste|/menu : le service doit déclarer une liste d’objets sans élément nul' \
-    'chemins|pointeur /chemins dans profil : le service doit déclarer le champ chemins obligatoire et non nullable'; do
+    'chemins|pointeur /chemins dans profil : le service doit déclarer le champ chemins obligatoire et non nullable' \
+    'etape-optionnelle|pointeur /changer dans profil : le service doit déclarer le champ changer obligatoire et non nullable' \
+    'etape-nulle-optionnelle|pointeur /confirmation dans profil : le service doit déclarer le champ confirmation obligatoire' \
+    'etape-connexion-optionnelle|pointeur /changer dans session : le service doit déclarer le champ changer obligatoire et non nullable'; do
     sabotage=${couple%%|*}
     attendu=${couple#*|}
     case "$sabotage" in
+        etape-optionnelle) filtre='(.models[] | select(.id=="profil") | .fields[] | select(.name=="changer").required) = false' ;;
+        etape-nulle-optionnelle) filtre='(.models[] | select(.id=="profil") | .fields[] | select(.name=="confirmation").required) = false' ;;
+        etape-connexion-optionnelle) filtre='(.models[] | select(.id=="session") | .fields[] | select(.name=="changer").required) = false' ;;
         titre) filtre='(.models[] | select(.id=="entree-menu") | .fields[] | select(.name=="titre") | .nullable) = true' ;;
         chemin) filtre='(.models[] | select(.id=="entree-menu") | .fields[] | select(.name=="chemin") | .required) = false' ;;
         personne) filtre='(.models[] | select(.id=="profil") | .fields[] | select(.name=="personne") | .nullable) = true' ;;

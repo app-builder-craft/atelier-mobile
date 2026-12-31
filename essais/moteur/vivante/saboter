@@ -5,7 +5,7 @@ import sys
 
 source = Path("src/service/kotlin/atelier/mobile/moteur")
 genere = Path("build/generated/moteur")
-banc = Path(sys.argv[1]).read_text()
+bancs = {Path(fichier).stem: Path(fichier).read_text() for fichier in sys.argv[1:]}
 destination = Path("build/mutants")
 assert (source / "Fil.kt").is_file() and (genere / "Service.kt").is_file(), "Moteur fabriqué requis"
 
@@ -47,6 +47,9 @@ variantes = [
      "refusDuSignal", "Le 401 du signal doit effacer la session"),
     ("SignalAncien", "Fil.kt", "if (generation == id) remplacer(null)", "remplacer(null)",
      "refusDuSignalAncien", "Le 401 d’un ancien signal doit laisser la nouvelle session"),
+    ("EtapeAbsente", "Connexion.kt", 'requireNotNull(valeur.pointeur(pointeur)) { "Étape absente : $pointeur" }',
+     "valeur.pointeur(pointeur) ?: JsonPrimitive(false)", "RelectureTest.etapeAbsente",
+     "Une étape absente doit rendre la projection hors contrat"),
     ("Compte", "Fil.kt", "code == 401 && envoi", "code == 498 && envoi",
      "cacheEtValidateurLiesAUneSession", "Le 401 doit effacer l’aperçu restauré"),
 ]
@@ -63,8 +66,11 @@ for nom, fichier, avant, apres, test, message in variantes:
         if nom == "Peremption" and original.name == fichier:
             contenu = contenu.replace("import kotlinx.coroutines.async", "import kotlinx.coroutines.async\nimport kotlinx.coroutines.launch")
         (dossier / original.name).write_text(contenu.replace("atelier.mobile.moteur", paquet))
+    classe, separateur, methode = test.partition(".")
+    if not separateur:
+        classe, methode = "SessionVivanteTest", classe
     (dossier / "Banc.kt").write_text(
-        banc.replace("atelier.mobile.moteur", paquet).replace("    @Test\n", "")
+        bancs[classe].replace("atelier.mobile.moteur", paquet).replace("    @Test\n", "")
     )
     (dossier / "Rouge.kt").write_text(f"""package {paquet}
 
@@ -73,7 +79,7 @@ import org.junit.Test
 class Rouge {{
     @Test
     fun sabotage{nom}() {{
-        val echec = runCatching {{ SessionVivanteTest().{test}() }}.exceptionOrNull()
+        val echec = runCatching {{ {classe}().{methode}() }}.exceptionOrNull()
         check(echec?.message == "{message}") {{ "Le sabotage {nom} survit ou échoue ailleurs : ${{echec?.message}}" }}
         println("ROUGE {nom} : {message}")
     }}
