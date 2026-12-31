@@ -9,6 +9,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import java.io.IOException
 import kotlin.random.Random
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -68,6 +70,7 @@ internal class SuiviSession(
                     bearerAuth(jeton)
                     timeout { socketTimeoutMillis = 35_000 }
                 }) {
+                    val ouverture = TimeSource.Monotonic.markNow()
                     coroutineScope {
                         val evenements = incoming.produceIn(this)
                         try {
@@ -75,7 +78,11 @@ internal class SuiviSession(
                                 val evenement =
                                     withTimeoutOrNull(35_000) { evenements.receiveCatching() }
                                         ?.getOrNull() ?: break
-                                facteur = 1
+                                if (ouverture.elapsedNow() >= 10.seconds &&
+                                    (evenement.event == "relis" || evenement.comments != null)
+                                ) {
+                                    facteur = 1
+                                }
                                 if (evenement.event == "relis") demander()
                             }
                         } finally {

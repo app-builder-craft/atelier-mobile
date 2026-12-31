@@ -18,6 +18,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -273,6 +274,38 @@ class SessionVivanteTest {
     }
 
     @Test
+    fun delaiDesReconnexions() = runBlocking {
+        FauxService().use { faux ->
+            val service = faux.ouvrir(Memoire())
+            try {
+                check(service.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes)
+                faux.signauxBrefs = 4
+                val suivi = launch { service.suivreSession(MutableStateFlow(true)) }
+                try {
+                    withTimeout(65_000) {
+                        while (faux.instantsSignal.size < 5) delay(10)
+                        val instants = faux.instantsSignal.toList()
+                        check(instants[4] - instants[3] >= 4.seconds) {
+                            "Le relis initial ne doit pas réinitialiser le délai"
+                        }
+                        delay(10_500)
+                        val fermeture = TimeSource.Monotonic.markNow()
+                        faux.fermerFlux()
+                        check(withTimeoutOrNull(3_500) {
+                            while (faux.instantsSignal.size < 6) delay(10)
+                            faux.instantsSignal.last() - fermeture < 3.5.seconds
+                        } == true) { "Un battement tardif doit réinitialiser le délai" }
+                    }
+                } finally {
+                    suivi.cancelAndJoin()
+                }
+            } finally {
+                service.fermerTransport()
+            }
+        }
+    }
+
+    @Test
     fun relecturesSerialisees() = runBlocking {
         FauxService().use { faux ->
             val service = faux.ouvrir(Memoire())
@@ -356,6 +389,8 @@ private class FauxService : AutoCloseable {
     val flux = AtomicInteger()
     val ouvertures = AtomicInteger()
     @Volatile var statutSignal = 200
+    @Volatile var signauxBrefs = 0
+    val instantsSignal = LinkedBlockingQueue<TimeSource.Monotonic.ValueTimeMark>()
     private val signaux = LinkedBlockingQueue<String>()
     private val executor = Executors.newCachedThreadPool()
     private val moteurs = mutableListOf<HttpClientEngine>()
@@ -395,6 +430,10 @@ private class FauxService : AutoCloseable {
 
     fun couperSignal() {
         signalDisponible = false
+        fermerFlux()
+    }
+
+    fun fermerFlux() {
         signaux.offer("fermer")
     }
 
@@ -438,7 +477,7 @@ private class FauxService : AutoCloseable {
     }
 
     private fun transmettre(echange: HttpExchange) {
-        ouvertures.incrementAndGet()
+        val numero = ouvertures.incrementAndGet()
         val statut = if (signalDisponible) statutSignal else 503
         if (statut != 200) {
             envoyer(echange, statut)
@@ -447,12 +486,14 @@ private class FauxService : AutoCloseable {
         echange.responseHeaders.set("Content-Type", "text/event-stream")
         echange.sendResponseHeaders(200, 0)
         flux.incrementAndGet()
+        instantsSignal.offer(TimeSource.Monotonic.markNow())
         try {
             var signal: String? = "relis"
             while (signal != "fermer") {
                 val trame = if (signal == "relis") "event: relis\ndata:\n\n" else ": battement\n\n"
                 echange.responseBody.write(trame.encodeToByteArray())
                 echange.responseBody.flush()
+                if (numero <= signauxBrefs) break
                 signal = signaux.poll(40, TimeUnit.MILLISECONDS)
             }
         } catch (_: IOException) {
