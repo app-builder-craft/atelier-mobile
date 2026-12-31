@@ -24,8 +24,9 @@ while IFS= read -r lien; do
         avertir "Réseau indisponible, adresse non vérifiée : $lien"
     fi
 done <<< "$liens"
-"$essai/preparer" "$travail/coque"
-cd "$travail/coque"
+projet="$travail/coque Android"
+"$essai/preparer" "$projet"
+cd "$projet"
 ./gradlew :interface:dependencies --write-locks --no-daemon --console=plain > "$travail/dependances.log" 2>&1 || {
     tail -80 "$travail/dependances.log" >&2
     exit 1

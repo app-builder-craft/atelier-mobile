@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+atelier_reel=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
+travail=$(mktemp -d)
+trap 'rm -rf -- "$travail"' EXIT
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+export GIT_AUTHOR_NAME='Témoin mobile' GIT_COMMITTER_NAME='Témoin mobile'
+export GIT_AUTHOR_EMAIL=temoin@example.invalid GIT_COMMITTER_EMAIL=temoin@example.invalid
+export LC_ALL=C GIT_OPTIONAL_LOCKS=0
+
+atelier="$travail/Atelier témoin"
+racine="$travail/Projet commun"
+app="$racine/Appli Android"
+sortie="$travail/sortie"
+mkdir -p "$atelier/coque/moteur" "$atelier/coque/interface" "$racine/Web" "$racine/Backend"
+git -C "$atelier" init -qb main
+git -C "$racine" init -qb main
+git_app() { git -C "$racine" "$@"; }
+commiter() { git -C "$1" add -A; git -C "$1" commit -qm "$2"; }
+lancer() { "$atelier/mettre-a-jour" "$app" "$@" > "$sortie" 2>&1 || { cat "$sortie"; return 1; }; }
+refus() {
+    local message=$1
+    shift
+    if "$atelier/mettre-a-jour" "$app" "$@" > "$sortie" 2>&1 || ! grep -Fq "$message" "$sortie"; then
+        cat "$sortie"
+        printf 'Refus attendu : %s\n' "$message" >&2
+        exit 1
+    fi
+}
+identique() {
+    git_app diff --exit-code "$1" -- Web Backend 'Appli Android/interface/src' >/dev/null
+    test -z "$(git_app status --porcelain)"
+}
+
+# Contrôler aussi tous les fichiers livrés par la vraie coque.
+mkdir "$travail/vraie"
+git -C "$travail/vraie" init -qb main
+"$atelier_reel/creer.sh" 'Coque témoin' example.coque.temoin "$travail/vraie/Mobile" >/dev/null
+commiter "$travail/vraie" 'Créer une vraie application'
+"$atelier_reel/mettre-a-jour" "$travail/vraie/Mobile" > "$sortie"
+
+cp "$atelier_reel/mettre-a-jour" "$atelier_reel/proprietaires" "$atelier/"
+printf 'à renommer\n' > "$atelier/coque/moteur/ancien"
+printf 'à supprimer\n' > "$atelier/coque/moteur/supprime"
+printf 'mode=origine\n\nversion=1\n' > "$atelier/coque/interface/build.gradle.kts"
+commiter "$atelier" 'Version origine'
+origine=$(git -C "$atelier" rev-parse HEAD)
+mkdir "$travail/sans-git"
+if "$atelier/mettre-a-jour" "$travail/sans-git" > "$sortie" 2>&1 ||
+    ! grep -Fq 'dans un dépôt Git' "$sortie"; then
+    cat "$sortie"
+    exit 1
+fi
+if "$atelier/mettre-a-jour" "$atelier/coque" > "$sortie" 2>&1 ||
+    ! grep -Fq 'dépôt distinct' "$sortie"; then
+    cat "$sortie"
+    exit 1
+fi
+cp -R "$atelier/coque" "$app"
+mkdir -p "$app/interface/src"
+printf 'écran applicatif\n' > "$app/interface/src/Ecran.kt"
+printf 'mode=application\n\nversion=1\n' > "$app/interface/build.gradle.kts"
+printf 'garde\n' > "$racine/Web/index.html"
+printf 'garde\n' > "$racine/Backend/serveur.txt"
+commiter "$racine" 'Application sans provenance'
+refus 'Révision d’origine absente' --appliquer
+printf '%s\n' 0000000000000000000000000000000000000000 > "$app/.atelier-revision"
+commiter "$racine" 'Provenance erronée'
+refus 'Révision d’origine inconnue' --appliquer
+arbre=$(git -C "$atelier" rev-parse "$origine^{tree}")
+hors_historique=$(git -C "$atelier" commit-tree "$arbre" -m 'Coque hors historique')
+printf '%s\n' "$hors_historique" > "$app/.atelier-revision"
+commiter "$racine" 'Provenance hors historique'
+refus 'hors de l’historique' --appliquer
+printf '%s\n' "$origine" > "$app/.atelier-revision"
+commiter "$racine" 'Provenance vérifiée'
+depart=$(git_app rev-parse HEAD)
+
+mv "$atelier/coque/moteur/ancien" "$atelier/coque/moteur/renomme"
+rm "$atelier/coque/moteur/supprime"
+printf 'ajout\n' > "$atelier/coque/moteur/ajoute"
+mkdir -p "$atelier/coque/moteur/extensions"
+printf 'ajout dans un dossier\n' > "$atelier/coque/moteur/extensions/fichier"
+printf 'sdk=37\n' > "$atelier/coque/interface/gradle.lockfile"
+printf 'mode=origine\n\nversion=2\n' > "$atelier/coque/interface/build.gradle.kts"
+commiter "$atelier" 'Évolution de la coque'
+cible=$(git -C "$atelier" rev-parse HEAD)
+
+printf 'inconnu\n' > "$atelier/coque/fichier-sans-proprietaire"
+commiter "$atelier" 'Fichier livré sans règle'
+refus 'Chemin sans propriétaire : fichier-sans-proprietaire'
+git -C "$atelier" reset -q --hard "$cible"
+
+printf 'en cours\n' > "$racine/Web/travail"
+refus 'travail en cours' --appliquer
+rm "$racine/Web/travail"
+git_app update-index --assume-unchanged -- 'Backend/serveur.txt'
+refus 'chemins masqués' --appliquer
+git_app update-index --no-assume-unchanged -- 'Backend/serveur.txt'
+git_app switch -q --detach
+refus 'sur une branche Git' --appliquer
+git_app switch -q main
+
+printf 'retouche\n' >> "$app/moteur/ancien"
+commiter "$racine" 'Retouche locale du moteur'
+refus 'Fichier atelier modifié' --appliquer
+grep -Fxq 'retouche' "$app/moteur/ancien"
+git_app reset -q --hard "$depart"
+
+printf '/Appli Android/moteur/ajoute\n' >> "$racine/.git/info/exclude"
+mkdir "$app/moteur/ajoute"
+printf 'fichier ignoré\n' > "$app/moteur/ajoute/contenu"
+refus 'Chemin entrant déjà occupé' --appliquer
+grep -Fxq 'fichier ignoré' "$app/moteur/ajoute/contenu"
+rm -r "$app/moteur/ajoute"
+
+mkdir "$app/interface/gradle.lockfile"
+printf 'fichier applicatif\n' > "$app/interface/gradle.lockfile/contenu"
+commiter "$racine" 'Dossier applicatif au chemin partagé entrant'
+refus 'Chemin entrant déjà occupé' --appliquer
+git_app reset -q --hard "$depart"
+
+ln -s ../../Backend "$app/moteur/extensions"
+commiter "$racine" 'Lien local vers le backend'
+refus 'Parent d’un chemin entrant déjà occupé' --appliquer
+test ! -e "$racine/Backend/fichier"
+git_app reset -q --hard "$depart"
+
+printf 'mode=application\n\nversion=3\n' > "$app/interface/build.gradle.kts"
+commiter "$racine" 'Version applicative concurrente'
+refus 'cherry-pick --abort' --appliquer
+test "$(git_app ls-files -u | wc -l | tr -d ' ')" = 3
+refus 'opération Git en cours'
+git_app cherry-pick --abort
+git_app reset -q --hard "$depart"
+
+index=$(git_app hash-object .git/index)
+lancer
+grep -Eq '^R100[[:space:]]+Appli Android/moteur/ancien[[:space:]]+Appli Android/moteur/renomme' "$sortie"
+test "$index" = "$(git_app hash-object .git/index)"
+test "$depart" = "$(git_app rev-parse HEAD)"
+identique "$depart"
+
+# Interrompre Git après écriture de l’index et avant le commit.
+hook="$racine/.git/hooks/post-index-change"
+printf '#!/usr/bin/env bash\nkill -KILL "$PPID"\n' > "$hook"
+chmod +x "$hook"
+if "$atelier/mettre-a-jour" "$app" --appliquer > "$sortie" 2>&1; then
+    cat "$sortie"
+    exit 1
+fi
+rm "$hook"
+test "$depart" = "$(git_app rev-parse HEAD)"
+test -f "$app/moteur/renomme"
+if git_app rev-parse -q --verify CHERRY_PICK_HEAD >/dev/null; then
+    git_app cherry-pick --abort
+else
+    git_app restore --source=HEAD --staged --worktree -- .
+fi
+identique "$depart"
+
+lancer --appliquer
+test "$cible" = "$(cat "$app/.atelier-revision")"
+test "$depart" = "$(git_app rev-parse HEAD^)"
+grep -Fxq 'mode=application' "$app/interface/build.gradle.kts"
+grep -Fxq 'version=2' "$app/interface/build.gradle.kts"
+test -f "$app/moteur/ajoute"
+test -f "$app/moteur/renomme"
+test ! -e "$app/moteur/ancien"
+test ! -e "$app/moteur/supprime"
+identique "$depart"
+applique=$(git_app rev-parse HEAD)
+lancer --appliquer
+grep -Fq 'déjà à jour' "$sortie"
+test "$applique" = "$(git_app rev-parse HEAD)"
+git_app revert --no-edit "$applique" >/dev/null
+git_app diff --exit-code "$depart" HEAD
+printf 'Évolution de la coque vérifiée.\n'

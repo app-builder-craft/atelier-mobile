@@ -4,6 +4,8 @@ Ta mémoire peut être dépassée. Avant d’employer un composant ou une biblio
 
 Commence chaque travail par `./versions`, et applique les mises à jour stables avant de dessiner. Le [README](README.md#versions-et-documentation-officielle) donne la page officielle de chaque sujet. Kotlin refuse ici une forme dépassée et nomme sa remplaçante. Une exception s’écrit au plus près de l’appel, avec `@Suppress("DEPRECATION")` et sa raison.
 
+L’atelier et le backend évoluent aussi. La commande `mettre-a-jour` de l’atelier montre ce qu’il apporte à cette application, puis l’applique sur une branche propre, sans toucher à tes écrans. Quand un service change, `./suivre-service` dit d’abord ce que cela touche ici, même ce que Kotlin accepterait sans erreur, comme un droit de plus. Après l’une ou l’autre, relance `./verifier`.
+
 ## Décider et dessiner
 
 1. Pars de `BESOIN.md`, à la racine du projet entier. S’il manque ou si le propriétaire ne l’a pas confirmé, mène ou demande un briefing complet avec le skill [`briefing`](https://github.com/app-builder-craft/atelier-skills), ou celui que le propriétaire choisit, et ne construis rien avant son oui. Lis ensuite le [README](README.md) et le [catalogue Gradle](gradle/libs.versions.toml). L’atelier fournit les JSON dans `moteur/contrats/` et, pour une session, `moteur/session.json`. Lance `./gradlew :moteur:fabriquerMoteur --no-daemon`. Lis les opérations écartées dans la sortie et les signatures dans `moteur/build/generated/moteur/`.
