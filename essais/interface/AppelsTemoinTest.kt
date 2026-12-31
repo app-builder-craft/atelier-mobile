@@ -86,6 +86,7 @@ class RelectureTemoinTest {
         faux.luth.profil(ReponseFactice.SessionFermee)
         parcours.relireSession()
         assertNull(service.session.value)
-        assertEquals(listOf("luth:entrer") + List(4) { "luth:profil" }, faux.appels.map { it.operation })
+        val operations = listOf("luth:entrer") + List(4) { "luth:profil" }
+        assertEquals(operations, faux.appels.map { it.operation })
     }
 }
