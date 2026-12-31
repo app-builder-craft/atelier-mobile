@@ -57,6 +57,16 @@ jobs:
       - *sdk
       - name: Essayer le moteur fabriqué
         run: TMPDIR="$RUNNER_TEMP" ./essais/moteur/verifier
+  vivante:
+    name: Session vivante
+    runs-on: ubuntu-latest
+    timeout-minutes: 19
+    steps:
+      - *checkout
+      - *java
+      - *sdk
+      - name: Essayer la session qui suit le service
+        run: TMPDIR="$RUNNER_TEMP" ./essais/moteur/vivante/verifier
   android:
     name: Téléphone simulé Android ${{ matrix.api }}
     runs-on: ubuntu-latest
@@ -133,7 +143,7 @@ jobs:
 
   verify:
     name: verify
-    needs: [coque, moteur, android, dessiner, evolution]
+    needs: [coque, moteur, vivante, android, dessiner, evolution]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 1
@@ -142,9 +152,10 @@ jobs:
         env:
           COQUE: ${{ needs.coque.result }}
           MOTEUR: ${{ needs.moteur.result }}
+          VIVANTE: ${{ needs.vivante.result }}
           ANDROID: ${{ needs.android.result }}
           DESSINER: ${{ needs.dessiner.result }}
           EVOLUTION: ${{ needs.evolution.result }}
         run: |
-          printf 'Coque et frontière : %s\nMoteur : %s\nAndroid : %s\nDessiner : %s\nÉvolution : %s\n' "$COQUE" "$MOTEUR" "$ANDROID" "$DESSINER" "$EVOLUTION"
-          [[ "$COQUE" == success && "$MOTEUR" == success && "$ANDROID" == success && "$DESSINER" == success && "$EVOLUTION" == success ]]
+          printf 'Coque et frontière : %s\nMoteur : %s\nSession vivante : %s\nAndroid : %s\nDessiner : %s\nÉvolution : %s\n' "$COQUE" "$MOTEUR" "$VIVANTE" "$ANDROID" "$DESSINER" "$EVOLUTION"
+          [[ "$COQUE" == success && "$MOTEUR" == success && "$VIVANTE" == success && "$ANDROID" == success && "$DESSINER" == success && "$EVOLUTION" == success ]]
