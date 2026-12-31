@@ -89,6 +89,10 @@ class Appareil:
             (dossier / f"{nom}-application.log").write_text(journal + "\n")
         else:
             print("Journal de l’application indisponible.", flush=True)
+        # Dit si Android a recréé l’écran ou arrêté l’application pendant l’essai.
+        evenements = self.adb("logcat", "-d", "-b", "events", "-v", "time", check=False, delai=6)
+        (dossier / f"{nom}-evenements.log").write_text(
+            "\n".join(ligne for ligne in evenements.splitlines() if PAQUET in ligne)[-8000:] + "\n")
         resultat = subprocess.run(self.commande + self.cible + ["exec-out", "screencap", "-p"],
                                   env=self.env, timeout=8, capture_output=True)
         if resultat.returncode == 0 and resultat.stdout.startswith(b"\x89PNG\r\n\x1a\n"):
