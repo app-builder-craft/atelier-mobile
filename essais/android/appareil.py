@@ -165,7 +165,7 @@ class Appareil:
                    for n in self.noeuds() if n.get("text") or n.get("content-desc")], flush=True)
             raise
 
-    def traverser(self, gestes, description):
+    def traverser(self, gestes, description, clavier=lambda _: False):
         # Un appui donné pendant une animation se perd sans erreur. Chaque tour relit
         # l’écran et fait le geste suivant, jusqu’au retour dans l’application.
         def dans_application(noeuds):
@@ -175,12 +175,20 @@ class Appareil:
             noeuds = self.ecran()
             return bool(noeuds) and not dans_application(noeuds)
 
+        appuis = 0
+
         def avancer():
+            nonlocal appuis
             noeuds = self.ecran()
             if dans_application(noeuds):
                 return True
             cibles = (n for critere in gestes(noeuds) for n in noeuds if critere(n.attrib))
-            if (cible := next(cibles, None)) is not None:
+            if (cible := next(cibles, None)) is None:
+                return False
+            appuis += clavier(cible.attrib)
+            if appuis > 2:
+                self.shell("input", "keyevent", "KEYCODE_TAB", "KEYCODE_ENTER")
+            else:
                 self.toucher(cible)
             return False
         self.piloter(ouvert, "sélecteur de fichiers")
@@ -214,7 +222,8 @@ class Appareil:
             lateral = any(racine(n.attrib) for n in noeuds)
             dossier = any(n.get("text") == "Downloads" for n in noeuds)
             return (liste, photo) if dossier and not lateral else (racine, menu)
-        self.traverser(gestes, "photo choisie")
+        # Le sélecteur d’Android 11 suit le doigt et le clavier, mais ignore l’appui d’ADB sur un fichier.
+        self.traverser(gestes, "photo choisie", clavier=photo)
 
     def choisir_destination(self):
         self.traverser(lambda _: (lambda n: n.get("text", "").casefold() == "save",), "bouton Save")
