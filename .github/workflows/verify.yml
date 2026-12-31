@@ -38,6 +38,18 @@ jobs:
           test -s "$plateforme/android.jar"
           test -x "$construction/aapt2"
           test -x "$construction/apksigner"
+      - &depots
+        # Maven Central refuse parfois Robolectric (165 Mo) aux machines de GitHub : ne plus le
+        # redemander quatre fois par passage. Une seule copie, écrite par main, relue par les PR.
+        name: Reprendre les bibliothèques déjà téléchargées
+        id: depots
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('coque/gradle/libs.versions.toml', 'coque/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-
       - name: Créer et vérifier une coque temporaire
         shell: bash
         run: |
@@ -47,6 +59,14 @@ jobs:
           "$travail/projet/verifier"
       - name: Essayer la frontière
         run: TMPDIR="$RUNNER_TEMP" ./essais/frontiere/verifier
+      - name: Garder les bibliothèques pour les prochains passages
+        if: github.event_name == 'push' && steps.depots.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: ${{ steps.depots.outputs.cache-primary-key }}
   moteur:
     name: Moteur
     runs-on: ubuntu-latest
@@ -55,6 +75,7 @@ jobs:
       - *checkout
       - *java
       - *sdk
+      - *depots
       - name: Essayer le moteur fabriqué
         run: TMPDIR="$RUNNER_TEMP" ./essais/moteur/verifier
   vivante:
@@ -86,6 +107,7 @@ jobs:
       - *checkout
       - *java
       - *sdk
+      - *depots
       - name: Activer KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -129,6 +151,7 @@ jobs:
       - *checkout
       - *java
       - *sdk
+      - *depots
       - name: Construire et essayer les aides sur la JVM
         run: TMPDIR="$RUNNER_TEMP" ./essais/interface/verifier
 
