@@ -21,7 +21,7 @@ une fiche. »
 - `GET /api/instruments?nom=Violon&page=1` renvoie jusqu’à quatre lignes.
   `suivante: null` marque la fin. Les deux violons ont des identifiants distincts.
 - Pour reproduire le contrat, place Node 26.13.1 dans `PATH` et lance
-  `./essais/luth/lire-contrat /chemin/vers/atelier-front`. La commande du front
+  `./essais/luth/lire-contrat /chemin/vers/atelier-web`. La commande du front
   `bun run read:service` lit l’OpenAPI 3.1.1. Le protocole de session est fourni
   séparément.
 
