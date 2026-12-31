@@ -266,13 +266,15 @@ if (avecContrats) {
         add("androidTestImplementation", libs.androidx.test.runner)
         add("androidTestImplementation", libs.compose.ui.test.junit4.accessibility)
     }
-    val preparerSdk = tasks.register<Sync>("preparerSdkEssais") {
-        from(sdkRobolectric)
-        into(layout.buildDirectory.dir("robolectric"))
-    }
     tasks.withType<Test>().configureEach {
-        dependsOn(preparerSdk)
+        inputs.files(sdkRobolectric)
         systemProperty("robolectric.offline", "true")
-        systemProperty("robolectric.dependency.dir", preparerSdk.get().destinationDir)
+        doFirst {
+            // Robolectric ouvre le chemin encodé du SDK quand il contient des espaces.
+            systemProperty(
+                "robolectric.dependency.dir",
+                sdkRobolectric.singleFile.parentFile.absolutePath
+            )
+        }
     }
 }

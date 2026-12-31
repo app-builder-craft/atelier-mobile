@@ -119,24 +119,32 @@ jobs:
       - *checkout
       - *java
       - *sdk
-      - name: Essayer le service Luth
-        run: ./essais/luth/verifier
       - name: Construire et essayer les aides sur la JVM
         run: TMPDIR="$RUNNER_TEMP" ./essais/interface/verifier
 
+  evolution:
+    name: Évolution de l’application
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - *checkout
+      - run: ./essais/evolution/verifier
+      - run: ./essais/luth/verifier
+
   verify:
     name: verify
-    needs: [coque, moteur, android, dessiner]
+    needs: [coque, moteur, android, dessiner, evolution]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
-      - name: Exiger la réussite des quatre tâches
+      - name: Exiger la réussite des contrôles
         env:
           COQUE: ${{ needs.coque.result }}
           MOTEUR: ${{ needs.moteur.result }}
           ANDROID: ${{ needs.android.result }}
           DESSINER: ${{ needs.dessiner.result }}
+          EVOLUTION: ${{ needs.evolution.result }}
         run: |
-          printf 'Coque et frontière : %s\nMoteur : %s\nAndroid : %s\nDessiner : %s\n' "$COQUE" "$MOTEUR" "$ANDROID" "$DESSINER"
-          [[ "$COQUE" == success && "$MOTEUR" == success && "$ANDROID" == success && "$DESSINER" == success ]]
+          printf 'Coque et frontière : %s\nMoteur : %s\nAndroid : %s\nDessiner : %s\nÉvolution : %s\n' "$COQUE" "$MOTEUR" "$ANDROID" "$DESSINER" "$EVOLUTION"
+          [[ "$COQUE" == success && "$MOTEUR" == success && "$ANDROID" == success && "$DESSINER" == success && "$EVOLUTION" == success ]]
