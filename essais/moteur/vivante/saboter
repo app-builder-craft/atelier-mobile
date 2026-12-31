@@ -47,6 +47,12 @@ variantes = [
      "refusDuSignal", "Le 401 du signal doit effacer la session"),
     ("SignalAncien", "Fil.kt", "if (generation == id) remplacer(null)", "remplacer(null)",
      "refusDuSignalAncien", "Le 401 d’un ancien signal doit laisser la nouvelle session"),
+    ("ValidateurSurDisque", "Conservation.kt",
+     "apercu.droits.mapNotNull(droitsParCode::get).toSet()\n                )",
+     "apercu.droits.mapNotNull(droitsParCode::get).toSet()\n                ),\n"
+     "                etag = jsonMoteur.parseToJsonElement(it.decodeToString()).pointeur(\"/etag\").chaine()",
+     "RelectureTest.apercuDuneAncienneVersion",
+     "La première relecture doit ignorer le validateur enregistré par l’ancienne version"),
     ("MenuAbsent", "Connexion.kt", 'require(menuRecu is JsonArray) { "Menu attendu : $menu" }', "Unit",
      "RelectureTest.champsDeProjectionAbsents", "Une projection incomplète doit laisser la session précédente"),
     ("EffetReconnexion", "Fil.kt", "if (action.reconnecter) {",

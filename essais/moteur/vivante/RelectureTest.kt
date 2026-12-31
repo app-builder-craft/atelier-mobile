@@ -5,6 +5,7 @@ import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.encodedPath
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
@@ -14,6 +15,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Test
 
@@ -158,6 +160,41 @@ class RelectureTest {
                 check(service.actualiserSession() is ResultatAppel.HorsContrat &&
                     service.session.value === avant && service.peut(droit) && disque.lire() === sauvegarde
                 ) { "Une projection incomplète doit laisser la session précédente" }
+            }
+        }
+    }
+
+    @Test
+    fun apercuDuneAncienneVersion() {
+        val etag = JsonPrimitive("version-1").toString()
+        val avecValidateur = headersOf(
+            HttpHeaders.ContentType to listOf("application/json"),
+            HttpHeaders.ETag to listOf(etag)
+        )
+        scenario(relire = { validateur ->
+            if (validateur == null) respond(vue, headers = avecValidateur)
+            else respond("", HttpStatusCode.NotModified, avecValidateur)
+        }) { service, disque, moteur ->
+            check(service.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes)
+            check(service.actualiserSession() is ResultatAppel.Succes)
+            check("etag" !in jsonMoteur.parseToJsonElement(disque.lire()!!.decodeToString()).jsonObject)
+
+            val ancienCatalogue = Conservation(
+                disque, Personne.serializer(),
+                mapOf("studio" to "https://studio-lucioles.example"), emptyList(), Droit::code
+            )
+            ancienCatalogue.enregistrer(checkNotNull(ancienCatalogue.lire()))
+            val ancienApercu = jsonMoteur.parseToJsonElement(disque.lire()!!.decodeToString()).jsonObject
+            disque.ecrire(JsonObject(ancienApercu + ("etag" to JsonPrimitive(etag))).toString().encodeToByteArray())
+
+            val nouveau = Service.raccorder(moteur, emptyMap(), disque)
+            try {
+                check(nouveau.session.value != null && !nouveau.peut(droit))
+                check(nouveau.actualiserSession() is ResultatAppel.Succes && nouveau.peut(droit)) {
+                    "La première relecture doit ignorer le validateur enregistré par l’ancienne version"
+                }
+            } finally {
+                nouveau.fermerTransport()
             }
         }
     }

@@ -384,6 +384,7 @@ class SessionVivanteTest {
             faux.ouvrir(stockage).let { repris ->
                 try {
                     check(repris.peut(Droit.STUDIO_RESERVER))
+                    check(repris.actualiserSession() is ResultatAppel.Succes && faux.conditions.get() == 0)
                     check(repris.actualiserSession() is ResultatAppel.Succes && faux.conditions.get() == 1)
                     check(repris.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes)
                     check(repris.actualiserSession() is ResultatAppel.Succes && faux.conditions.get() == 1) {

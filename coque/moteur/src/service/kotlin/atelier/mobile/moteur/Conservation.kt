@@ -33,8 +33,7 @@ internal class Conservation<P, D>(
                     apercu.personne,
                     apercu.menu.map { it.menu() },
                     apercu.droits.mapNotNull(droitsParCode::get).toSet()
-                ),
-                etag = apercu.etag?.takeIf { etagValide(it, apercu.jeton) }
+                )
             )
         }
     } catch (_: Exception) {
@@ -53,8 +52,7 @@ internal class Conservation<P, D>(
                     vue.personne,
                     vue.menu.map(::apercu),
                     adresses,
-                    vue.droits.map(code),
-                    connexion.etag
+                    vue.droits.map(code)
                 )
                 stockage.ecrire(jsonMoteur.encodeToString(serie, apercu).encodeToByteArray())
             } catch (_: Exception) {
@@ -77,8 +75,7 @@ internal class Conservation<P, D>(
         val personne: P,
         val menu: List<Entree>,
         val adresses: Map<String, String>,
-        val droits: List<String> = emptyList(),
-        val etag: String? = null
+        val droits: List<String> = emptyList()
     )
 
     @Serializable
