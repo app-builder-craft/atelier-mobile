@@ -49,8 +49,33 @@ régénérez-le avec `./gradlew :interface:dependencies --write-locks --no-daemo
 depuis la coque ou l’application et ajoutez le résultat à la PR. Ce rattrapage
 couvre aussi le [cas signalé d’un catalogue dans un sous-répertoire](https://github.com/dependabot/dependabot-core/issues/15309).
 
-L’essai Robolectric reçoit par Gradle le SDK instrumenté attendu par la version
-du banc. Lors d’une mise à jour de Robolectric, comparez la coordonnée dans
-`essais/interface/robolectric.gradle.kts` avec `DefaultSdkProvider` dans le
-tag de la nouvelle version. Ce fragment est assemblé par le script d’essai.
+Chaque application reçoit le niveau d’essai dans
+`interface/src/essais-jvm/resources/robolectric.properties` et le SDK
+instrumenté dans l’alias `sdk-robolectric` de son catalogue Gradle. Les deux
+dépendances figurent dans le groupe Dependabot `essais-android`. Lancez les
+parcours JVM de l’application dans la PR pour vérifier la paire. Si la PR
+propose un SDK destiné à un autre niveau d’API ou oublie la mise à jour
+associée, reprenez la coordonnée de `DefaultSdkProvider` pour le niveau
+choisi dans le tag de Robolectric. Changez `sdk` seulement lorsque vous
+souhaitez aussi changer le niveau exercé.
 [Source du fournisseur de SDK](https://github.com/robolectric/robolectric/blob/robolectric-4.18.1/robolectric/src/main/java/org/robolectric/plugins/DefaultSdkProvider.java).
+
+## Mettre l’application à jour
+
+Depuis l’atelier, lancez `./mettre-a-jour "/chemin/Projet/Appli Android"`
+pour lire le plan, puis relancez avec `--appliquer`. Le dépôt doit être
+propre. Résolvez un conflit avec `git cherry-pick --continue` après
+`git add`, ou annulez avec `git cherry-pick --abort`.
+
+Pour une ancienne application, identifiez le commit exact de sa coque et
+commitez son SHA dans `.atelier-revision` à la racine de l’application.
+Lancez ensuite `./verifier` depuis l’application. Dans un dépôt commun,
+installez le workflow d’application sous `.github/workflows/` à la racine
+du dépôt et faites lancer `./verifier` dans le dossier Android.
+
+## Suivre un service
+
+Depuis l’application, lancez `./suivre-service luth "/chemin/Nouveau contrat.json"`
+pour voir les changements. Relancez avec `--adopter` pour remplacer le seul
+contrat choisi. Adaptez les appels et les parcours concernés, puis lancez
+`./verifier`.

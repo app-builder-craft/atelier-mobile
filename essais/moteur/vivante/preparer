@@ -11,11 +11,11 @@ jq '
     (.operations[] | select(.id == "session-courante")) |= (
         .request.parameters = [{in:"header", name:"If-None-Match", required:false, type:{kind:"primitive",name:"string"}}] |
         .responses += [{status:304,outcome:"error"}] |
-        .["x-session-refresh"] = {pollIntervalSeconds:2,signalOperationId:"ecouter"}
+        .["session_refresh"] = {poll_interval_seconds:2,signal_operation_id:"ecouter"}
     ) |
     .models += [{id:"evenement", kind:"scalar", type:{kind:"primitive",name:"string"}}] |
     .operations += [(.operations[] | select(.id == "session-courante") |
-        .id = "ecouter" | .path = "/signal" | del(.["x-session-refresh"]) |
+        .id = "ecouter" | .path = "/signal" | del(.["session_refresh"]) |
         .request.parameters = [] |
         .responses = [{status:200,outcome:"success",body:{media_type:"text/event-stream",model_id:"evenement",envelope:{kind:"none"}}}]
     )]
@@ -26,6 +26,8 @@ cat >> moteur/build.gradle.kts <<'GRADLE'
 
 dependencies {
     testImplementation(libs.ktor.okhttp)
+    testImplementation(libs.ktor.mock)
+    testImplementation(libs.coroutines.test)
 }
 kotlin.sourceSets.test {
     kotlin.srcDir(layout.buildDirectory.dir("mutants"))

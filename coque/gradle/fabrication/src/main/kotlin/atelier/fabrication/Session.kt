@@ -79,9 +79,9 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
     val sujet = type(sujetRef)
     val serialiseur = "${proprietaire.paquet}.$sujet.serializer()"
     private val actualisation = proprietaire.operations.values.filter {
-        "x-session-refresh" in it
+        "session_refresh" in it
     }.let {
-        require(it.size <= 1) { "plusieurs opérations x-session-refresh sur le service de session" }
+        require(it.size <= 1) { "plusieurs opérations session_refresh sur le service de session" }
         it.singleOrNull()?.let { op -> OperationSession(proprietaire, op) }
     }
     private val reprise =
@@ -90,20 +90,20 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
                 .obj("body").txt("model_id")
             Producteur(op, 200, modele)
         }
-    private val protocole = actualisation?.operation?.obj("x-session-refresh")
-    val intervalle = protocole?.entier("pollIntervalSeconds")?.also {
+    private val protocole = actualisation?.operation?.obj("session_refresh")
+    val intervalle = protocole?.entier("poll_interval_seconds")?.also {
         require(
             protocole.keys.all { cle ->
-                cle in setOf("pollIntervalSeconds", "signalOperationId")
+                cle in setOf("poll_interval_seconds", "signal_operation_id")
             }
         )
-        require(it in 1..Int.MAX_VALUE / 1_000) { "pollIntervalSeconds : entier positif attendu" }
+        require(it in 1..Int.MAX_VALUE / 1_000) { "poll_interval_seconds : entier positif attendu" }
     }
-    private val signal = protocole?.option("signalOperationId")?.let { id ->
+    private val signal = protocole?.option("signal_operation_id")?.let { id ->
         val contrat = requireNotNull(actualisation).contrat
         OperationSession(
             contrat,
-            contrat.operations[id] ?: error("signalOperationId inconnu : $id")
+            contrat.operations[id] ?: error("signal_operation_id inconnu : $id")
         )
     }
     val adresseSignal = signal?.let { op ->
@@ -112,6 +112,9 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
 
     fun estSignal(contrat: Contrat, id: String) =
         signal?.let { it.contrat === contrat && it.id == id } == true
+    val repriseIndex = reprise?.let {
+        "${it.op.contrat.proprietaireJvm} ${membre(it.op.id).trim('`')}"
+    }
     val appelReprise = reprise?.let {
         val client = if (it.op.contrat.multiple) "${membre(it.op.contrat.identifiant)}." else ""
         "$client${membre(it.op.id)}()"
@@ -208,7 +211,7 @@ internal class Session(private val contrats: List<Contrat>, doc: JsonObject) {
                 actualisation == null ||
                     (actualisation == it.op && it.statut == 200 && conditionnelle)
             ) {
-                "x-session-refresh : liaison refresh, 200 JSON et If-None-Match requis"
+                "session_refresh : liaison refresh, 200 JSON et If-None-Match requis"
             }
             require(
                 verifierProjection(

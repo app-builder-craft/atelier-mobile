@@ -4,6 +4,14 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.encodedPath
+import io.ktor.http.headersOf
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.util.concurrent.Executors
@@ -11,6 +19,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.TimeSource
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
@@ -22,6 +31,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 private const val SECRET = "Jeton-A-Garder-Secret-601"
@@ -127,10 +140,7 @@ class SessionVivanteTest {
                             faux.flux.get() == 0
                         } == true) { "La perte du réseau doit fermer le flux" }
                         faux.changer(droit = false, signaler = false)
-                        check(withTimeoutOrNull(5_000) {
-                            attendre { service.session.value == null && service.sessionSuspendue.value }
-                        } != null) { "L’aperçu hors ligne doit expirer" }
-                        check(stockage.lire() != null && !service.peut(Droit.STUDIO_RESERVER))
+                        check(stockage.lire() != null && service.peut(Droit.STUDIO_RESERVER))
                         mesurer("reseau revenu") {
                             reseau.value = true
                             service.session.first { it != null && Droit.STUDIO_RESERVER !in it.droits }
@@ -141,7 +151,6 @@ class SessionVivanteTest {
                             faux.changer(actif = false)
                             service.session.first { it == null }
                         }
-                        check(!service.sessionSuspendue.value)
                         check(stockage.lire() == null && !service.peut(Droit.STUDIO_RESERVER))
                         check(faux.requetesIncorrectes.get() == 0)
                     } finally {
@@ -151,6 +160,61 @@ class SessionVivanteTest {
             } finally {
                 service.fermerTransport()
             }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun dixMinutesHorsLigne() = runTest {
+        val projection = """{"personne":{"identifiant":"temoin"},"chemins":["/studio"],"menu":""" +
+            """[{"titre":"Studio","chemin":"/studio","actions":["reserver"]}]}"""
+        val entree = "{\"jeton\":\"$SECRET\"," + projection.removePrefix("{")
+        val media = headersOf(HttpHeaders.ContentType, "application/json")
+        var lectures = 0
+        var statut = HttpStatusCode.ServiceUnavailable
+        val moteur = MockEngine(MockEngineConfig().apply {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler { requete ->
+                when {
+                    requete.method == HttpMethod.Post -> respond(entree, HttpStatusCode.OK, media)
+                    requete.url.encodedPath == "/session-courante" -> {
+                        lectures++
+                        respond(projection.replace("\"reserver\"", "\"lire\""), statut, media)
+                    }
+                    else -> respond("", HttpStatusCode.ServiceUnavailable)
+                }
+            }
+        })
+        val stockage = Memoire()
+        val initial = Service.raccorder(moteur, emptyMap(), stockage)
+        try {
+            check(initial.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes)
+            val session = initial.session.value
+            check(initial.actualiserSession() is ResultatAppel.Refus)
+            check(initial.session.value === session)
+        } finally {
+            initial.fermerTransport()
+        }
+        val repris = Service.raccorder(moteur, emptyMap(), stockage)
+        val reseau = MutableStateFlow(false)
+        val suivi = launch { repris.suivreSession(reseau) }
+        try {
+            val apercu = checkNotNull(repris.session.value)
+            check(repris.peut(Droit.STUDIO_RESERVER))
+            advanceTimeBy(600_000)
+            runCurrent()
+            check(repris.session.value === apercu && repris.peut(Droit.STUDIO_RESERVER)) {
+                "La projection et le droit doivent rester après dix minutes hors ligne"
+            }
+            check(lectures == 1)
+            statut = HttpStatusCode.OK
+            reseau.value = true
+            repris.session.first { it != null && Droit.STUDIO_RESERVER !in it.droits }
+            check(!repris.peut(Droit.STUDIO_RESERVER))
+        } finally {
+            suivi.cancelAndJoin()
+            repris.fermerTransport()
+            moteur.close()
         }
     }
 

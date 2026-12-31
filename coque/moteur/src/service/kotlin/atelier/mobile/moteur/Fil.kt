@@ -15,25 +15,22 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.ParametersBuilder
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentType
+import io.ktor.util.AttributeKey
 import io.ktor.utils.io.toByteArray
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+
+private val operationAtelier = AttributeKey<String>("atelier.operation")
 
 internal class Fil<P, D>(
     moteur: HttpClientEngine,
@@ -53,53 +50,29 @@ internal class Fil<P, D>(
     private var connexion = conservation?.lire()
     private val vue = MutableStateFlow(connexion?.vue)
     private val generationConnectee = MutableStateFlow(if (connexion != null) 0L else null)
-    private val limite = MutableStateFlow(connexion?.let { echeance(1) })
     private val relecture = Mutex()
     private val suivi = intervalle?.let { SuiviSession(http, it, generationConnectee, ::jetonPour) }
     private val progression = MutableStateFlow<EtapeConnexion?>(null)
-    private val suspendue = MutableStateFlow(false)
     val session = vue.asStateFlow()
     val etape = progression.asStateFlow()
-    val sessionSuspendue = suspendue.asStateFlow()
     private var defi: Defi? = null
     private var generation = 0L
 
     val connecte get() = generationConnectee.value != null
 
-    fun peut(droit: D) = progression.value == null && limite.value?.hasPassedNow() != true &&
+    fun peut(droit: D) = progression.value == null &&
         vue.value?.autorise(setOf(droit)) == true
 
-    fun permetPage(chemin: String, requis: Set<D>) =
-        progression.value == null && limite.value?.hasPassedNow() != true &&
-            vue.value?.permetPage(chemin, requis) == true
+    fun permetPage(chemin: String, requis: Set<D>) = progression.value == null &&
+        vue.value?.permetPage(chemin, requis) == true
 
     suspend fun <T> actualiser(lire: suspend () -> T): T = relecture.withLock { lire() }
 
     suspend fun suivre(reseaux: Flow<Boolean>, signal: String?, lire: suspend () -> Unit) =
-        coroutineScope {
-            val cycle = requireNotNull(suivi)
-            launch {
-                limite.collectLatest { expire ->
-                    if (expire != null) {
-                        delay(-expire.elapsedNow())
-                        verrou.withLock {
-                            if (limite.value == expire) {
-                                suspendue.value = true
-                                vue.value = null
-                            }
-                        }
-                    }
-                }
-            }
-            cycle.suivre(reseaux, signal, lire)
-        }
+        requireNotNull(suivi).suivre(reseaux, signal, lire)
 
     private suspend fun jetonPour(id: Long): String? = verrou.withLock {
         connexion?.jeton.takeIf { generation == id }
-    }
-
-    private fun echeance(periodes: Int) = intervalle?.let {
-        TimeSource.Monotonic.markNow() + (it * periodes).seconds
     }
 
     fun fermer() = http.close()
@@ -127,9 +100,7 @@ internal class Fil<P, D>(
         if (!memeSession) generation++
         progression.value =
             attente?.vue ?: nouvelle?.etapes?.firstOrNull()?.let(EtapeConnexion::Obligation)
-        limite.value = nouvelle?.let { echeance(2) }
         vue.value = nouvelle?.vue
-        suspendue.value = false
         generationConnectee.value = generation.takeIf { nouvelle != null }
     }
 
@@ -139,6 +110,7 @@ internal class Fil<P, D>(
         }.await()
 
     suspend fun <T, M> appel(
+        operation: String,
         verbe: String,
         chemin: () -> String,
         requis: Set<D>?,
@@ -169,9 +141,7 @@ internal class Fil<P, D>(
             if (requis != null) {
                 if (avant == null) return ResultatAppel.SessionFermee
                 val etapeCourante = avant.etapes.firstOrNull()
-                if (!fermer && !action.actualisation &&
-                    (etapeCourante != action.etape || limite.value?.hasPassedNow() == true)
-                ) {
+                if (!fermer && !action.actualisation && etapeCourante != action.etape) {
                     return ResultatAppel.SessionFermee
                 }
                 if (!avant.vue.autorise(requis)) {
@@ -194,6 +164,7 @@ internal class Fil<P, D>(
             val (query, corps) = preparer(reference)
             try {
                 http.prepareRequest(destination) {
+                    attributes.put(operationAtelier, operation)
                     method = HttpMethod.parse(verbe)
                     envoi?.let { bearerAuth(it.jeton) }
                     if (validateur != null) header(HttpHeaders.IfNoneMatch, validateur)
@@ -279,12 +250,6 @@ internal class Fil<P, D>(
                 val lue = reponse
                 val ouverture = lue?.ouverture
                 when {
-                    statut == 304 -> {
-                        limite.value = echeance(2)
-                        vue.value = connexion?.vue
-                        suspendue.value = false
-                    }
-
                     ouverture != null && action.actualisation -> remplacer(
                         Connexion(
                             ouverture.jeton,

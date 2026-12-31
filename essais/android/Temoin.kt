@@ -23,7 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-class ActivitePrincipale : ComponentActivity() {
+class ActiviteRaccord : ComponentActivity() {
     private val ecran = CoroutineScope(Dispatchers.Main)
     private lateinit var texte: TextView
     private lateinit var service: Service

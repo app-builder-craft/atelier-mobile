@@ -90,7 +90,7 @@ jobs:
           "$outils" --sdk_root="$ANDROID_HOME" --channel=0 --install emulator "system-images;android-$VERSION_ANDROID;google_apis;x86_64"
           test -s "$ANDROID_HOME/$M3B_IMAGE/source.properties"
           "$ANDROID_HOME/emulator/emulator" -accel-check
-      - name: Essayer le raccord Android
+      - name: Essayer le raccord Android et le parcours Compose
         id: parcours
         run: |
           secondes=$((FIN_PARCOURS_ANDROID - $(date +%s)))
@@ -98,8 +98,11 @@ jobs:
             echo "Délai épuisé avant le parcours Android." >&2
             exit 1
           fi
+          temoin="$RUNNER_TEMP/temoin-interface.txt"
+          rm -f -- "$temoin"
           TMPDIR="$RUNNER_TEMP" timeout --foreground --kill-after=35s "${secondes}s" ./essais/android/verifier \
-            --relancer-demarrage --diagnostics "$RUNNER_TEMP/diagnostics-android"
+            --relancer-demarrage --diagnostics "$RUNNER_TEMP/diagnostics-android" --temoin-interface "$temoin"
+          test -s "$temoin" || { echo "Le témoin Compose n’a pas produit de résultat." >&2; exit 1; }
       - name: Conserver les diagnostics Android
         if: ${{ failure() && steps.parcours.outcome == 'failure' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -116,24 +119,32 @@ jobs:
       - *checkout
       - *java
       - *sdk
-      - name: Essayer le service Luth
-        run: ./essais/luth/verifier
       - name: Construire et essayer les aides sur la JVM
         run: TMPDIR="$RUNNER_TEMP" ./essais/interface/verifier
 
+  evolution:
+    name: Évolution de l’application
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - *checkout
+      - run: ./essais/evolution/verifier
+      - run: ./essais/luth/verifier
+
   verify:
     name: verify
-    needs: [coque, moteur, android, dessiner]
+    needs: [coque, moteur, android, dessiner, evolution]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
-      - name: Exiger la réussite des quatre tâches
+      - name: Exiger la réussite des contrôles
         env:
           COQUE: ${{ needs.coque.result }}
           MOTEUR: ${{ needs.moteur.result }}
           ANDROID: ${{ needs.android.result }}
           DESSINER: ${{ needs.dessiner.result }}
+          EVOLUTION: ${{ needs.evolution.result }}
         run: |
-          printf 'Coque et frontière : %s\nMoteur : %s\nAndroid : %s\nDessiner : %s\n' "$COQUE" "$MOTEUR" "$ANDROID" "$DESSINER"
-          [[ "$COQUE" == success && "$MOTEUR" == success && "$ANDROID" == success && "$DESSINER" == success ]]
+          printf 'Coque et frontière : %s\nMoteur : %s\nAndroid : %s\nDessiner : %s\nÉvolution : %s\n' "$COQUE" "$MOTEUR" "$ANDROID" "$DESSINER" "$EVOLUTION"
+          [[ "$COQUE" == success && "$MOTEUR" == success && "$ANDROID" == success && "$DESSINER" == success && "$EVOLUTION" == success ]]

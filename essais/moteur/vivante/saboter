@@ -25,8 +25,11 @@ variantes = [
      "changementsEtReprises", "Le minuteur doit relire avec un flux sain"),
     ("Refus", "Fil.kt", "if (statut == 403 && envoi != null && !action.actualisation) suivi?.demander()", "Unit",
      "changementsEtReprises", "Le 403 doit déclencher une relecture"),
-    ("Peremption", "Fil.kt", "suspendue.value = true", "suspendue.value = false",
-     "changementsEtReprises", "L’aperçu hors ligne doit expirer"),
+    ("Peremption", "Fil.kt", "requireNotNull(suivi).suivre(reseaux, signal, lire)",
+     "kotlinx.coroutines.coroutineScope {\n"
+     "            launch { kotlinx.coroutines.delay(10_000); vue.value = null }\n"
+     "            requireNotNull(suivi).suivre(reseaux, signal, lire)\n        }",
+     "dixMinutesHorsLigne", "La projection et le droit doivent rester après dix minutes hors ligne"),
     ("Concurrence", "Fil.kt", "relecture.withLock { lire() }", "lire()",
      "relecturesSerialisees", "Une seule relecture doit partir à la fois"),
     ("Identite", "Fil.kt", "ouverture != null -> remplacer(ouverture)",
@@ -47,6 +50,8 @@ for nom, fichier, avant, apres, test, message in variantes:
         if original.name == fichier:
             assert avant in contenu, fichier
             contenu = contenu.replace(avant, apres)
+        if nom == "Peremption" and original.name == fichier:
+            contenu = contenu.replace("import kotlinx.coroutines.async", "import kotlinx.coroutines.async\nimport kotlinx.coroutines.launch")
         (dossier / original.name).write_text(contenu.replace("atelier.mobile.moteur", paquet))
     (dossier / "Banc.kt").write_text(
         banc.replace("atelier.mobile.moteur", paquet).replace("    @Test\n", "")

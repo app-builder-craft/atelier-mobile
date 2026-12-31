@@ -17,9 +17,14 @@ private var service: Service? = null
 private val verrou = Any()
 private val cycle = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+/** Un hôte peut fournir le client à utiliser pour cette application. */
+interface FournisseurService {
+    val service: Service?
+}
+
 /** Fournit le service commun et charge son aperçu local avant le premier écran. */
 suspend fun Context.obtenirService(): Service = withContext(Dispatchers.IO) {
-    synchronized(verrou) {
+    (applicationContext as? FournisseurService)?.service ?: synchronized(verrou) {
         service ?: applicationContext.creerService().also { cree ->
             service = cree
             applicationContext.suivre(cree)

@@ -9,6 +9,7 @@ kotlin {
 
 dependencies {
     implementation(libs.serialization.json)
+    implementation("org.ow2.asm:asm:9.11.1")
 }
 
 gradlePlugin {

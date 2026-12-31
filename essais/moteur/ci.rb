@@ -47,6 +47,13 @@ Dir.mktmpdir do |repertoire|
     File.write('essais/android/verifier', <<~BASH)
       #!/usr/bin/env bash
       echo appel >> appels
+      while (( $# )); do
+        if [[ $1 == --temoin-interface && $TEMOIN == presente ]]; then
+          printf '%s\n' 'accueilApresRecreation' > "$2"
+          break
+        fi
+        shift
+      done
       exit "$STATUT"
     BASH
     File.chmod(0o755, 'essais/android/verifier')
@@ -54,6 +61,7 @@ Dir.mktmpdir do |repertoire|
     environnement = {
       'RUNNER_TEMP' => repertoire,
       'FIN_PARCOURS_ANDROID' => (Time.now.to_i + 60).to_s,
+      'TEMOIN' => 'presente',
     }
     %w[0 1].each do |statut|
       resultat = system(environnement.merge('STATUT' => statut),
@@ -64,7 +72,14 @@ Dir.mktmpdir do |repertoire|
               'bash', '-eo', 'pipefail', '-c', controle, out: File::NULL, err: File::NULL)
       raise 'Un parcours sans temps restant passe'
     end
-    raise 'Le parcours est sauté ou rejoué par le workflow' unless File.readlines('appels').size == 2
+    saute = environnement.merge('STATUT' => '0', 'TEMOIN' => 'sautee')
+    jouer = ->(env, commande) { system(env, 'bash', '-eo', 'pipefail', '-c', commande, out: File::NULL) }
+    raise 'Un témoin Compose sauté passe' if jouer.call(saute, controle)
+    sabotage = controle.sub('test -s "$temoin"', 'true')
+    raise 'Sabotage du témoin Compose non détecté' unless jouer.call(saute, sabotage)
+    sans_temoin = controle.sub('--temoin-interface "$temoin"', '')
+    raise 'L’option du témoin Compose est facultative en CI' if jouer.call(environnement.merge('STATUT' => '0'), sans_temoin)
+    raise 'Le parcours est sauté ou rejoué par le workflow' unless File.readlines('appels').size == 5
   end
 end
 puts 'VERT verify et matrice Android, sabotages détectés'

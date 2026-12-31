@@ -10,6 +10,7 @@ from zipfile import ZipFile
 ESSAI = Path(__file__).resolve().parent
 ATELIER = ESSAI.parent.parent
 PAQUET = "example.temoin.android"
+INTERFACE_UI = "java/atelier/mobile/interfaceui"
 
 
 def lancer(*args, delai=30, **kw):
@@ -36,8 +37,13 @@ def certificats(travail):
 def preparer(travail, ca, port_tls):
     projet = travail / "coque"
     lancer(ATELIER / "creer.sh", "Moteur Android témoin", PAQUET, projet)
-    shutil.copy(ESSAI / "Temoin.kt",
-                projet / "interface/src/main/java/atelier/mobile/interfaceui/ActivitePrincipale.kt")
+    sources = projet / "interface/src/main" / INTERFACE_UI
+    (sources / "ActivitePrincipale.kt").unlink()
+    shutil.copy(ESSAI / "Temoin.kt", sources / "ActiviteRaccord.kt")
+    manifeste = projet / "interface/src/main/AndroidManifest.xml"
+    manifeste.write_text(manifeste.read_text().replace(
+        ".ActivitePrincipale", ".ActiviteRaccord",
+    ))
     shutil.copy(ESSAI / "Sondes.kt", projet / "moteur-android/src/service/kotlin/atelier/mobile/android/")
     port = ESSAI.parent / "moteur/port"
     contrat = json.loads((port / "contrats/port.json").read_text())
@@ -78,7 +84,24 @@ def preparer(travail, ca, port_tls):
     return projet, session
 
 
-def compiler(travail, projet, session, port_http, sdk):
+def monter_temoin_interface(projet):
+    debug = projet / "interface/src/debug"
+    sources = debug / INTERFACE_UI
+    sources.mkdir(parents=True, exist_ok=True)
+    modele = ATELIER / "coque/interface/src/main" / INTERFACE_UI
+    shutil.copy(modele / "ActivitePrincipale.kt", sources)
+    (debug / "AndroidManifest.xml").write_text(
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        '    <application><activity android:name=".ActivitePrincipale" android:exported="false"'
+        ' android:theme="@style/Theme.Coque.Demarrage" /></application>\n'
+        '</manifest>\n',
+    )
+    essais = projet / "interface/src/essais/kotlin/atelier/mobile/interfaceui"
+    essais.mkdir(parents=True)
+    shutil.copy(ESSAI.parent / "interface/ParcoursTemoinTest.kt", essais)
+
+
+def compiler(travail, projet, session, port_http, sdk, avec_temoin_interface=False):
     debut = time.monotonic()
     mode = session["stockage"]
     (projet / "moteur/session.json").write_text(json.dumps(session))
@@ -87,6 +110,9 @@ def compiler(travail, projet, session, port_http, sdk):
         ":interface:testDebugUnitTest", ":interface:testReleaseUnitTest",
         ":interface:assembleDebug", ":interface:assembleRelease",
     ]
+    if avec_temoin_interface:
+        monter_temoin_interface(projet)
+        arguments.append(":interface:assembleDebugAndroidTest")
     if os.getenv("M3B_HORS_LIGNE") == "1":
         arguments.append("--offline")
     with journal.open("w") as log:

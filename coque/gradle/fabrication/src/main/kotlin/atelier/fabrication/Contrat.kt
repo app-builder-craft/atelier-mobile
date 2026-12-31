@@ -69,6 +69,11 @@ internal class Contrat(
             "sorte ou version du contrat non prise en charge"
         }
     }
+    val proprietaireJvm = "atelier/mobile/moteur/" +
+        if (multiple) "$identifiant/Client" else "Service"
+    val appels = linkedMapOf<String, String>()
+    val reponsesEssai = mutableListOf<String>()
+
     val id = doc.obj("contract").txt("id")
     var session: Session? = null
     lateinit var droits: Map<String, String>
@@ -76,12 +81,14 @@ internal class Contrat(
     val base = contexte("adresse du service ${service.txt("id")}") {
         require("runtime_binding" !in service) { "adresse dynamique non prise en charge" }
         val url = URI(service.liste("base_urls").single().txt("url"))
+        val protocoleValide = url.scheme == "https" ||
+            (url.scheme == "http" && url.host in setOf("localhost", "127.0.0.1"))
         require(
-            url.scheme == "https" && url.host != null && url.rawUserInfo == null &&
+            protocoleValide && url.host != null && url.rawUserInfo == null &&
                 url.rawQuery == null && url.rawFragment == null &&
                 cheminValide(url.rawPath.ifEmpty { "/" })
         ) {
-            "une seule adresse HTTPS canonique est requise"
+            "une seule adresse HTTPS canonique est requise, sauf en boucle locale"
         }
         url.toASCIIString().trimEnd('/')
     }
@@ -162,7 +169,7 @@ internal class Contrat(
                         "text/event-stream"
                 }
             ) {
-                avertir("Opération écartée : $id — signal sans liaison x-session-refresh")
+                avertir("Opération écartée : $id — signal sans liaison session_refresh")
                 return@mapNotNull null
             }
             try {
@@ -278,7 +285,6 @@ internal fun service(session: Session?, clients: List<Contrat>): String {
         |    private val fil = Fil<$sujet, Droit>(moteur, $conservation$parametreFil)
         |    val session: StateFlow<SessionActive<$sujet, Droit>?> = fil.session
         |    val etape: StateFlow<EtapeConnexion?> = fil.etape
-        |    val sessionSuspendue: StateFlow<Boolean> = fil.sessionSuspendue
         |    fun peut(droit: Droit): Boolean = fil.peut(droit)
         |    fun permetPage(chemin: String, vararg droits: Droit): Boolean = fil.permetPage(chemin, droits.toSet())
         |    suspend fun fermerSession() = fil.oublier()

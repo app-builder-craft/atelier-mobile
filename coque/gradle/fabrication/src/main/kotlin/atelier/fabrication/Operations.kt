@@ -22,8 +22,7 @@ internal fun Contrat.operation(op: JsonObject): String {
                 "actualiserSession",
                 "reprendreSession",
                 "suivreSession",
-                "sessionVivante",
-                "sessionSuspendue"
+                "sessionVivante"
             )
     ) {
         "nom réservé : $id"
@@ -257,9 +256,17 @@ internal fun Contrat.operation(op: JsonObject): String {
         succes.size -> "corpsSucces = { false }, "
         else -> "corpsSucces = { it !in setOf(${sansCorps.joinToString()}) }, "
     }
+    val verbe = op.txt("method")
+    val cle = "$identifiant:$id"
+    val reponses = succes.mapIndexed { index, rep ->
+        reponseEssai(fonction, cle, rep, index, succes.size)
+    }
+    reponsesEssai.addAll(reponses)
+    appels["$proprietaireJvm ${fonction.trim('`')}"] = "$cle\t" +
+        if (verbe in setOf("GET", "HEAD", "OPTIONS", "TRACE")) "lecture" else "écriture"
     val sortie = role?.sortie == true
     val appel = """
-        |fil.appel(${q(op.txt("method"))}, { $cheminKotlin }, $droit, $sortie,
+        |fil.appel(${q(cle)}, ${q(verbe)}, { $cheminKotlin }, $droit, $sortie,
         |    Motif.SansMotif, $motiver, adresse = $adresse, $action$corpsSucces$preparation
         |) $resultat
     """.trimMargin()
@@ -345,7 +352,7 @@ private fun Contrat.motiver(id: String, responses: List<JsonObject>): String {
 
 internal fun JsonObject.option(cle: String) = if (cle in this) txt(cle) else null
 
-private fun String.estJson() = this == "application/json" || endsWith("+json")
+internal fun String.estJson() = this == "application/json" || endsWith("+json")
 
 internal fun Contrat.dereferencer(ref: JsonObject): JsonObject {
     if (ref.txt("kind") != "model") return ref
