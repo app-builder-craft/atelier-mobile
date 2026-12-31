@@ -46,6 +46,17 @@ printf 'à supprimer\n' > "$atelier/coque/moteur/supprime"
 printf 'mode=origine\n\nversion=1\n' > "$atelier/coque/interface/build.gradle.kts"
 commiter "$atelier" 'Version origine'
 origine=$(git -C "$atelier" rev-parse HEAD)
+mkdir "$travail/sans-git"
+if "$atelier/mettre-a-jour" "$travail/sans-git" > "$sortie" 2>&1 ||
+    ! grep -Fq 'dans un dépôt Git' "$sortie"; then
+    cat "$sortie"
+    exit 1
+fi
+if "$atelier/mettre-a-jour" "$atelier/coque" > "$sortie" 2>&1 ||
+    ! grep -Fq 'dépôt distinct' "$sortie"; then
+    cat "$sortie"
+    exit 1
+fi
 cp -R "$atelier/coque" "$app"
 mkdir -p "$app/interface/src"
 printf 'écran applicatif\n' > "$app/interface/src/Ecran.kt"
@@ -57,6 +68,11 @@ refus 'Révision d’origine absente' --appliquer
 printf '%s\n' 0000000000000000000000000000000000000000 > "$app/.atelier-revision"
 commiter "$racine" 'Provenance erronée'
 refus 'Révision d’origine inconnue' --appliquer
+arbre=$(git -C "$atelier" rev-parse "$origine^{tree}")
+hors_historique=$(git -C "$atelier" commit-tree "$arbre" -m 'Coque hors historique')
+printf '%s\n' "$hors_historique" > "$app/.atelier-revision"
+commiter "$racine" 'Provenance hors historique'
+refus 'hors de l’historique' --appliquer
 printf '%s\n' "$origine" > "$app/.atelier-revision"
 commiter "$racine" 'Provenance vérifiée'
 depart=$(git_app rev-parse HEAD)
