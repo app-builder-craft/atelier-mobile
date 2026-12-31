@@ -122,12 +122,6 @@ internal class Contrat(
         }
         val fonctions = operations.keys.groupBy(::membre).values.filter { it.size > 1 }
         require(fonctions.isEmpty()) { "collision des opérations : $fonctions" }
-        val noms = modeles.keys.map(::nom)
-        require(
-            noms.distinct().size == noms.size && noms.none {
-                it in nomsReserves || it.startsWith("SerieOptionnelle")
-            }
-        ) { "collision des modèles : $noms" }
     }
 
     private val sourcesModeles = mutableMapOf<String, String>()
@@ -186,6 +180,12 @@ internal class Contrat(
             }
         }
         val projection = session?.takeIf { it.proprietaire === this }?.source().orEmpty()
+        val noms = utilises.map(::nom)
+        require(
+            noms.toSet().size == noms.size && noms.none {
+                it in nomsReserves || it.startsWith("SerieOptionnelle")
+            }
+        ) { "collision des modèles : $noms" }
         val classes = utilises.map(::sourceModele) + optionnelles.values
         avertir("Moteur $identifiant : ${fonctions.size}/${operations.size} opérations fabriquées")
         val sujet = session?.sujet ?: "Nothing"
