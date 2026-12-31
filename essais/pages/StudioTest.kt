@@ -1,5 +1,6 @@
 package atelier.mobile.pages
 
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -14,7 +15,7 @@ class StudioTest {
         assertEquals("annonce", lire("annonce").surface)
         val page = lire("reservation")
         assertEquals(Champ.Texte, page.champs.getValue("/creneau"))
-        assertEquals("nord-proche", page.donnees.getValue("/creneau").content)
+        assertEquals("nord-proche", page.donnees.getValue("/creneau").jsonPrimitive.content)
         assertEquals(Geste("reserver", mapOf("creneau" to "/creneau")), page.gestes.getValue("envoyer"))
     }
 }

@@ -13,42 +13,46 @@ PAQUET = Path("kotlin/atelier/mobile/pages")
 # ou une sélection vide de tests ne vaut jamais une borne éprouvée.
 MUTATIONS = [
     ("Version", "versionEtCatalogue",
-     'require(version == "v0.9" || version == "v0.9.1")', "Unit"),
+     ('require(version == "v0.9" || version == "v0.9.1")', "Unit")),
     ("Catalogue", "versionEtCatalogue",
-     "catalogue == CATALOGUE", "catalogue.isNotBlank()"),
+     ("catalogue == CATALOGUE", "catalogue.isNotBlank()")),
     ("Surface", "surfaceUniqueEtModeleNonSynchronise",
-     'require(composants.texte("surfaceId") == surface)', "Unit"),
+     ('require(miseAJour.texte("surfaceId") == surface)', "Unit")),
     ("Cles", "clesSansAmbiguite",
-     "require(requireNotNull(piles.last()).add(cle))", "piles.last()?.add(cle)"),
+     ("require(requireNotNull(piles.last()).add(cle))", "piles.last()?.add(cle)")),
     ("Texte", "textesBornes",
-     "primitif.isString && primitif.content.length <= MAX_TEXTE", "primitif.isString"),
+     ("it.isString && it.content.length <= MAX_TEXTE", "it.isString")),
     ("Largeur", "largeurBornee",
-     "noeuds.size in 1..MAX_COMPOSANTS", "noeuds.isNotEmpty()"),
+     ("require(noeuds.size in 1..MAX_COMPOSANTS)", "Unit"),
+     ("if (actif) require(++vues <= MAX_COMPOSANTS)", "Unit")),
     ("ProfondeurGraphe", "profondeurDuGraphe",
-     "profondeur <= MAX_PROFONDEUR && visites.add(id)", "visites.add(id)"),
+     ("profondeur <= MAX_PROFONDEUR && visitesParInstance.add(instance)", "visitesParInstance.add(instance)")),
     ("ProfondeurJson", "profondeurJsonAvantParseur",
-     "require(piles.size < MAX_JSON)", "Unit"),
-    ("Expansion", "pasDeCycleNiDeMultiplication",
-     "require(profondeur <= MAX_PROFONDEUR && visites.add(id))",
-     "require(profondeur <= MAX_PROFONDEUR); visites.add(id)"),
-    ("Ressources", "aucuneRessourceNiEffetAutomatique",
-     '"Icon" -> setOf("name")', '"Icon" -> setOf("name"); "Image" -> setOf("url")'),
-    ("Auto", "aucuneRessourceNiEffetAutomatique",
-     "require(noeud.keys.all { it in permises || it in propres })",
-     'require(noeud.keys.all { it in permises || it in propres || it == "onLoad" })'),
-    ("Gabarits", "pasDeGabarits", 'val enfants = noeud.getValue("children").tableau()',
-     'val contenu = noeud.getValue("children")\n'
-     '                val enfants = if (contenu is JsonObject) '
-     'JsonArray(listOf(contenu.getValue("componentId"))) else contenu.tableau()'),
+     ("require(piles.size < MAX_JSON)", "Unit")),
+    ("Expansion", "memesDocumentsQueLaPublication",
+     ("if (actif) require(++vues <= MAX_COMPOSANTS)", "Unit")),
+    ("Ressources", "memesDocumentsQueLaPublication",
+     ('require(cheminImage(url))', "Unit")),
+    ("Gabarits", "memesDocumentsQueLaPublication",
+     ('elements.size <= limite("elements") &&', ""),
+     ('require(v.size <= limite("elements"))', "Unit")),
     ("Liste", "listeEnRacine",
-     'if (type == "List") require(profondeur == 1)', "Unit"),
+     ('require(type != "List" || profondeur == 1)', "Unit")),
     ("Fonctions", "aucuneRessourceNiEffetAutomatique",
-     ' && appel.texte("call") == "openUrl"', ""),
+     ('appel.texte("call") == "openUrl" &&', "")),
     ("Navigation", "navigationRelativeEtCanonique",
-     'args.keys == setOf("url") && cheminLocal(destination)', 'args.keys == setOf("url")'),
-    ("Calcul", "calculEtLiaisonsBornes",
-     '"TextField", "CheckBox" -> setOf("label", "value", "variant")',
-     '"TextField", "CheckBox" -> setOf("label", "value", "variant", "validationRegexp")'),
+     (' && cheminLocal(destination)', "")),
+    ("Regex", "memesDocumentsQueLaPublication",
+     ('val nom = condition.texte("call")',
+      'val nom = condition.texte("call")\n                    if (nom == "regex") return@map regle')),
+    ("Controles", "memesDocumentsQueLaPublication",
+     ('require(regles.size <= limite("controles"))', "Unit")),
+    ("Onglets", "memesDocumentsQueLaPublication",
+     ('require(onglets.size in 1..limite("onglets"))', "Unit")),
+    ("Images", "memesDocumentsQueLaPublication",
+     ('if (actif) require(++images <= limite("images"))', "Unit")),
+    ("Choix", "memesDocumentsQueLaPublication",
+     ('require(options.size in 1..limite("choix"))', "Unit")),
 ]
 
 
@@ -67,7 +71,15 @@ TRANSPORT = [
 ]
 
 
-def verifier(projet, module, tache, nom_test, attendus):
+IMAGES = [
+    ("OctetsImage", 'in 33..limite("octetsImage")', ">= 33"),
+    ("DimensionImage", 'largeur in 1..limite("dimensionImage") && hauteur in 1..limite("dimensionImage")',
+     'largeur > 0 && hauteur > 0'),
+    ("PixelsImage", 'largeur.toLong() * hauteur <= limite("pixelsImage")', 'true'),
+]
+
+
+def verifier(projet, module, tache, attendus):
     arguments = [partie for classe, test in sorted(attendus)
                  for partie in ("--tests", f"{classe}.{test}")]
     retour = subprocess.run([
@@ -75,7 +87,10 @@ def verifier(projet, module, tache, nom_test, attendus):
     ], cwd=projet, timeout=480)
     rapports = projet / module / "build/test-results" / tache
     executes, rouges = set(), set()
-    for xml in rapports.glob(f"TEST-*.{nom_test}.xml"):
+    for classe in {classe for classe, _ in attendus}:
+        xml = rapports / f"TEST-{classe}.xml"
+        if not xml.is_file():
+            continue
         for cas in ElementTree.parse(xml).iter("testcase"):
             cle = (cas.attrib["classname"], cas.attrib["name"])
             executes.add(cle)
@@ -108,7 +123,7 @@ def transport(projet):
                 texte = texte.replace(ancien, mutant)
             (dossier / cle).write_text(texte.replace("atelier.mobile.moteur", paquet))
         attendus.add((f"{paquet}.PilotePages", test))
-    verifier(projet, "moteur", "test", "PilotePages", attendus)
+    verifier(projet, "moteur", "test", attendus)
 
 
 def main():
@@ -118,19 +133,36 @@ def main():
         main = (projet / LECTEUR / "main" / PAQUET / "Document.kt").read_text()
         tests = (projet / LECTEUR / "test" / PAQUET / "DocumentTest.kt").read_text()
         attendus = set()
-        for nom, test, ancien, mutant in MUTATIONS:
-            assert main.count(ancien) == 1, nom
+        for nom, test, *remplacements in MUTATIONS:
+            source = main
+            for ancien, mutant in remplacements:
+                assert source.count(ancien) == 1, nom
+                source = source.replace(ancien, mutant)
             paquet = f"atelier.mobile.pages.sabotage{nom}"
             dossier = projet / LECTEUR / "test" / PAQUET / f"sabotage{nom}"
             dossier.mkdir()
             (dossier / "Document.kt").write_text(
-                main.replace(ancien, mutant).replace("package atelier.mobile.pages", f"package {paquet}")
+                source.replace("package atelier.mobile.pages", f"package {paquet}")
             )
             (dossier / "DocumentTest.kt").write_text(
                 tests.replace("package atelier.mobile.pages", f"package {paquet}")
             )
             attendus.add((f"{paquet}.DocumentTest", test))
-        verifier(projet, "pages-a2ui", "testDebugUnitTest", "DocumentTest", attendus)
+        image = (projet / LECTEUR / "main" / PAQUET / "ImageBornee.kt").read_text()
+        test_image = (projet / LECTEUR / "test" / PAQUET / "CatalogueTest.kt").read_text()
+        for nom, ancien, mutant in IMAGES:
+            assert image.count(ancien) == 1, nom
+            paquet = f"atelier.mobile.pages.sabotage{nom}"
+            dossier = projet / LECTEUR / "test" / PAQUET / f"sabotage{nom}"
+            dossier.mkdir()
+            (dossier / "ImageBornee.kt").write_text(image.replace(ancien, mutant).replace(
+                "package atelier.mobile.pages",
+                f"package {paquet}\n\nimport atelier.mobile.pages.cheminImage\nimport atelier.mobile.pages.limite"))
+            (dossier / "CatalogueTest.kt").write_text(test_image.replace(
+                "package atelier.mobile.pages",
+                f"package {paquet}\n\nimport atelier.mobile.pages.lireDocument\nimport atelier.mobile.pages.message"))
+            attendus.add((f"{paquet}.CatalogueTest", "lesImagesOntLesMemesBornesQueLaPublication"))
+        verifier(projet, "pages-a2ui", "testDebugUnitTest", attendus)
         transport(projet)
 
 

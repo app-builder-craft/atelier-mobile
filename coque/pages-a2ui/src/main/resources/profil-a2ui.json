@@ -1,0 +1,381 @@
+{
+  "source": "0523d604ac3b235a2e8a8d373613b3c87caf1b08",
+  "catalogue": "https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json",
+  "limites": {
+    "octets": 131072,
+    "publication": 16384,
+    "texte": 2048,
+    "noeuds": 128,
+    "profondeur": 16,
+    "json": 24,
+    "messages": 3,
+    "donnees": 128,
+    "segments": 8,
+    "chemin": 256,
+    "contexte": 16,
+    "elements": 24,
+    "choix": 24,
+    "onglets": 8,
+    "controles": 4,
+    "images": 4,
+    "octetsImage": 262144,
+    "dimensionImage": 2048,
+    "pixelsImage": 2097152,
+    "nombre": 1000000000,
+    "titre": 120
+  },
+  "controles": [
+    "required",
+    "length",
+    "numeric",
+    "email"
+  ],
+  "image": "/pages/images/[A-Za-z0-9_-]{1,64}\\.png",
+  "composants": {
+    "Text": {
+      "proprietes": [
+        "text",
+        "variant"
+      ],
+      "requises": [
+        "text"
+      ],
+      "options": {
+        "variant": [
+          "h1",
+          "h2",
+          "h3",
+          "h4",
+          "h5",
+          "caption",
+          "body"
+        ]
+      }
+    },
+    "Image": {
+      "proprietes": [
+        "url",
+        "description",
+        "fit",
+        "variant"
+      ],
+      "requises": [
+        "url",
+        "description"
+      ],
+      "options": {
+        "fit": [
+          "contain",
+          "cover",
+          "fill",
+          "none",
+          "scaleDown"
+        ],
+        "variant": [
+          "icon",
+          "avatar",
+          "smallFeature",
+          "mediumFeature",
+          "largeFeature",
+          "header"
+        ]
+      }
+    },
+    "Icon": {
+      "proprietes": [
+        "name"
+      ],
+      "requises": [
+        "name"
+      ],
+      "options": {
+        "name": [
+          "accountCircle",
+          "add",
+          "arrowBack",
+          "arrowForward",
+          "attachFile",
+          "calendarToday",
+          "call",
+          "camera",
+          "check",
+          "close",
+          "delete",
+          "download",
+          "edit",
+          "event",
+          "error",
+          "fastForward",
+          "favorite",
+          "favoriteOff",
+          "folder",
+          "help",
+          "home",
+          "info",
+          "locationOn",
+          "lock",
+          "lockOpen",
+          "mail",
+          "menu",
+          "moreVert",
+          "moreHoriz",
+          "notificationsOff",
+          "notifications",
+          "pause",
+          "payment",
+          "person",
+          "phone",
+          "photo",
+          "play",
+          "print",
+          "refresh",
+          "rewind",
+          "search",
+          "send",
+          "settings",
+          "share",
+          "shoppingCart",
+          "skipNext",
+          "skipPrevious",
+          "star",
+          "starHalf",
+          "starOff",
+          "stop",
+          "upload",
+          "visibility",
+          "visibilityOff",
+          "volumeDown",
+          "volumeMute",
+          "volumeOff",
+          "volumeUp",
+          "warning"
+        ]
+      }
+    },
+    "Row": {
+      "proprietes": [
+        "children",
+        "justify",
+        "align"
+      ],
+      "requises": [
+        "children"
+      ],
+      "options": {
+        "justify": [
+          "center",
+          "end",
+          "spaceAround",
+          "spaceBetween",
+          "spaceEvenly",
+          "start",
+          "stretch"
+        ],
+        "align": [
+          "start",
+          "center",
+          "end",
+          "stretch"
+        ]
+      }
+    },
+    "Column": {
+      "proprietes": [
+        "children",
+        "justify",
+        "align"
+      ],
+      "requises": [
+        "children"
+      ],
+      "options": {
+        "justify": [
+          "start",
+          "center",
+          "end",
+          "spaceBetween",
+          "spaceAround",
+          "spaceEvenly",
+          "stretch"
+        ],
+        "align": [
+          "center",
+          "end",
+          "start",
+          "stretch"
+        ]
+      }
+    },
+    "List": {
+      "proprietes": [
+        "children",
+        "direction",
+        "align"
+      ],
+      "requises": [
+        "children"
+      ],
+      "options": {
+        "direction": [
+          "vertical",
+          "horizontal"
+        ],
+        "align": [
+          "start",
+          "center",
+          "end",
+          "stretch"
+        ]
+      }
+    },
+    "Card": {
+      "proprietes": [
+        "child"
+      ],
+      "requises": [
+        "child"
+      ],
+      "options": {}
+    },
+    "Tabs": {
+      "proprietes": [
+        "tabs"
+      ],
+      "requises": [
+        "tabs"
+      ],
+      "options": {}
+    },
+    "Modal": {
+      "proprietes": [
+        "trigger",
+        "content"
+      ],
+      "requises": [
+        "trigger",
+        "content"
+      ],
+      "options": {}
+    },
+    "Divider": {
+      "proprietes": [
+        "axis"
+      ],
+      "requises": [],
+      "options": {
+        "axis": [
+          "horizontal",
+          "vertical"
+        ]
+      }
+    },
+    "Button": {
+      "proprietes": [
+        "child",
+        "variant",
+        "action",
+        "checks"
+      ],
+      "requises": [
+        "child",
+        "action"
+      ],
+      "options": {
+        "variant": [
+          "default",
+          "primary",
+          "borderless"
+        ]
+      }
+    },
+    "TextField": {
+      "proprietes": [
+        "label",
+        "value",
+        "variant",
+        "checks"
+      ],
+      "requises": [
+        "label",
+        "value"
+      ],
+      "options": {
+        "variant": [
+          "longText",
+          "number",
+          "shortText"
+        ]
+      }
+    },
+    "CheckBox": {
+      "proprietes": [
+        "label",
+        "value",
+        "checks"
+      ],
+      "requises": [
+        "label",
+        "value"
+      ],
+      "options": {}
+    },
+    "ChoicePicker": {
+      "proprietes": [
+        "label",
+        "variant",
+        "options",
+        "value",
+        "displayStyle",
+        "filterable",
+        "checks"
+      ],
+      "requises": [
+        "options",
+        "value"
+      ],
+      "options": {
+        "variant": [
+          "multipleSelection",
+          "mutuallyExclusive"
+        ],
+        "displayStyle": [
+          "checkbox",
+          "chips"
+        ]
+      }
+    },
+    "Slider": {
+      "proprietes": [
+        "label",
+        "min",
+        "max",
+        "value",
+        "checks"
+      ],
+      "requises": [
+        "value",
+        "max"
+      ],
+      "options": {}
+    },
+    "DateTimeInput": {
+      "proprietes": [
+        "value",
+        "enableDate",
+        "enableTime",
+        "min",
+        "max",
+        "label",
+        "checks"
+      ],
+      "requises": [
+        "value"
+      ],
+      "options": {}
+    }
+  },
+  "refus": {
+    "Video": "Flux et lecteur natifs",
+    "AudioPlayer": "Flux, lecteur et cycle de vie natifs"
+  }
+}

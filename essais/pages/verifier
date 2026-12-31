@@ -25,6 +25,7 @@ GRADLE
 
 for rapport in \
     pages-a2ui/build/test-results/testDebugUnitTest/TEST-atelier.mobile.pages.DocumentTest.xml \
+    pages-a2ui/build/test-results/testDebugUnitTest/TEST-atelier.mobile.pages.CatalogueTest.xml \
     pages-a2ui/build/test-results/testDebugUnitTest/TEST-atelier.mobile.pages.StudioTest.xml \
     pages-a2ui/build/test-results/testDebugUnitTest/TEST-atelier.mobile.pages.ActionTest.xml \
     moteur/build/test-results/test/TEST-atelier.mobile.moteur.PilotePages.xml \

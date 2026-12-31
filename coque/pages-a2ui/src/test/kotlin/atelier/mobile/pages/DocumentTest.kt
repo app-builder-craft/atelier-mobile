@@ -1,5 +1,10 @@
 package atelier.mobile.pages
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -44,6 +49,22 @@ class DocumentTest {
 
     private fun refuser(source: String) {
         assertThrows(Exception::class.java) { accepter(source) }
+    }
+
+    @Test
+    fun memesDocumentsQueLaPublication() {
+        val corpus = requireNotNull(javaClass.getResourceAsStream("/catalogue-cas.json"))
+            .bufferedReader().use { Json.parseToJsonElement(it.readText()).jsonObject }
+        for (cas in corpus.getValue("pages").jsonArray) {
+            val exemple = cas.jsonObject
+            val messages = exemple.getValue("messages").toString()
+            val resultat = runCatching { accepter(messages) }
+            assertEquals(
+                exemple.getValue("nom").jsonPrimitive.content,
+                exemple.getValue("accepte").jsonPrimitive.boolean,
+                resultat.isSuccess
+            )
+        }
     }
 
     @Test

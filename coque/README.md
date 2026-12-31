@@ -139,13 +139,31 @@ il a besoin et, si la page ne contient pas de liste, le défilement approprié.
 
 Publie une surface Basic v0.9 ou v0.9.1 par réponse. Envoie `createSurface` en premier, puis
 `updateComponents` et, si nécessaire, `updateDataModel` à la racine, dans l’un ou l’autre ordre.
-Le profil de l’atelier accepte
-Row, Column, List en racine à enfants explicites, Card, Divider, Text, Icon, Button, TextField et CheckBox.
-Les liaisons ciblent des valeurs scalaires absolues. Un bouton émet un événement avec ses
-liaisons, ou appelle `openUrl` avec un chemin littéral du menu. L’enfant du bouton est un
-texte ou une icône. Garde en natif les pages avec une image ou une longue liste issue des données.
-Les médias, les gabarits de liste, les calculs et les expressions régulières sont exclus.
-Budgets par page de 128 Kio décompressés, 128 composants, 16 niveaux de vue et
+Le profil Basic accepte texte, icônes du catalogue, images, lignes, colonnes,
+cartes, séparateurs, listes, onglets, fenêtres, boutons et champs. Les champs
+couvrent le texte, la case, le menu de choix, la date, l’heure et le curseur.
+Les contrôles A2UI `required`, `length`, `numeric` et `email` aident à corriger
+une saisie. Le service valide la saisie et le droit à chaque geste.
+
+Pour une image, publie un PNG sous `/pages/images/nom.png` sur le service du
+contrat avec un texte de remplacement. Le lecteur le demande avec le jeton de
+la page. Il accepte au plus quatre images, de 256 Kio, 2 048 pixels par côté
+et 2 097 152 pixels chacune. Le décodage est dimensionné à la place disponible.
+
+Un gabarit officiel dans `children` répète une vue par objet du modèle.
+Il couvre jusqu’à 24 objets par gabarit et 128 vues au total après expansion.
+Une liaison relative lit la donnée de la ligne. Un bouton de ligne peut
+envoyer son identifiant de donnée au service. Une liste d’actions vide ne
+produit aucun bouton. Mets `List` à la racine et donne-lui la place de défiler.
+
+Le bouton émet un événement ou appelle `openUrl` vers un chemin littéral
+autorisé par le menu. Le service publie le titre de chaque entrée de menu.
+Garde en natif les longues listes, les mots de passe, la vidéo et le son.
+Les images externes, les SVG libres, les regex distantes et les appels
+automatiques sont hors profil. DivKit reste une option pour un masque de
+saisie, une mise en page conditionnelle ou un dessin absent d’A2UI.
+
+Budgets par réponse de 128 Kio décompressés, 16 niveaux de vue et
 2 048 caractères par texte. Un 422 porte un `errors` avec des pointeurs vers le modèle
 ou vers `/action/context/<clé>`. Les messages de refus s’affichent auprès du champ lié.
 

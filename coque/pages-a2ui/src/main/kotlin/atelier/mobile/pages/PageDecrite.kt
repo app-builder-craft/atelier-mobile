@@ -46,16 +46,19 @@ import atelier.mobile.moteur.Service
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -160,17 +163,27 @@ private class PageEnMemoire(
     private var pret = false
 
     fun saisie(document: Document): Map<String, Any> = brouillon.filterKeys {
-        it in document.champs
+        document.saisieValide(it, brouillon[it])
     }
 
     fun saisir(version: PagePreparee, valeurs: Map<String, Any>) {
         if (page !== version || !service.permet(chemin, identite)) return
         valeurs.forEach { (champ, valeur) ->
+            if (!version.document.saisieValide(champ, valeur)) return@forEach
+            erreurs = erreurs - champ
             if (scalaire(valeur) == version.document.donnees[champ]) {
                 brouillon.remove(champ)
             } else {
                 brouillon[champ] = valeur
             }
+        }
+    }
+
+    suspend fun image(version: PagePreparee, ressource: String): ByteArray? {
+        if (page !== version || !cheminImage(ressource)) return null
+        val reponse = service.image(chemin, identite, ressource, limite("octetsImage"))
+        return (reponse as? ResultatAppel.Succes)?.valeur?.takeIf {
+            page === version && service.permet(chemin, identite)
         }
     }
 
@@ -213,8 +226,8 @@ private class PageEnMemoire(
                         val actuelle = valeurs(champ)
                         if (actuelle == ancienne) {
                             brouillon.remove(champ)
-                        } else if (champ in version.document.champs &&
-                            (actuelle is String || actuelle is Boolean)
+                        } else if (actuelle != null &&
+                            version.document.saisieValide(champ, actuelle)
                         ) {
                             brouillon[champ] = actuelle
                         }
@@ -269,11 +282,7 @@ private class PageEnMemoire(
             return
         }
         brouillon.entries.removeAll { (cle, valeur) ->
-            when (suivante.document.champs[cle]) {
-                Champ.Texte -> valeur !is String
-                Champ.Booleen -> valeur !is Boolean
-                null -> true
-            }
+            !suivante.document.saisieValide(cle, valeur)
         }
         erreurs = erreurs.filterKeys { it in suivante.document.champs }
         page = suivante
@@ -297,11 +306,23 @@ private class PageEnMemoire(
     }
 }
 
-private fun scalaire(valeur: Any?): JsonPrimitive? = when (valeur) {
+private fun scalaire(valeur: Any?): JsonElement? = when (valeur) {
     null -> JsonNull
+
     is String -> valeur.takeIf { it.length <= MAX_TEXTE }?.let(::JsonPrimitive)
+
     is Boolean -> JsonPrimitive(valeur)
+
     is Number -> valeur.takeIf { it.toDouble().isFinite() }?.let(::JsonPrimitive)
+
+    is List<*> -> if (valeur.size <= limite("choix") &&
+        valeur.all { it is String && it.length <= MAX_TEXTE }
+    ) {
+        JsonArray(valeur.map { JsonPrimitive(it as String) })
+    } else {
+        null
+    }
+
     else -> null
 }
 
@@ -320,7 +341,7 @@ internal fun message(
 
     // Alpha03 renvoie un contexte vide si une liaison explicite vaut null.
     // Le modèle validé distingue cette valeur d’une liaison absente.
-    val contexte = geste.constantes.toMutableMap()
+    val contexte = geste.constantes.toMutableMap<String, JsonElement>()
     for ((cle, chemin) in geste.liaisons) {
         val valeur = when {
             evenement.context.containsKey(cle) -> evenement.context[cle]
@@ -342,7 +363,7 @@ internal fun message(
             buildJsonObject {
                 put("name", geste.nom)
                 put("surfaceId", document.surface)
-                put("sourceComponentId", evenement.componentId)
+                put("sourceComponentId", geste.source ?: evenement.componentId)
                 put("timestamp", Instant.ofEpochMilli(evenement.timestamp).toString())
                 put("context", JsonObject(contexte))
             }
@@ -362,11 +383,22 @@ private fun SurfaceDistante(
     val scope = rememberCoroutineScope()
     val ouvrirCourant by rememberUpdatedState(ouvrir)
     val catalogue = remember {
+        val chargements = mutableMapOf<String, Deferred<ByteArray?>>()
         materialA2uiBasicCatalogV1(
-            image = MaterialA2uiBasicCatalogV1Defaults.image { _, _, _, _, _ -> },
+            image = MaterialA2uiBasicCatalogV1Defaults.image { url, description, fit, cadre, _ ->
+                ImageBornee(url, description, fit, cadre) {
+                    val fichier = chargements.getOrPut(url) {
+                        scope.async { memoire.image(version, url) }
+                    }
+                    fichier.await()
+                }
+            },
             video = MaterialA2uiBasicCatalogV1Defaults.video { _, _, _ -> },
             audioPlayer = MaterialA2uiBasicCatalogV1Defaults.audioPlayer { _, _, _, _ -> },
             functions = object : A2uiBasicCatalogV1.Functions {
+                override fun email(value: String, executionContext: A2uiExecutionContext): Boolean =
+                    value.length <= 254 && super.email(value, executionContext)
+
                 override fun openUrl(url: String, executionContext: A2uiExecutionContext) {
                     scope.launch {
                         if (auPremierPlan()) memoire.naviguer(version, url, ouvrirCourant)
@@ -414,7 +446,12 @@ private fun SurfaceDistante(
                 composant.id,
                 composant.type,
                 composant.properties +
-                    ("checks" to listOf(mapOf("condition" to false, "message" to message)))
+                    (
+                        "checks" to (
+                            listOf(mapOf("condition" to false, "message" to message)) +
+                                (composant.properties["checks"] as? List<*>).orEmpty()
+                            )
+                        )
             )
         }
         moteur.processMessage(A2uiUpdateComponentsMessage(document.surface, composants))
@@ -423,18 +460,20 @@ private fun SurfaceDistante(
 
     LaunchedEffect(surface) {
         val precedentes = document.champs.keys.associateWith {
-            saisie[it] ?: when (document.champs.getValue(it)) {
-                Champ.Texte -> document.donnees.getValue(it).content
-                Champ.Booleen -> document.donnees.getValue(it).booleanOrNull
-            }
+            saisie[it]?.let(::scalaire) ?: document.donnees.getValue(it)
         }.toMutableMap()
         snapshotFlow {
             document.champs.keys.mapNotNull { chemin ->
                 surface.dataModel[A2uiDataPath(chemin)]?.let { chemin to it }
             }.toMap()
         }.collect { actuelles ->
-            val modifications = actuelles.filter { (cle, valeur) -> precedentes[cle] != valeur }
-            precedentes.putAll(modifications)
+            val modifications = actuelles.filter { (cle, valeur) ->
+                precedentes[cle] !=
+                    scalaire(valeur)
+            }
+            modifications.forEach { (cle, valeur) ->
+                scalaire(valeur)?.let { precedentes[cle] = it }
+            }
             memoire.saisir(version, modifications)
         }
     }

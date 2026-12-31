@@ -64,8 +64,8 @@ internal class Reponse<P, D>(
     private fun jsonBrut() =
         jsonMoteur.parseToJsonElement(corps.decodeToString(throwOnInvalidSequence = true))
 
-    fun page(): ByteArray {
-        require(statut == 200 && media == MEDIA_PAGE)
+    fun page(type: String = MEDIA_PAGE): ByteArray {
+        require(statut == 200 && media == type)
         return corps
     }
 

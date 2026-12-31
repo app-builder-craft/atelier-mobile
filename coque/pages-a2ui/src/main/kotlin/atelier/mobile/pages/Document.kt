@@ -1,5 +1,10 @@
 package atelier.mobile.pages
 
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.OffsetDateTime
+import java.time.OffsetTime
+import java.time.ZoneOffset
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -7,28 +12,49 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
-internal const val MAX_TEXTE = 2_048
-internal const val MAX_COMPOSANTS = 128
-internal const val MAX_PROFONDEUR = 16
-internal const val MAX_JSON = 24
-internal const val MAX_MESSAGES = 3
-internal const val CATALOGUE = "https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json"
+private val profil = requireNotNull(Document::class.java.getResourceAsStream("/profil-a2ui.json"))
+    .bufferedReader().use { Json.parseToJsonElement(it.readText()).jsonObject }
+private val composantsProfil = profil.getValue("composants").jsonObject
+private val limites = profil.getValue("limites").jsonObject
+internal fun limite(nom: String) = limites.getValue(nom).jsonPrimitive.int
+internal val MAX_TEXTE = limite("texte")
+internal val MAX_COMPOSANTS = limite("noeuds")
+internal val MAX_PROFONDEUR = limite("profondeur")
+internal val MAX_JSON = limite("json")
+internal val MAX_MESSAGES = limite("messages")
+internal val CATALOGUE = profil.getValue("catalogue").texte()
 
 private val identifiant = Regex("[A-Za-z_][A-Za-z0-9_.-]{0,63}")
+private val segment = Regex("(?:[A-Za-z_][A-Za-z0-9_.-]{0,63}|0|[1-9][0-9]{0,2})")
 private val nomGeste = Regex("[A-Za-z_][A-Za-z0-9_.:-]{0,63}")
 private val cheminMenu = Regex("/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+")
+private val urlImage = Regex(profil.getValue("image").texte())
+private val texteAvecLien = Regex("[<>\\[\\]]|(?:https?|mailto):", RegexOption.IGNORE_CASE)
+private val clesReservees = setOf("path", "call", "__proto__", "constructor")
+private val controles = profil.getValue("controles").jsonArray.map { it.texte() }.toSet()
 
 internal fun cheminLocal(chemin: String) =
-    chemin.length <= 256 && (chemin == "/" || cheminMenu.matches(chemin))
+    chemin.length <= limite("chemin") && (chemin == "/" || cheminMenu.matches(chemin))
+
+internal fun cheminImage(chemin: String) = urlImage.matches(chemin)
 
 internal data class Geste(
     val nom: String,
     val liaisons: Map<String, String>,
-    val constantes: Map<String, JsonPrimitive> = emptyMap()
+    val constantes: Map<String, JsonPrimitive> = emptyMap(),
+    val source: String? = null
 )
-internal enum class Champ { Texte, Booleen }
+
+internal enum class Champ { Texte, Booleen, Nombre, Choix }
 
 internal class Document(
     val version: String,
@@ -36,16 +62,32 @@ internal class Document(
     val messages: List<String>,
     val champs: Map<String, Champ>,
     val champsParComposant: Map<String, String>,
-    val donnees: Map<String, JsonPrimitive>,
+    val donnees: Map<String, JsonElement>,
     val gestes: Map<String, Geste>,
     val destinations: Set<String>,
-    val listeEnRacine: Boolean = false
-)
+    val listeEnRacine: Boolean = false,
+    val valeursChoix: Map<String, Set<String>> = emptyMap(),
+    val bornesNombre: Map<String, ClosedFloatingPointRange<Double>> = emptyMap()
+) {
+    fun saisieValide(chemin: String, valeur: Any?) = when (champs[chemin]) {
+        Champ.Texte -> valeur is String && valeur.length <= MAX_TEXTE
+
+        Champ.Booleen -> valeur is Boolean
+
+        Champ.Nombre -> valeur is Number && valeur.toDouble() in bornesNombre.getValue(chemin)
+
+        Champ.Choix -> valeur is List<*> && valeur.size <= limite("choix") &&
+            valeur.distinct().size == valeur.size &&
+            valeur.all { it in valeursChoix.getValue(chemin) }
+
+        null -> false
+    }
+}
 
 internal fun lireDocument(octets: ByteArray): Document {
-    val source = octets.decodeToString(throwOnInvalidSequence = true)
-    val messages = decouper(source)
-    val objets = messages.map { Json.parseToJsonElement(it) as JsonObject }
+    require(octets.size <= limite("octets"))
+    val messages = decouper(octets.decodeToString(throwOnInvalidSequence = true))
+    val objets = messages.map { Json.parseToJsonElement(it).jsonObject }
     val version = objets.first().texte("version")
     require(version == "v0.9" || version == "v0.9.1")
 
@@ -64,216 +106,548 @@ internal fun lireDocument(octets: ByteArray): Document {
                 catalogue == "https://a2ui.org/specification/v0_9_1/catalogs/basic/catalog.json"
             )
     )
-
     val misesAJour = 1..objets.lastIndex
     val indexComposants = misesAJour.single { "updateComponents" in objets[it] }
     val indexModele = misesAJour.singleOrNull { it != indexComposants }
-    val donnees = linkedMapOf<String, JsonPrimitive>()
+    val donnees = linkedMapOf<String, JsonElement>()
     if (indexModele != null) {
         val modele = contenu(indexModele, "updateDataModel", setOf("path", "value"))
         require(modele.texte("surfaceId") == surface && modele.texte("path") == "/")
-        aplatir(modele.objet("value"), "", donnees)
+        val racine = modele.objet("value")
+        require(racine.size <= limite("donnees"))
+        racine.forEach { (cle, valeur) -> indexer(valeur, "/${cleDonnee(cle)}", donnees) }
     }
-    val composants = contenu(indexComposants, "updateComponents", setOf("components"))
-    require(composants.texte("surfaceId") == surface)
-    val noeuds = composants.getValue("components").tableau().map { it as JsonObject }
+    val miseAJour = contenu(indexComposants, "updateComponents", setOf("components"))
+    require(miseAJour.texte("surfaceId") == surface)
+    val noeuds = miseAJour.getValue("components").jsonArray.map { it.jsonObject }
     require(noeuds.size in 1..MAX_COMPOSANTS)
     val parId = noeuds.associateBy { it.id("id") }
     require(parId.size == noeuds.size)
+
+    val rendu = CatalogueDocument(parId, donnees)
+    rendu.visiter("root", 1)
+    require(rendu.visites.size == parId.size)
+    val dessin = buildJsonObject {
+        put("version", version)
+        putJsonObject("updateComponents") {
+            put("surfaceId", surface)
+            put("components", JsonArray(rendu.noeuds))
+        }
+    }
+    return Document(
+        version, surface,
+        listOfNotNull(
+            messages.first(),
+            indexModele?.let(messages::get),
+            if (rendu.gabarit) dessin.toString() else messages[indexComposants]
+        ),
+        rendu.champs, rendu.champsParComposant, donnees, rendu.gestes, rendu.destinations,
+        parId.getValue("root").texte("component") == "List", rendu.choix, rendu.nombres
+    )
+}
+
+private class CatalogueDocument(
+    private val parId: Map<String, JsonObject>,
+    private val donnees: Map<String, JsonElement>
+) {
+    val visites = mutableSetOf<String>()
+    val noeuds = mutableListOf<JsonObject>()
     val champs = linkedMapOf<String, Champ>()
     val champsParComposant = linkedMapOf<String, String>()
     val gestes = linkedMapOf<String, Geste>()
     val destinations = linkedSetOf<String>()
+    val choix = linkedMapOf<String, Set<String>>()
+    val nombres = linkedMapOf<String, ClosedFloatingPointRange<Double>>()
+    var gabarit = false
+        private set
+    private val visitesParInstance = mutableSetOf<String>()
+    private val parents = mutableMapOf<String, String>()
+    private val ressources = mutableSetOf<String>()
+    private var images = 0
+    private var vues = 0
 
-    fun texte(valeur: JsonElement) {
-        if (valeur is JsonObject) {
-            val donnee = donnees.getValue(liaison(valeur))
-            require(donnee.isString)
+    fun visiter(
+        id: String,
+        profondeur: Int,
+        portee: String = "",
+        suffixe: String = "",
+        actif: Boolean = true,
+        parent: String = "",
+        declencheur: Boolean = false
+    ): String {
+        val instance = id + suffixe
+        require(profondeur <= MAX_PROFONDEUR && visitesParInstance.add(instance))
+        if (actif) require(++vues <= MAX_COMPOSANTS)
+        require(parents.getOrPut(id) { parent } == parent)
+        visites += id
+        val origine = parId.getValue(id)
+        val type = origine.texte("component")
+        val fiche = composantsProfil.objet(type)
+        val propres = fiche.getValue("proprietes").jsonArray.map { it.texte() }
+        val requises = fiche.getValue("requises").jsonArray.map { it.texte() }
+        require(
+            origine.keys.all {
+                it in propres ||
+                    it in setOf("id", "component", "weight", "accessibility")
+            } &&
+                origine.keys.containsAll(requises)
+        )
+        for ((cle, valeurs) in fiche.objet("options")) {
+            origine[cle]?.let { option ->
+                val valeur = if (type == "Icon") resoudre(option, portee, actif) else option
+                if (valeur != null) require(valeur in valeurs.jsonArray)
+            }
+        }
+        origine["weight"]?.let { require(it.nombre() in 0.01..100.0) }
+        require(!declencheur || type == "Button")
+        val resultat = origine.toMutableMap()
+        resultat["id"] = JsonPrimitive(instance)
+        fun liaisonAbsolue(v: JsonElement): JsonElement = if (v is JsonObject) {
+            JsonObject(mapOf("path" to JsonPrimitive(cheminLie(v, portee))))
         } else {
-            valeur.texte()
+            v
         }
-    }
-
-    val visites = mutableSetOf<String>()
-    fun verifier(id: String, profondeur: Int) {
-        // Un seul parent par composant borne aussi le nombre de nœuds réellement rendus.
-        require(profondeur <= MAX_PROFONDEUR && visites.add(id))
-        val noeud = parId.getValue(id)
-        val type = noeud.texte("component")
-        val permises = setOf("id", "component", "weight", "accessibility")
-        val propres = when (type) {
-            "Row", "Column" -> setOf("children", "justify", "align")
-            "List" -> setOf("children", "direction", "align")
-            "Card" -> setOf("child")
-            "Divider" -> setOf("axis")
-            "Text" -> setOf("text", "variant")
-            "Icon" -> setOf("name")
-            "Button" -> setOf("child", "variant", "action")
-            "TextField", "CheckBox" -> setOf("label", "value", "variant")
-            else -> error("Composant hors profil")
+        fun chaine(cle: String, nonVide: Boolean = false) {
+            origine[cle]?.let { v ->
+                texteVisible(v, portee, actif, nonVide)
+                resultat[cle] = liaisonAbsolue(v)
+            }
         }
-        require(noeud.keys.all { it in permises || it in propres })
-        noeud["weight"]?.let {
-            val valeur = it as JsonPrimitive
-            require(!valeur.isString && valeur.doubleOrNull?.let { it in 0.01..100.0 } == true)
+        origine["accessibility"]?.jsonObject?.let { attributs ->
+            require(attributs.keys.all { it == "label" || it == "description" })
+            for (valeur in attributs.values) texteVisible(valeur, portee, actif)
+            resultat["accessibility"] = JsonObject(attributs.mapValues { liaisonAbsolue(it.value) })
         }
-        noeud["accessibility"]?.let {
-            val accessibilite = it as JsonObject
-            require(accessibilite.keys.all { cle -> cle == "label" || cle == "description" })
-            accessibilite.values.forEach(::texte)
+        fun enfant(cle: String, ouvreModal: Boolean = false) {
+            resultat[cle] = JsonPrimitive(
+                visiter(
+                    origine.id(cle),
+                    profondeur + 1,
+                    portee,
+                    suffixe,
+                    actif,
+                    id,
+                    ouvreModal
+                )
+            )
         }
-
-        // Les options du catalogue sont des chaînes littérales.
-        (propres intersect setOf("justify", "align", "direction", "axis", "variant", "name"))
-            .forEach { noeud[it]?.texte() }
         when (type) {
             "Row", "Column", "List" -> {
-                if (type == "List") require(profondeur == 1)
-                val enfants = noeud.getValue("children").tableau()
-                require(enfants.size <= MAX_COMPOSANTS)
-                enfants.forEach { verifier(it.texte(), profondeur + 1) }
+                require(type != "List" || profondeur == 1)
+                val enfants = origine.getValue("children")
+                resultat["children"] = if (enfants is JsonArray) {
+                    JsonArray(
+                        enfants.map {
+                            JsonPrimitive(
+                                visiter(it.texte(), profondeur + 1, portee, suffixe, actif, id)
+                            )
+                        }
+                    )
+                } else {
+                    gabarit = true
+                    val modele = enfants.jsonObject
+                    require(modele.keys == setOf("componentId", "path"))
+                    val cible = modele.id("componentId")
+                    val chemin = cheminAbsolu(modele.texte("path"), portee)
+                    val elements = if (actif) {
+                        donnees.getValue(
+                            chemin
+                        ).jsonArray
+                    } else {
+                        JsonArray(emptyList())
+                    }
+                    require(
+                        elements.size <= limite("elements") && elements.all {
+                            it is JsonObject
+                        }
+                    )
+                    if (elements.isEmpty()) {
+                        visiter(cible, profondeur + 1, "$chemin/0", "$suffixe:0", false, id)
+                    }
+                    JsonArray(
+                        elements.indices.map { index ->
+                            JsonPrimitive(
+                                visiter(
+                                    cible,
+                                    profondeur + 1,
+                                    "$chemin/$index",
+                                    "$suffixe:$index",
+                                    actif,
+                                    id
+                                )
+                            )
+                        }
+                    )
+                }
             }
 
-            "Card" -> verifier(noeud.id("child"), profondeur + 1)
+            "Card" -> enfant("child")
 
-            "Text" -> texte(noeud.getValue("text"))
+            "Modal" -> {
+                enfant("trigger", true)
+                enfant("content")
+            }
 
-            "Icon" -> noeud.texte("name")
+            "Tabs" -> {
+                val onglets = origine.getValue("tabs").jsonArray
+                require(onglets.size in 1..limite("onglets"))
+                resultat["tabs"] = JsonArray(
+                    onglets.map {
+                        val onglet = it.jsonObject
+                        require(onglet.keys == setOf("title", "child"))
+                        val titre = onglet.getValue("title")
+                        texteVisible(titre, portee, actif, true)
+                        val enfant =
+                            visiter(onglet.id("child"), profondeur + 1, portee, suffixe, actif, id)
+                        JsonObject(
+                            mapOf(
+                                "title" to liaisonAbsolue(titre),
+                                "child" to JsonPrimitive(enfant)
+                            )
+                        )
+                    }
+                )
+            }
+
+            "Text" -> chaine("text")
+
+            "Icon" -> resultat["name"] = liaisonAbsolue(origine.getValue("name"))
+
+            "Image" -> {
+                val url = origine.texte("url")
+                require(cheminImage(url))
+                ressources += url
+                require(ressources.size <= limite("images"))
+                chaine("description", true)
+                if (actif) require(++images <= limite("images"))
+            }
 
             "Button" -> {
-                val enfant = noeud.id("child")
-                require(parId.getValue(enfant).texte("component") in setOf("Text", "Icon"))
-                verifier(enfant, profondeur + 1)
-                val action = noeud.objet("action")
-                when (action.keys.single()) {
+                require(
+                    parId.getValue(origine.id("child")).texte("component") in setOf("Text", "Icon")
+                )
+                enfant("child")
+                val action = origine.objet("action")
+                resultat["action"] = when (action.keys.single()) {
                     "event" -> {
                         val evenement = action.objet("event")
                         require(evenement.keys.all { it == "name" || it == "context" })
                         val nom = evenement.texte("name")
                         require(nomGeste.matches(nom))
-                        val contexte = evenement["context"] as? JsonObject
-                        require("context" !in evenement || contexte != null)
+                        val contexte = evenement["context"]?.jsonObject.orEmpty()
+                        require(contexte.size <= limite("contexte"))
                         val liaisons = linkedMapOf<String, String>()
                         val constantes = linkedMapOf<String, JsonPrimitive>()
-                        require(contexte.orEmpty().size <= 16)
-                        contexte.orEmpty().forEach { (cle, valeur) ->
-                            require(identifiant.matches(cle))
+                        for ((cle, valeur) in contexte) {
+                            cleDonnee(cle)
                             if (valeur is JsonObject) {
-                                liaisons[cle] = liaison(valeur).also { require(it in donnees) }
+                                liaisons[cle] = cheminLie(valeur, portee)
+                                resoudre(valeur, portee, actif)?.let {
+                                    require(it is JsonPrimitive || it.isChoix())
+                                }
                             } else {
                                 constantes[cle] = valeur.scalaire()
                             }
                         }
-                        gestes[id] = Geste(nom, liaisons, constantes)
+                        if (declencheur) require(nom == "ouvrir" && contexte.isEmpty())
+                        if (actif && !declencheur) {
+                            gestes[instance] =
+                                Geste(nom, liaisons, constantes, id.takeIf { it != instance })
+                        }
+                        JsonObject(
+                            mapOf(
+                                "event" to JsonObject(
+                                    evenement + (
+                                        "context" to JsonObject(
+                                            contexte.mapValues {
+                                                liaisonAbsolue(it.value)
+                                            }
+                                        )
+                                        )
+                                )
+                            )
+                        )
                     }
 
                     "functionCall" -> {
+                        require(!declencheur)
                         val appel = action.objet("functionCall")
                         require(
-                            appel.keys == setOf("call", "args") && appel.texte("call") == "openUrl"
+                            appel.keys.all { it in setOf("call", "args", "returnType") } &&
+                                appel.texte("call") == "openUrl" &&
+                                appel["returnType"]?.texte() in setOf(null, "void")
                         )
                         val args = appel.objet("args")
                         val destination = args.texte("url")
                         require(args.keys == setOf("url") && cheminLocal(destination))
-                        destinations += destination
+                        if (actif) destinations += destination
+                        action
                     }
 
                     else -> error("Geste hors profil")
                 }
             }
 
-            "TextField", "CheckBox" -> {
-                texte(noeud.getValue("label"))
-                val champ = liaison(noeud.getValue("value"))
-                val definition = if (type == "TextField") Champ.Texte else Champ.Booleen
-                val initiale = donnees.getValue(champ)
-                if (definition == Champ.Texte) {
-                    require(initiale.isString)
-                    require(
-                        noeud["variant"]?.texte() in setOf(null, "shortText", "longText", "number")
-                    )
-                } else {
-                    require(
-                        !initiale.isString && initiale.booleanOrNull != null && "variant" !in noeud
-                    )
+            "TextField", "CheckBox", "ChoicePicker", "Slider", "DateTimeInput" -> {
+                chaine("label")
+                val definition = when (type) {
+                    "CheckBox" -> Champ.Booleen
+                    "Slider" -> Champ.Nombre
+                    "ChoicePicker" -> Champ.Choix
+                    else -> Champ.Texte
+                }
+                val valeur = origine.getValue("value")
+                val champ = cheminLie(valeur, portee)
+                val initiale = resoudre(valeur, portee, actif)
+                // Les gabarits répètent des vues et des gestes. Les champs modifiables ont un chemin stable.
+                require(suffixe.isEmpty() && champ.split('/').drop(1).all(identifiant::matches))
+                resultat["value"] = liaisonAbsolue(valeur)
+                when (type) {
+                    "TextField" -> require(initiale?.jsonPrimitive?.isString == true)
+
+                    "CheckBox" -> require(initiale?.booleen() != null)
+
+                    "ChoicePicker" -> {
+                        val options = origine.getValue("options").jsonArray
+                        require(options.size in 1..limite("choix"))
+                        val valeurs = linkedSetOf<String>()
+                        resultat["options"] = JsonArray(
+                            options.map {
+                                val option = it.jsonObject
+                                require(
+                                    option.keys == setOf("value", "label") &&
+                                        valeurs.add(option.texte("value"))
+                                )
+                                val label = option.getValue("label")
+                                texteVisible(label, portee, actif, true)
+                                JsonObject(option + ("label" to liaisonAbsolue(label)))
+                            }
+                        )
+                        require(
+                            initiale != null && initiale.isChoix() &&
+                                initiale.jsonArray.all { it.texte() in valeurs } &&
+                                (
+                                    origine["variant"]?.texte() == "multipleSelection" ||
+                                        initiale.jsonArray.size <= 1
+                                    )
+                        )
+                        origine["filterable"]?.booleen()
+                        choix[champ] = valeurs
+                    }
+
+                    "Slider" -> {
+                        val min = origine["min"]?.nombre() ?: 0.0
+                        val max = origine.getValue("max").nombre()
+                        require(min < max && requireNotNull(initiale).nombre() in min..max)
+                        nombres[champ] = min..max
+                    }
+
+                    "DateTimeInput" -> {
+                        val date = origine["enableDate"]?.booleen() ?: false
+                        val heure = origine["enableTime"]?.booleen() ?: false
+                        require(date || heure)
+                        val temps = requireNotNull(initiale).texte()
+                        if (temps.isNotEmpty()) dateIso(temps)
+                        val min = origine["min"]?.texte()?.let(::dateIso)
+                        val max = origine["max"]?.texte()?.let(::dateIso)
+                        require(min == null || max == null || min <= max)
+                    }
                 }
                 require(champs.put(champ, definition) == null)
-                champsParComposant[id] = champ
+                champsParComposant[instance] = champ
             }
         }
+        origine["checks"]?.let {
+            resultat["checks"] = verifierControles(it.jsonArray, portee, actif)
+        }
+        if (actif) noeuds += JsonObject(resultat)
+        return instance
     }
 
-    verifier("root", 1)
-    require(visites.size == parId.size)
-    return Document(
-        version,
-        surface,
-        // Le rendu part du modèle complet avant de monter les composants.
-        listOfNotNull(messages.first(), indexModele?.let(messages::get), messages[indexComposants]),
-        champs,
-        champsParComposant,
-        donnees,
-        gestes,
-        destinations,
-        parId.getValue("root").texte("component") == "List"
-    )
-}
+    private fun verifierControles(regles: JsonArray, portee: String, actif: Boolean): JsonArray {
+        require(regles.size <= limite("controles"))
+        return JsonArray(
+            regles.map {
+                val regle = it.jsonObject
+                require(regle.keys == setOf("condition", "message"))
+                texteVisible(regle.getValue("message"), "", true, true)
+                val condition = regle.getValue("condition")
+                if (condition is JsonObject && "call" in condition) {
+                    val nom = condition.texte("call")
+                    require(
+                        nom in controles &&
+                            condition.keys.all { it in setOf("call", "args", "returnType") } &&
+                            condition["returnType"]?.texte() in setOf(null, "boolean")
+                    )
+                    val args = condition.objet("args")
+                    val valeur = args.getValue("value")
+                    val resolue = resoudre(valeur, portee, actif)
+                    if (nom in setOf("length", "numeric")) {
+                        require(
+                            args.keys.all {
+                                it in setOf("value", "min", "max")
+                            } && args.size >= 2
+                        )
+                        val min = args["min"]?.nombre()
+                        val max = args["max"]?.nombre()
+                        require(min == null || max == null || min <= max)
+                        if (nom == "length") {
+                            require(
+                                listOfNotNull(min, max).all { n ->
+                                    n in 0.0..MAX_TEXTE.toDouble() &&
+                                        n % 1 == 0.0
+                                }
+                            )
+                        }
+                    } else {
+                        require(args.keys == setOf("value"))
+                    }
+                    when (nom) {
+                        "email", "length" -> resolue?.texte()
 
-private fun aplatir(
-    objet: JsonObject,
-    chemin: String,
-    resultat: MutableMap<String, JsonPrimitive>
-) {
-    require(objet.size <= MAX_COMPOSANTS)
-    objet.forEach { (cle, valeur) ->
-        require(
-            identifiant.matches(cle) && cle !in setOf("path", "call", "__proto__", "constructor")
+                        "numeric" -> resolue?.nombre()
+
+                        else -> require(
+                            resolue == null || resolue is JsonPrimitive || resolue.isChoix()
+                        )
+                    }
+                    val ajustes = if (valeur is JsonObject) {
+                        args + (
+                            "value" to JsonObject(
+                                mapOf("path" to JsonPrimitive(cheminLie(valeur, portee)))
+                            )
+                            )
+                    } else {
+                        args
+                    }
+                    JsonObject(
+                        regle +
+                            ("condition" to JsonObject(condition + ("args" to JsonObject(ajustes))))
+                    )
+                } else {
+                    resoudre(condition, portee, actif)?.booleen()
+                    if (condition is JsonObject) {
+                        JsonObject(
+                            regle + (
+                                "condition" to JsonObject(
+                                    mapOf("path" to JsonPrimitive(cheminLie(condition, portee)))
+                                )
+                                )
+                        )
+                    } else {
+                        regle
+                    }
+                }
+            }
         )
-        val enfant = "$chemin/$cle"
-        require(enfant.length <= 256 && enfant.count { it == '/' } <= 8)
-        if (valeur is JsonObject) {
-            aplatir(valeur, enfant, resultat)
+    }
+
+    private fun resoudre(v: JsonElement, portee: String, actif: Boolean): JsonElement? =
+        if (v is JsonObject) {
+            cheminLie(v, portee).let {
+                if (actif) donnees.getValue(it) else null
+            }
         } else {
-            require(resultat.size < MAX_COMPOSANTS)
-            resultat[enfant] = valeur.scalaire()
+            v
+        }
+
+    private fun texteVisible(
+        v: JsonElement,
+        portee: String,
+        actif: Boolean,
+        nonVide: Boolean = false
+    ) {
+        resoudre(v, portee, actif)?.texte()?.let {
+            require(!texteAvecLien.containsMatchIn(it) && (!nonVide || it.isNotBlank()))
         }
     }
 }
 
-private fun JsonElement.scalaire(): JsonPrimitive {
-    val valeur = this as JsonPrimitive
-    if (valeur.isString) {
-        valeur.texte()
-    } else {
-        require(
-            valeur == JsonNull || valeur.booleanOrNull != null ||
-                valeur.doubleOrNull?.isFinite() == true
-        )
+private fun dateIso(texte: String): Long {
+    require(texte.length <= 35)
+    return when {
+        'T' in texte -> OffsetDateTime.parse(texte).toInstant().toEpochMilli()
+
+        ':' in texte -> {
+            val heure = if (texte.endsWith('Z') || '+' in texte || '-' in texte) {
+                OffsetTime.parse(texte)
+            } else {
+                LocalTime.parse(texte).atOffset(ZoneOffset.UTC)
+            }
+            heure.atDate(LocalDate.ofEpochDay(0)).toInstant().toEpochMilli()
+        }
+
+        else -> LocalDate.parse(texte).toEpochDay() * 86_400_000L
     }
-    return valeur
 }
 
-private fun liaison(valeur: JsonElement): String {
-    val objet = valeur as JsonObject
-    require(objet.keys == setOf("path"))
-    val chemin = objet.texte("path")
+private fun cleDonnee(cle: String) = cle.also {
+    require(identifiant.matches(it) && it !in clesReservees)
+}
+private fun indexer(v: JsonElement, chemin: String, index: MutableMap<String, JsonElement>) {
     require(
-        chemin.startsWith('/') && chemin.length <= 256 &&
-            chemin.substring(1).split('/').all(identifiant::matches)
+        index.size < limite("donnees") && chemin.length <= limite("chemin") &&
+            chemin.count { it == '/' } <= limite("segments")
     )
-    return chemin
+    index[chemin] = v
+    when (v) {
+        is JsonObject -> v.forEach { (cle, valeur) ->
+            indexer(valeur, "$chemin/${cleDonnee(cle)}", index)
+        }
+
+        is JsonArray -> {
+            require(v.size <= limite("elements"))
+            v.forEachIndexed { i, valeur -> indexer(valeur, "$chemin/$i", index) }
+        }
+
+        is JsonPrimitive -> v.scalaire()
+    }
 }
 
-private fun JsonElement.texte(): String {
-    val primitif = this as JsonPrimitive
-    require(primitif.isString && primitif.content.length <= MAX_TEXTE)
-    return primitif.content
+private fun cheminAbsolu(chemin: String, portee: String): String {
+    require(chemin.startsWith('/') || portee.isNotEmpty())
+    val absolu = if (chemin.startsWith('/')) chemin else "$portee/$chemin"
+    val segments = absolu.drop(1).split('/')
+    require(
+        absolu.length <= limite("chemin") && segments.size <= limite("segments") &&
+            segments.all { segment.matches(it) && it !in clesReservees }
+    )
+    return absolu
 }
 
+private fun cheminLie(v: JsonElement, portee: String): String {
+    val objet = v.jsonObject
+    require(objet.keys == setOf("path"))
+    return cheminAbsolu(objet.texte("path"), portee)
+}
+
+private fun JsonElement.isChoix(): Boolean =
+    this is JsonArray && all { it is JsonPrimitive && it.isString } &&
+        distinct().size == size
+private fun JsonElement.scalaire(): JsonPrimitive = jsonPrimitive.also {
+    if (it.isString) {
+        it.texte()
+    } else {
+        require(it == JsonNull || it.booleanOrNull != null || it.doubleOrNull?.isFinite() == true)
+    }
+}
+private fun JsonElement.nombre(): Double = jsonPrimitive.let {
+    require(!it.isString)
+    requireNotNull(it.doubleOrNull).also { n ->
+        require(n.isFinite() && n in -limite("nombre").toDouble()..limite("nombre").toDouble())
+    }
+}
+private fun JsonElement.booleen(): Boolean = jsonPrimitive.let {
+    require(!it.isString)
+    requireNotNull(it.booleanOrNull)
+}
+private fun JsonElement.texte(): String = jsonPrimitive.let {
+    require(it.isString && it.content.length <= MAX_TEXTE)
+    it.content
+}
 private fun JsonObject.texte(cle: String) = getValue(cle).texte()
 private fun JsonObject.id(cle: String) = texte(cle).also { require(identifiant.matches(it)) }
-private fun JsonObject.objet(cle: String) = getValue(cle) as JsonObject
-private fun JsonElement.tableau() = this as JsonArray
+private fun JsonObject.objet(cle: String) = getValue(cle).jsonObject
 
 /**
  * Repère les messages sans réécrire leurs octets. La profondeur est contrôlée avant tout parseur.
