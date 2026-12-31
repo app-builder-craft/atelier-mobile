@@ -48,8 +48,10 @@ jobs:
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('coque/gradle/libs.versions.toml', 'coque/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: gradle-
+          key: depots-${{ hashFiles('coque/gradle/libs.versions.toml', 'coque/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            depots-
+            gradle-
       - name: Créer et vérifier une coque temporaire
         shell: bash
         run: |
@@ -59,14 +61,6 @@ jobs:
           "$travail/projet/verifier"
       - name: Essayer la frontière
         run: TMPDIR="$RUNNER_TEMP" ./essais/frontiere/verifier
-      - name: Garder les bibliothèques pour les prochains passages
-        if: github.event_name == 'push' && steps.depots.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches/modules-2
-            ~/.gradle/wrapper
-          key: ${{ steps.depots.outputs.cache-primary-key }}
   moteur:
     name: Moteur
     runs-on: ubuntu-latest
@@ -155,6 +149,15 @@ jobs:
       - *depots
       - name: Construire et essayer les aides sur la JVM
         run: TMPDIR="$RUNNER_TEMP" ./essais/interface/verifier
+      # Cette tâche joue les essais Robolectric : elle seule est sûre d’avoir les gros fichiers.
+      - name: Garder les bibliothèques pour les prochains passages
+        if: github.event_name == 'push' && steps.depots.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: ${{ steps.depots.outputs.cache-primary-key }}
 
   evolution:
     name: Évolution de l’application
