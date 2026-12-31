@@ -195,7 +195,9 @@ class SessionVivanteTest {
                     }
                     faux.changer(actif = false)
                     repris.reprendreSession()
-                    check(repris.session.value == null && stockage.lire() == null)
+                    check(repris.session.value == null && stockage.lire() == null) {
+                        "Le 401 doit effacer l’aperçu restauré"
+                    }
                 } finally {
                     repris.fermerTransport()
                 }
