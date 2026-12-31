@@ -124,7 +124,9 @@ internal fun <P, D> projeterSession(
     fixerJeton: Boolean
 ): Connexion<P, D> {
     val routes = textes(requireNotNull(valeur.pointeur(chemins))).toSet()
-    val arbre = menus(valeur.pointeur(menu), routes, titre, chemin, actions, enfants)
+    val menuRecu = valeur.pointeur(menu)
+    require(menuRecu is JsonArray) { "Menu attendu : $menu" }
+    val arbre = menus(menuRecu, routes, titre, chemin, actions, enfants)
     val permissionsRecues = permissions?.let {
         textes(requireNotNull(valeur.pointeur(it)))
     }.orEmpty()

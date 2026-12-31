@@ -12,12 +12,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.junit.Test
 
 class RelectureTest {
     private val vue = """{"personne":{"identifiant":"témoin"},"chemins":["/studio"],""" +
         """"menu":[{"chemin":"/studio","titre":"Atelier","actions":["reserver"]}],""" +
-        """"changer":false,"confirmation":"ok"}"""
+        """"changer":false,"confirmation":"ok","permissions":[]}"""
     private val media = headersOf(HttpHeaders.ContentType, "application/json")
     private val droit = Droit.STUDIO_RESERVER
     private val validationCommencee = CompletableDeferred<Unit>()
@@ -138,6 +141,24 @@ class RelectureTest {
             check(service.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes)
             terminerValidation.complete(Unit)
             check(validation.await() == ResultatAppel.SessionFermee && service.peut(droit))
+        }
+    }
+
+    @Test
+    fun champsDeProjectionAbsents() {
+        val projection = jsonMoteur.parseToJsonElement(vue).jsonObject
+        val invalides = listOf("menu", "chemins", "personne", "permissions").map {
+            JsonObject(projection - it)
+        } + JsonObject(projection + ("menu" to JsonNull))
+        for (invalide in invalides) {
+            scenario(relire = { respond(invalide.toString(), headers = media) }) { service, disque, _ ->
+                check(service.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes)
+                val avant = service.session.value
+                val sauvegarde = disque.lire()
+                check(service.actualiserSession() is ResultatAppel.HorsContrat &&
+                    service.session.value === avant && service.peut(droit) && disque.lire() === sauvegarde
+                ) { "Une projection incomplète doit laisser la session précédente" }
+            }
         }
     }
 }

@@ -47,6 +47,8 @@ variantes = [
      "refusDuSignal", "Le 401 du signal doit effacer la session"),
     ("SignalAncien", "Fil.kt", "if (generation == id) remplacer(null)", "remplacer(null)",
      "refusDuSignalAncien", "Le 401 d’un ancien signal doit laisser la nouvelle session"),
+    ("MenuAbsent", "Connexion.kt", 'require(menuRecu is JsonArray) { "Menu attendu : $menu" }', "Unit",
+     "RelectureTest.champsDeProjectionAbsents", "Une projection incomplète doit laisser la session précédente"),
     ("EffetReconnexion", "Fil.kt", "if (action.reconnecter) {",
      "if (action.reconnecter && connexion?.etapes?.firstOrNull() == action.etape) {",
      "RelectureTest.reconnexionApresRelecture", "L’étape validée doit fermer la session même si la relecture l’a levée"),

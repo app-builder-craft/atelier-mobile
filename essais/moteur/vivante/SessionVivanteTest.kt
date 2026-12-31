@@ -169,7 +169,7 @@ class SessionVivanteTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun dixMinutesHorsLigne() = runTest {
-        val projection = """{"changer":false,"confirmation":"ok","personne":{"identifiant":"temoin"},"chemins":["/studio"],"menu":""" +
+        val projection = """{"changer":false,"confirmation":"ok","permissions":[],"personne":{"identifiant":"temoin"},"chemins":["/studio"],"menu":""" +
             """[{"titre":"Studio","chemin":"/studio","actions":["reserver"]}]}"""
         val entree = "{\"jeton\":\"$SECRET\"," + projection.removePrefix("{")
         val media = headersOf(HttpHeaders.ContentType, "application/json")
@@ -558,7 +558,7 @@ private class FauxService : AutoCloseable {
         val champs = if (connexion) "\"jeton\":\"$SECRET\"," else ""
         val droit = if (vue.droit) "\"reserver\"" else ""
         val page = if (vue.page) """{"titre":"Studio","chemin":"/studio","actions":[$droit]},""" else ""
-        return """{${champs}"changer":false,"confirmation":"ok","personne":{"identifiant":"temoin"},"chemins":["/studio","/futur","/sans-menu"],"menu":[${page}{"titre":"Futur","chemin":"/futur","actions":[]}]}"""
+        return """{${champs}"changer":false,"confirmation":"ok","permissions":[],"personne":{"identifiant":"temoin"},"chemins":["/studio","/futur","/sans-menu"],"menu":[${page}{"titre":"Futur","chemin":"/futur","actions":[]}]}"""
     }
 
     private fun envoyer(echange: HttpExchange, code: Int, corps: String = "") {
