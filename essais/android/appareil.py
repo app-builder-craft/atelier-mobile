@@ -89,6 +89,10 @@ class Appareil:
             (dossier / f"{nom}-application.log").write_text(journal + "\n")
         else:
             print("Journal de l’application indisponible.", flush=True)
+        # Dit si Android a recréé l’écran ou arrêté l’application pendant l’essai.
+        evenements = self.adb("logcat", "-d", "-b", "events", "-v", "time", check=False, delai=6)
+        (dossier / f"{nom}-evenements.log").write_text(
+            "\n".join(ligne for ligne in evenements.splitlines() if PAQUET in ligne)[-8000:] + "\n")
         resultat = subprocess.run(self.commande + self.cible + ["exec-out", "screencap", "-p"],
                                   env=self.env, timeout=8, capture_output=True)
         if resultat.returncode == 0 and resultat.stdout.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -143,22 +147,44 @@ class Appareil:
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", noeud.attrib["bounds"]))
         self.shell("input", "tap", str((x1+x2)//2), str((y1+y2)//2))
 
-    def trouver(self, critere, description):
-        def chercher():
-            noeuds = self.noeuds()
-            if any(n.get("text") == "System UI isn't responding" for n in noeuds):
-                patienter = next((n for n in noeuds if n.get("resource-id") == "android:id/aerr_wait"), None)
-                if patienter is not None:
-                    print("Android System UI demande d’attendre.", flush=True)
-                    self.toucher(patienter)
-                return None
-            return [noeud for noeud in noeuds if critere(noeud.attrib)]
+    def ecran(self):
+        noeuds = self.noeuds()
+        if any(n.get("text") == "System UI isn't responding" for n in noeuds):
+            patienter = next((n for n in noeuds if n.get("resource-id") == "android:id/aerr_wait"), None)
+            if patienter is not None:
+                print("Android System UI demande d’attendre.", flush=True)
+                self.toucher(patienter)
+            return []
+        return noeuds
+
+    def piloter(self, test, description):
         try:
-            return attendre(chercher, description, 65)[0]
+            return attendre(test, description, 65)
         except AssertionError:
             print([(n.get("text"), n.get("content-desc"), n.get("resource-id"))
                    for n in self.noeuds() if n.get("text") or n.get("content-desc")], flush=True)
             raise
+
+    def traverser(self, gestes, description):
+        # Un appui donné pendant une animation se perd sans erreur. Chaque tour relit
+        # l’écran et fait le geste suivant, jusqu’au retour dans l’application.
+        def dans_application(noeuds):
+            return any(n.get("package") == PAQUET for n in noeuds)
+
+        def ouvert():
+            noeuds = self.ecran()
+            return bool(noeuds) and not dans_application(noeuds)
+
+        def avancer():
+            noeuds = self.ecran()
+            if dans_application(noeuds):
+                return True
+            cibles = (n for critere in gestes(noeuds) for n in noeuds if critere(n.attrib))
+            if (cible := next(cibles, None)) is not None:
+                self.toucher(cible)
+            return False
+        self.piloter(ouvert, "sélecteur de fichiers")
+        self.piloter(avancer, description)
 
     def preparer_photo(self, chemin):
         def dossier():
@@ -171,28 +197,27 @@ class Appareil:
         self.adb("push", str(chemin), "/sdcard/Download/photo-m3b.png", delai=20)
 
     def choisir_photo(self):
-        # DocumentsUI 9 nomme ce bouton « Show roots ». Le geste ouvre les mêmes racines.
-        menu = self.trouver(lambda n: n.get("content-desc") in {"Show roots", "Open navigation drawer"},
-                           "menu du sélecteur de fichiers")
-        self.toucher(menu)
-        racine = self.trouver(
-            lambda n: n.get("text") == "Downloads" and n.get("resource-id", "").endswith(":id/title"),
-            "racine Downloads dans le menu latéral",
-        )
-        self.toucher(racine)
+        def menu(n):
+            # DocumentsUI 9 nomme ce bouton « Show roots ». Le geste ouvre les mêmes racines.
+            return n.get("content-desc") in {"Show roots", "Open navigation drawer"}
+
+        def racine(n):
+            return n.get("text") == "Downloads" and n.get("resource-id", "").endswith(":id/title")
+
+        def liste(n):
+            return n.get("content-desc") == "List view"
 
         def photo(n):
             return n.get("text") == "photo-m3b.png" or n.get("content-desc", "").startswith("photo-m3b.png")
 
-        choix = self.trouver(lambda n: photo(n) or n.get("content-desc") == "List view",
-                             "photo ou affichage en liste")
-        self.toucher(choix)
-        if not photo(choix.attrib):
-            self.toucher(self.trouver(photo, "photo choisie"))
+        def gestes(noeuds):
+            lateral = any(racine(n.attrib) for n in noeuds)
+            dossier = any(n.get("text") == "Downloads" for n in noeuds)
+            return (liste, photo) if dossier and not lateral else (racine, menu)
+        self.traverser(gestes, "photo choisie")
 
     def choisir_destination(self):
-        sauvegarde = self.trouver(lambda n: n.get("text", "").casefold() == "save", "bouton Save")
-        self.toucher(sauvegarde)
+        self.traverser(lambda _: (lambda n: n.get("text", "").casefold() == "save",), "bouton Save")
 
 
 @contextmanager
