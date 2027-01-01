@@ -102,7 +102,7 @@ private fun MenuLanterne(menu: List<Menu>, ouvrir: (String) -> Unit) {
 @Composable
 private fun Etat(etat: EtatPage) {
     val texte = when (etat) {
-        EtatPage.Chargement -> "La page arrive…"
+        is EtatPage.Chargement -> if (etat.pageVisible) "Mise à jour…" else "La page arrive…"
         EtatPage.Affichee -> ""
         is EtatPage.HorsLigne -> if (etat.pageVisible) {
             "Pas de connexion. Ta saisie est gardée."

@@ -124,7 +124,7 @@ private class PageEnMemoire(
     private val lecteurs: Map<String, LecteurPage>
 ) {
     private val verrou = brouillon.verrou
-    var etat by mutableStateOf<EtatPage>(EtatPage.Chargement)
+    var etat by mutableStateOf<EtatPage>(EtatPage.Chargement(brouillon.page != null))
         private set
     private var pret = false
 
@@ -169,7 +169,7 @@ private class PageEnMemoire(
     private suspend fun lire(apresEnvoi: Boolean = false) {
         pret = false
         val revision = brouillon.revision
-        if (!apresEnvoi) etat = EtatPage.Chargement
+        if (!apresEnvoi) etat = EtatPage.Chargement(brouillon.page != null)
         val resultat = service.lire(chemin, identite)
         if (revision != brouillon.revision) return
         val raisonEnvoi = (brouillon.dernierEnvoi as? EtatPage.Refus)?.message.takeIf { apresEnvoi }
@@ -181,7 +181,10 @@ private class PageEnMemoire(
                     ?: EtatPage.HorsLigne(brouillon.page != null)
             }
 
-            is ResultatAppel.Refus -> refuserLecture(resultat.statut, resultat.message ?: raisonEnvoi)
+            is ResultatAppel.Refus -> refuserLecture(
+                resultat.statut,
+                resultat.message ?: raisonEnvoi
+            )
 
             is ResultatAppel.HorsContrat -> refuserLecture(resultat.statut, raisonEnvoi)
 

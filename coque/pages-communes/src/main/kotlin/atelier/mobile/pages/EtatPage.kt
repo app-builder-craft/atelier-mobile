@@ -2,7 +2,7 @@ package atelier.mobile.pages
 
 /** L’application choisit comment présenter chaque état sous son propre thème. */
 sealed interface EtatPage {
-    data object Chargement : EtatPage
+    data class Chargement(val pageVisible: Boolean) : EtatPage
     data object Affichee : EtatPage
     data class HorsLigne(val pageVisible: Boolean) : EtatPage
     data object Envoi : EtatPage

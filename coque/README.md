@@ -148,7 +148,7 @@ tout état ajouté. Le besoin ou le propriétaire choisit les mots et le dessin.
 
 | État | Ce que la personne doit comprendre |
 | --- | --- |
-| `Chargement` | La page est en cours de lecture. |
+| `Chargement` | La page est en cours de lecture. Si elle est déjà affichée, une marque discrète suffit. Aucun geste ne part avant la fin de cette relecture. |
 | `Affichee` | Le contenu est affiché. Il peut suffire à lui seul. |
 | `HorsLigne` | Il n’y a pas de connexion. Indique si la page est encore affichée et sa saisie gardée, ou si la page attend sa première lecture. |
 | `Envoi` | Le geste est en cours. |
