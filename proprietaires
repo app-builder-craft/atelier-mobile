@@ -21,6 +21,7 @@ atelier build.gradle.kts
 atelier settings.gradle.kts
 atelier .editorconfig
 atelier verifier
+atelier bibliotheques
 atelier actualiser-atelier
 atelier verifier-telephone
 atelier versions
