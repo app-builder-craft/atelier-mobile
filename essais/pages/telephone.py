@@ -364,9 +364,12 @@ def jouer(app, etat, apk, dossier):
 
     url = f"http://localhost:{etat.port}/hors-page"
     etat.reponse = page("contact", [
-        colonne("titre", "image", "exterieur"),
+        colonne("titre", "image", "video", "audio", "automatique", "exterieur"),
         texte("titre", "Effets bornés"),
         dict(id="image", component="Image", url=url, description="Image externe"),
+        dict(id="video", component="Video", url=url),
+        dict(id="audio", component="AudioPlayer", url=url),
+        texte("automatique", {"call": "openUrl", "args": {"url": "/atelier/ardoise"}}),
         *bouton("exterieur", "Lien externe", lien(url)),
     ])
     clic(app, "Ouvrir contact")
@@ -374,8 +377,9 @@ def jouer(app, etat, apk, dossier):
     clic(app, "Lien externe")
     voir(app, "Effets bornés")
     assert etat.appels_externes == 0
+    assert etat.lecture[-1] == "contact"
     assert [g["name"] for g in etat.gestes] == ["ardoise.depot.v2"]
-    print("Lien absolu et image d’une autre origine : zéro requête", flush=True)
+    print("Lien absolu, image et médias externes, navigation passive : zéro requête", flush=True)
     app.shell("input", "keyevent", "KEYCODE_BACK")
     etat.reponse = page("contact", [colonne("petite", "large", "dense")] + [
         dict(id=nom, component="Image", url=f"/pages/images/{nom}.png", description=description, variant="icon")
@@ -402,6 +406,7 @@ def jouer(app, etat, apk, dossier):
     rapide = "Abcdefghijklmnopqrstuvwxyz012345"
     app.shell("input", "text", rapide)
     voir(app, rapide)
+    print("Saisie rapide : 32 caractères dans le champ Material", flush=True)
     app.shell("input", "keyevent", "KEYCODE_MOVE_END", *["KEYCODE_DEL"] * len(rapide))
     app.shell("input", "text", "Mi")
     voir(app, "Mi")
