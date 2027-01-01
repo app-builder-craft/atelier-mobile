@@ -77,6 +77,7 @@ class Etat:
         self.nouveau = False
         self.droit = True
         self.coupure = False
+        self.reponse_geste_invalide = False
         self.limite = None
         self.reponse = None
         self.appels_externes = 0
@@ -224,6 +225,9 @@ class Pages(Requete):
             ]}, "application/problem+json")
         etat.nom = nom
         etat.titre = "Nom enregistre"
+        if etat.reponse_geste_invalide:
+            etat.titre = "Geste relu après réponse invalide"
+            return self.repondre(200, b'[{', MEDIA)
         return self.repondre(200, etat.document(cible), MEDIA)
 
     do_GET = do_POST = do_DELETE = traiter
@@ -458,10 +462,16 @@ def jouer(app, etat, apk, dossier):
     voir(app, "Luciole deposee")
     app.shell("input", "keyevent", "KEYCODE_BACK")
     voir(app, "Nom enregistre")
+    etat.reponse_geste_invalide = True
+    gestes_avant = len(etat.gestes)
+    clic(app, "Envoyer")
+    voir(app, "Geste relu après réponse invalide")
+    assert len(etat.gestes) == gestes_avant + 1
+    print("Réponse au geste invalide : relecture sans second envoi", flush=True)
     etat.droit = False
     etat.relis()
     voir(app, "Nouvelle ardoise")
-    assert trouver(app, "Nom enregistre") is None
+    assert trouver(app, "Geste relu après réponse invalide") is None
     clic(app, "Quitter")
     voir(app, "Entrer")
     attendre(lambda: "DELETE" in etat.sessions, "déconnexion")

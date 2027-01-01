@@ -154,7 +154,7 @@ private class PageEnMemoire(
                         else if (valeur != null) brouillon.valeurs[champ] = valeur
                     }
                     brouillon.erreurs = emptyMap()
-                    publier(resultat.valeur)
+                    publier(resultat.valeur, relireSiInvalide = true)
                 }
                 is ResultatAppel.Refus -> when {
                     resultat.statut == 422 && autorisee(document) -> {
@@ -180,14 +180,14 @@ private class PageEnMemoire(
         }
     }
 
-    private suspend fun publier(octets: ByteArray) {
+    private suspend fun publier(octets: ByteArray, relireSiInvalide: Boolean = false) {
         val suivante = withContext(Dispatchers.Default) { lireDocument(octets) }
         if (!service.permet(chemin, identite)) {
             retirer(ResultatAppel.DroitManquant)
             return
         }
         if (suivante == null) {
-            masquer()
+            if (relireSiInvalide) lire() else masquer()
             return
         }
         val champs = suivante.champs.values.toSet()
