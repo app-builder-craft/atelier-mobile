@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+langues=
+if [[ ${1:-} == --langues && $# == 5 ]]; then
+    langues=$2
+    shift 2
+elif [[ ${4:-} == --langues && $# == 5 ]]; then
+    langues=$5
+    set -- "$1" "$2" "$3"
+fi
 if [[ $# != 3 ]]; then
-    printf 'Usage : %s <nom affiché> <identifiant Android> <dossier neuf>\n' "$0" >&2
+    printf 'Usage : %s [--langues en,es] <nom affiché> <identifiant Android> <dossier neuf>\n' "$0" >&2
     exit 2
 fi
 
@@ -42,6 +50,7 @@ git -C "$atelier" archive --format=tar "$revision:coque" | tar -C "$destination"
 git -C "$atelier" show "$revision:.gitignore" > "$destination/.gitignore"
 printf '%s\n' "$revision" > "$destination/.atelier-revision"
 
+python3 "$atelier/langues/creer.py" "$atelier" "$destination" "$langues"
 NOM_COQUE=$nom perl -i -pe '
     BEGIN {
         $nom = $ENV{NOM_COQUE};
@@ -51,7 +60,8 @@ NOM_COQUE=$nom perl -i -pe '
         $nom =~ s/>/&gt;/g;
     }
     s{(<string name="app_name" formatted="false">).*?(</string>)}{$1"$nom"$2};
-' "$destination/interface/src/main/res/values/strings.xml"
+' "$destination/interface/src/main/res/"values*/strings.xml
+PYTHONDONTWRITEBYTECODE=1 python3 "$atelier/langues/signer.py" "$destination"
 IDENTIFIANT_COQUE=$identifiant perl -i -pe 's/^identifiant=.*/identifiant=$ENV{IDENTIFIANT_COQUE}/' \
     "$destination/gradle.properties"
 

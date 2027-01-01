@@ -52,10 +52,14 @@ internal class RequetePage(
     val nonEnvoye: () -> Unit = {}
 )
 
+internal data class LangueAffichee(val balise: String, val revision: Long = 0)
+
 internal class Fil<P, D>(
     moteur: HttpClientEngine,
     private val conservation: Conservation<P, D>?,
-    private val intervalle: Long? = null
+    intervalle: Long? = null,
+    balise: String = "fr",
+    avecRelecture: Boolean = intervalle != null
 ) {
     private val http = HttpClient(moteur) {
         followRedirects = false
@@ -68,16 +72,22 @@ internal class Fil<P, D>(
     }
     private val verrou = Mutex()
     private var connexion = conservation?.lire()
-    private val vue = MutableStateFlow(connexion?.vue)
+    private val langue = MutableStateFlow(LangueAffichee(balise))
+    val langueAffichee = langue.asStateFlow()
+    private val langueARelire = MutableStateFlow(connexion?.langue?.let { it != balise } == true)
+    val actualisationLangue = langueARelire.asStateFlow()
+    private val vue = MutableStateFlow(connexion?.vue?.takeUnless { langueARelire.value })
     private val generationConnectee = MutableStateFlow(if (connexion != null) 0L else null)
     private val relecture = Mutex()
     private val signalPages = MutableStateFlow(0L)
     val relirePages = signalPages.asStateFlow()
     val identite = generationConnectee.asStateFlow()
-    private val suivi = intervalle?.let {
-        SuiviSession(http, it, generationConnectee, ::jetonPour, ::invalider) {
+    private val suivi = if (avecRelecture) {
+        SuiviSession(http, intervalle, generationConnectee, ::jetonPour, ::invalider, langue) {
             signalPages.value++
         }
+    } else {
+        null
     }
     private val progression = MutableStateFlow<EtapeConnexion?>(null)
     val session = vue.asStateFlow()
@@ -86,6 +96,16 @@ internal class Fil<P, D>(
     private var generation = 0L
 
     val connecte get() = generationConnectee.value != null
+
+    suspend fun changerLangue(balise: String) = verrou.withLock {
+        require(balise.matches(Regex("[a-z]{2,3}(-[A-Za-z0-9]{2,8})*")))
+        val avant = langue.value
+        if (avant.balise != balise) {
+            langueARelire.value = connexion != null
+            vue.value = null
+            langue.value = LangueAffichee(balise, avant.revision + 1)
+        }
+    }
 
     fun peut(droit: D) = progression.value == null &&
         vue.value?.autorise(setOf(droit)) == true
@@ -131,11 +151,12 @@ internal class Fil<P, D>(
 
     private fun publier(nouvelle: Connexion<P, D>?, attente: Defi?, memeSession: Boolean) {
         connexion = nouvelle
+        if (nouvelle == null) langueARelire.value = false
         defi = attente
         if (!memeSession) generation++
         progression.value =
             attente?.vue ?: nouvelle?.etapes?.firstOrNull()?.let(EtapeConnexion::Obligation)
-        vue.value = nouvelle?.vue
+        vue.value = nouvelle?.vue?.takeUnless { langueARelire.value }
         generationConnectee.value = generation.takeIf { nouvelle != null }
     }
 
@@ -162,7 +183,7 @@ internal class Fil<P, D>(
         decoder: (Reponse<P, D>) -> T
     ): ResultatAppel<T, M> {
         var reference: String? = null
-        val (sessionAuDepart, depart) = verrou.withLock {
+        val (sessionAuDepart, depart, langueAuDepart) = verrou.withLock {
             val avant = connexion
             if (fermer) remplacer(null)
             if (action.defi) {
@@ -180,7 +201,9 @@ internal class Fil<P, D>(
                 if (!fermer && !action.actualisation && etapeCourante != action.etape) {
                     return ResultatAppel.SessionFermee
                 }
-                if (!avant.vue.autorise(requis)) {
+                if ((!fermer && !action.actualisation && langueARelire.value) ||
+                    !avant.vue.autorise(requis)
+                ) {
                     suivi?.demander()
                     return ResultatAppel.DroitManquant
                 }
@@ -188,13 +211,13 @@ internal class Fil<P, D>(
             if (page != null && !pageAutorisee(page.chemin, page.identite)) {
                 return ResultatAppel.DroitManquant
             }
-            avant to generation
+            Triple(avant, generation, langue.value)
         }
         val lieSession = !fermer && (requis != null || action.ouverture || action.defi)
         val envoi = if (requis == null) null else sessionAuDepart
         var attendu = depart
         var statut: Int? = null
-        val validateur = envoi?.etag.takeIf { action.conditionnelle }
+        val validateur = envoi?.etag.takeIf { action.conditionnelle && !langueARelire.value }
         var etag: String? = null
         var reponse: Reponse<P, D>? = null
         val secrets = listOfNotNull(sessionAuDepart?.jeton, reference)
@@ -205,6 +228,7 @@ internal class Fil<P, D>(
                 http.prepareRequest(destination) {
                     attributes.put(operationAtelier, operation)
                     method = HttpMethod.parse(verbe)
+                    header(HttpHeaders.AcceptLanguage, langueAuDepart.balise)
                     envoi?.let { bearerAuth(it.jeton) }
                     if (page != null) {
                         header(
@@ -213,7 +237,7 @@ internal class Fil<P, D>(
                         )
                     }
                     if (validateur != null) header(HttpHeaders.IfNoneMatch, validateur)
-                    if (page != null || (action.actualisation && intervalle != null)) {
+                    if (page != null || (action.actualisation && suivi != null)) {
                         timeout { requestTimeoutMillis = DELAI_HTTP_MILLIS }
                     }
                     url.encodedParameters.query()
@@ -318,9 +342,15 @@ internal class Fil<P, D>(
         } catch (_: Exception) {
             ResultatAppel.RequeteInvalide
         }
-        if (!lieSession) return resultat
         return verrou.withLock {
+            val memeLangue = langueAuDepart == langue.value
+            if (!lieSession) {
+                return@withLock if (memeLangue) resultat else ResultatAppel.Injoignable
+            }
             if (generation != attendu) return@withLock ResultatAppel.SessionFermee
+            if (!memeLangue && !action.ouverture && !action.defi && reponse?.terminee != true) {
+                return@withLock ResultatAppel.Injoignable
+            }
             if (statut == 403 && envoi != null && !action.actualisation && page == null) {
                 suivi?.demander()
             }
@@ -331,22 +361,28 @@ internal class Fil<P, D>(
                 val lue = reponse
                 val ouverture = lue?.ouverture
                 when {
-                    ouverture != null && action.actualisation -> remplacer(
-                        Connexion(
-                            ouverture.jeton,
-                            ouverture.vue,
-                            if (action.conditionnelle) {
-                                ouverture.etapes
-                            } else {
-                                connexion?.etapes.orEmpty()
-                            },
-                            etag
-                        ),
-                        memeSession =
-                            action.actualisation && lue.ouverture?.jeton == connexion?.jeton
-                    )
+                    ouverture != null && action.actualisation -> {
+                        langueARelire.value = false
+                        remplacer(
+                            Connexion(
+                                ouverture.jeton,
+                                ouverture.vue,
+                                if (action.conditionnelle) {
+                                    ouverture.etapes
+                                } else {
+                                    connexion?.etapes.orEmpty()
+                                },
+                                etag,
+                                langueAuDepart.balise
+                            ),
+                            memeSession = ouverture.jeton == connexion?.jeton
+                        )
+                    }
 
-                    ouverture != null -> remplacer(ouverture)
+                    ouverture != null -> {
+                        langueARelire.value = !memeLangue
+                        remplacer(ouverture.dansLangue(langueAuDepart.balise))
+                    }
 
                     lue?.defi != null -> remplacer(null, lue.defi)
 
@@ -362,7 +398,7 @@ internal class Fil<P, D>(
             reponse?.delai?.let { secondes ->
                 defi?.let { remplacer(null, it.avecDelai(secondes)) }
             }
-            resultat
+            if (memeLangue) resultat else ResultatAppel.Injoignable
         }
     }
 

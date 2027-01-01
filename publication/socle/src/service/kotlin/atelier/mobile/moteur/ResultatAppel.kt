@@ -102,9 +102,12 @@ internal class Connexion<P, D>(
     val jeton: String,
     val vue: SessionActive<P, D>,
     val etapes: List<String> = emptyList(),
-    val etag: String? = null
+    val etag: String? = null,
+    val langue: String = "fr"
 ) {
-    fun sansPremiereEtape() = Connexion(jeton, vue, etapes.drop(1), etag)
+    fun sansPremiereEtape() = Connexion(jeton, vue, etapes.drop(1), etag, langue)
+
+    fun dansLangue(balise: String) = Connexion(jeton, vue, etapes, etag, balise)
 
     init {
         require(jeton.isNotEmpty() && jeton.none { it.isWhitespace() || it.isISOControl() })

@@ -13,7 +13,17 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 
-internal class BrouillonPage(var actions: List<String>) {
+internal class BrouillonPage(var actions: List<String>, private var langue: Long) {
+    var garderIssue = false
+
+    fun changerLangue(revision: Long) {
+        if (langue == revision) return
+        langue = revision
+        invaliderPage()
+        dernierEnvoi = envoiARelire
+        garderIssue = dernierEnvoi == EtatPage.SansReponse
+    }
+
     val verrou = Mutex()
     var page by mutableStateOf<PageLue?>(null)
     var revision = 0L
@@ -45,6 +55,7 @@ internal class BrouillonPage(var actions: List<String>) {
     fun effacer() {
         invaliderPage()
         dernierEnvoi = null
+        garderIssue = false
         valeurs.clear()
     }
 }
@@ -63,11 +74,20 @@ internal class BrouillonsPages : ViewModel() {
             source = service
             surveillance = viewModelScope.launch {
                 val pages = service.pagesAtelier
-                combine(pages.session, service.session, service.etape) { id, session, _ ->
-                    id to session?.menu.orEmpty()
-                }.collect { (session, menu) ->
+                combine(
+                    pages.session,
+                    service.session,
+                    service.etape,
+                    pages.changementsLangue,
+                    pages.actualisationLangue
+                ) { _, _, _, _, _ -> Unit }.collect {
+                    val session = pages.session.value
+                    val menu = service.session.value?.menu.orEmpty()
+                    val attente = pages.actualisationLangue.value
                     brouillons.entries.removeAll { (cle, brouillon) ->
                         val (id, route) = cle
+                        brouillon.changerLangue(pages.revisionLangue)
+                        if (id == session && attente) return@removeAll false
                         val retirer = id != session || !pages.permet(route, id)
                         val actions = menu.actionsDe(route)
                         if (retirer) {
@@ -82,8 +102,11 @@ internal class BrouillonsPages : ViewModel() {
             }
         }
         return brouillons.getOrPut(identite to chemin) {
-            BrouillonPage(service.session.value?.menu.orEmpty().actionsDe(chemin))
-        }
+            BrouillonPage(
+                service.session.value?.menu.orEmpty().actionsDe(chemin),
+                service.pagesAtelier.revisionLangue
+            )
+        }.also { it.changerLangue(service.pagesAtelier.revisionLangue) }
     }
 }
 

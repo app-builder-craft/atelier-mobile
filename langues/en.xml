@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" formatted="false">Mobile shell</string>
+    <string name="accueil">Temporary identity</string>
+    <string name="langue_affichee">en</string>
+</resources>

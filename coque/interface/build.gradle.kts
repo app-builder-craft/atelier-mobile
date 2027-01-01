@@ -45,6 +45,20 @@ android {
 
     androidResources {
         generateLocaleConfig = true
+        // Les langues des bibliothèques ne sont pas des langues de l’application.
+        localeFilters += setOf("fr") + file("src/main/res").listFiles().orEmpty()
+            .filter { it.isDirectory && it.resolve("strings.xml").isFile }
+            .mapNotNull { dossier ->
+                val suffixe = dossier.name.removePrefix("values-")
+                when {
+                    suffixe.startsWith("b+") -> suffixe.removePrefix("b+").replace('+', '-')
+
+                    suffixe.matches(Regex("[a-z]{2}(-r[A-Z]{2})?")) ->
+                        suffixe.replace("-r", "-")
+
+                    else -> null
+                }
+            }
     }
 
     buildFeatures {

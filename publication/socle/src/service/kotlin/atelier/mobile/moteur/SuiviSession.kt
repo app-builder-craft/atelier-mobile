@@ -5,6 +5,7 @@ import io.ktor.client.plugins.sse.SSEClientException
 import io.ktor.client.plugins.sse.sse
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import java.io.IOException
@@ -17,6 +18,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -30,14 +32,15 @@ internal fun etagValide(etag: String, jeton: String) = formeETag.matches(etag) &
 
 internal class SuiviSession(
     private val http: HttpClient,
-    intervalleSecondes: Long,
+    intervalleSecondes: Long?,
     private val identite: StateFlow<Long?>,
     private val jetonPour: suspend (Long) -> String?,
     private val invalider: suspend (Long) -> Unit,
+    private val langue: StateFlow<LangueAffichee> = MutableStateFlow(LangueAffichee("fr")),
     private val pagesARelire: () -> Unit = {}
 ) {
     private val demandes = Channel<Unit>(Channel.CONFLATED)
-    private val intervalle = intervalleSecondes * 1_000
+    private val intervalle = intervalleSecondes?.times(1_000)
 
     fun demander() {
         demandes.trySend(Unit)
@@ -45,19 +48,23 @@ internal class SuiviSession(
 
     suspend fun suivre(reseaux: Flow<Boolean>, signal: String?, lire: suspend () -> Unit) {
         // Un changement de réseau actif redémarre le cycle, même si deux réseaux se succèdent.
-        combine(reseaux, identite) { enLigne, id -> id.takeIf { enLigne } }.collectLatest { id ->
-            if (id == null) return@collectLatest
+        combine(reseaux, identite, langue) { enLigne, id, choix ->
+            id?.takeIf { enLigne }?.let { it to choix }
+        }.collectLatest { connexion ->
+            val (id, choix) = connexion ?: return@collectLatest
             coroutineScope {
                 demander()
-                launch {
-                    delay(Random.nextLong(1, intervalle + 1))
-                    while (true) {
-                        demander()
-                        delay(intervalle)
+                if (intervalle != null) {
+                    launch {
+                        delay(Random.nextLong(1, intervalle + 1))
+                        while (true) {
+                            demander()
+                            delay(intervalle)
+                        }
                     }
                 }
                 val relis = AtomicBoolean()
-                if (signal != null) launch { ecouter(signal, id, relis) }
+                if (signal != null) launch { ecouter(signal, id, choix.balise, relis) }
                 for (demande in demandes) {
                     val signalRecu = relis.getAndSet(false)
                     lire()
@@ -67,7 +74,7 @@ internal class SuiviSession(
         }
     }
 
-    private suspend fun ecouter(adresse: String, id: Long, relis: AtomicBoolean) {
+    private suspend fun ecouter(adresse: String, id: Long, balise: String, relis: AtomicBoolean) {
         var facteur = 1L
         while (true) {
             val jeton = jetonPour(id) ?: return
@@ -75,6 +82,7 @@ internal class SuiviSession(
             try {
                 http.sse(adresse, request = {
                     bearerAuth(jeton)
+                    header(HttpHeaders.AcceptLanguage, balise)
                     timeout { socketTimeoutMillis = 35_000 }
                 }) {
                     val ouverture = TimeSource.Monotonic.markNow()

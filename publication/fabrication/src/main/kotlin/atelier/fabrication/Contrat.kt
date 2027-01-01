@@ -268,39 +268,45 @@ internal fun service(session: Session?, clients: List<Contrat>, pages: Pages?): 
         "suspend fun actualiserSession() = $it"
     }.orEmpty()
     val intervalle = session?.intervalle
-    val repriseAutomatique = if (session?.appelReprise != null) {
+    val relisible = session?.appelReprise != null
+    val repriseAutomatique = if (relisible) {
         "if (fil.connecte) actualiserSession()"
     } else {
         ""
     }
-    val suivi = if (intervalle != null) {
-        "fil.suivre(reseaux, ${session.adresseSignal ?: "null"}) { reprendreSession() }"
+    val suivi = if (relisible) {
+        "fil.suivre(reseaux, ${session?.adresseSignal ?: "null"}) { reprendreSession() }"
     } else {
         ""
     }
     val sourcePages = if (pages != null) " : SourcePages" else ""
     val propriete = if (pages != null) "override val" else "val"
-    val parametreFil = intervalle?.let { ", ${it}L" }.orEmpty()
+    val parametreFil = intervalle?.let { "${it}L" } ?: "null"
     return """
         |class Service private constructor(
         |    moteur: HttpClientEngine,
         |    private val adresses: Map<String, String>,
-        |    stockage: StockageSession?
+        |    stockage: StockageSession?,
+        |    langue: String
         |)$sourcePages {
         |    companion object {
         |        private val adressesParDefaut = mapOf($adresses)
         |        val appareil: Boolean = ${session?.surAppareil == true}
         |        val sessionVivante: Boolean = ${intervalle != null}
+        |        val sessionRelisible: Boolean = $relisible
         |        @JvmSynthetic
         |        internal fun creer(moteur: HttpClientEngine) = raccorder(moteur, emptyMap(), null)
         |
         |        @JvmSynthetic
-        |        fun raccorder(moteur: HttpClientEngine, adresses: Map<String, String>, stockage: StockageSession?): Service {
+        |        fun raccorder(moteur: HttpClientEngine, adresses: Map<String, String>, stockage: StockageSession?, langue: String = "fr"): Service {
         |            require(adresses.keys.all { it in adressesParDefaut })
-        |            return Service(moteur, adressesParDefaut + adresses, stockage)
+        |            return Service(moteur, adressesParDefaut + adresses, stockage, langue)
         |        }
         |    }
-        |    private val fil = Fil<$sujet, Droit>(moteur, $conservation$parametreFil)
+        |    private val fil = Fil<$sujet, Droit>(moteur, $conservation, $parametreFil, langue, $relisible)
+        |    val actualisationLangue: StateFlow<Boolean> = fil.actualisationLangue
+        |    @JvmSynthetic
+        |    suspend fun changerLangue(langue: String) = fil.changerLangue(langue)
         |    $propriete session: StateFlow<SessionActive<$sujet, Droit>?> = fil.session
         |    $propriete etape: StateFlow<EtapeConnexion?> = fil.etape
         |    fun peut(droit: Droit): Boolean = fil.peut(droit)

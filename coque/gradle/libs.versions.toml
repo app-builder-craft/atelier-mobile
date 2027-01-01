@@ -1,5 +1,5 @@
 [versions]
-atelier = "0.1.0"
+atelier = "0.2.0"
 agp = "9.5.3"
 kotlin = "2.5.0"
 compileSdk = "37"

@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name" formatted="false">Coque mobile</string>
     <string name="accueil">Identité provisoire</string>
+    <string name="langue_affichee">fr</string>
 </resources>

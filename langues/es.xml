@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" formatted="false">Aplicación móvil</string>
+    <string name="accueil">Identidad provisional</string>
+    <string name="langue_affichee">es</string>
+</resources>
