@@ -350,7 +350,9 @@ private fun SurfaceDistante(
             }
         }
     }
-    val fenetre = LocalWindowInfo.current.containerDpSize
-    val cadre = modifier.widthIn(max = fenetre.width).heightIn(max = fenetre.height)
+    val cadre = if (document.parId["root"]?.type == "List") {
+        val fenetre = LocalWindowInfo.current.containerDpSize
+        modifier.widthIn(max = fenetre.width).heightIn(max = fenetre.height)
+    } else modifier
     A2uiSurface(surface, cadre, loadingContent = {}, errorContent = {}, transitionSpec = null)
 }
