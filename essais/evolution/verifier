@@ -182,6 +182,7 @@ test ! -e "$app/moteur/ancien"
 test ! -e "$app/moteur/supprime"
 identique "$depart"
 applique=$(git_app rev-parse HEAD)
+ruby -EUTF-8 "$atelier_reel/essais/evolution/garde.rb" "$atelier_reel" "$travail/vraie" "$atelier" "$racine" "$depart" "$applique"
 lancer --appliquer
 grep -Fq 'déjà à jour' "$sortie"
 test "$applique" = "$(git_app rev-parse HEAD)"

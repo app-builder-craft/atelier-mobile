@@ -1,11 +1,50 @@
+require 'shellwords'
 require 'tmpdir'
 require 'yaml'
 
 jobs = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true).fetch('jobs')
+Dir.chdir(File.expand_path('../..', __dir__))
 verify = jobs.fetch('verify')
 obligatoires = jobs.keys - %w[verify livrer]
 raise 'Tâches attendues' unless (%w[coque moteur android dessiner] - obligatoires).empty?
 consommateurs = obligatoires - ['publication']
+
+# Les points d’entrée portent le nom verifier. Suivre les appels littéraux, sans lancer les essais.
+def appels(script, dossier = nil)
+  script.lines.flat_map do |ligne|
+    next [] if ligne.lstrip.start_with?('#')
+    mots = Shellwords.split(ligne)
+    mots.shift while mots.first&.match?(/\A(?:[A-Z_][A-Z_0-9]*=.*|exec|if|!)\z/)
+    if mots.first == 'timeout'
+      mots.shift
+      mots.shift while mots.first&.start_with?('--')
+      mots.shift
+    end
+    mots.shift if %w[bash ruby python3 perl].include?(mots.first)
+    chemin = mots.first.to_s.delete_prefix('./')
+    if dossier && chemin.match?(/\A\$essais?\//)
+      chemin = File.expand_path(chemin.split('/', 2).last, dossier).delete_prefix(Dir.pwd + '/')
+    end
+    chemin.match?(/\Aessais\/[\w.\/-]+\z/) && File.file?(chemin) ? [chemin] : []
+  rescue ArgumentError
+    []
+  end
+end
+
+etapes = ->(job) { job.fetch('steps').reject { |s| s['if'] || s['continue-on-error'] } }
+joues = obligatoires.flat_map do |nom|
+  job = jobs.fetch(nom)
+  next [] if job['if'] || job['continue-on-error']
+  etapes.call(job).flat_map { |s| appels(s.fetch('run', '')) }
+end.uniq
+raise 'Branchez essais/moteur/ci.rb dans verify.yml' unless joues.include?('essais/moteur/ci.rb')
+joues.each do |chemin|
+  suivants = appels(File.read(chemin), File.dirname(chemin)) - joues
+  joues.concat(suivants.uniq)
+end
+orphelins = (Dir.glob('essais/*/verifier') + Dir.glob('essais/*').select { |p| File.file?(p) && File.executable?(p) }) - joues
+raise "Essais sans appel dans verify.yml : #{orphelins.join(', ')}" unless orphelins.empty?
+
 raise 'Dépôt Ivy obligatoire' unless consommateurs.all? do |nom|
   jobs.fetch(nom).fetch('needs') == 'publication'
 end
