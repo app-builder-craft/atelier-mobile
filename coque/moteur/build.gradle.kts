@@ -16,18 +16,8 @@ tasks.named<Produire>("fabriquerMoteur") {
 val avecContrats =
     fileTree("contrats") { include("*.json") }.files.isNotEmpty()
 
-java {
-    sourceCompatibility = JavaVersion.VERSION_11
-    targetCompatibility = JavaVersion.VERSION_11
-}
-
 kotlin {
     jvmToolchain(21)
-    // Android 11 n’a pas les fonctions récentes de Java. Lint ne les voit pas dans ce module.
-    compilerOptions {
-        jvmTarget = JvmTarget.JVM_11
-        freeCompilerArgs.add("-Xjdk-release=11")
-    }
     sourceSets.main {
         kotlin.srcDir(tasks.named<Produire>("fabriquerMoteur").flatMap { it.sortie })
         if (pagesA2ui.isPresent) {
@@ -36,6 +26,18 @@ kotlin {
         if (avecContrats) {
             kotlin.srcDir("src/service/kotlin")
         }
+    }
+}
+
+// Android 11 n’a pas les fonctions récentes de Java. Lint ne les voit pas dans ce module.
+// Les essais, eux, tournent sur le poste avec tout le JDK.
+tasks.compileJava {
+    options.release = 11
+}
+tasks.compileKotlin {
+    compilerOptions {
+        jvmTarget = JvmTarget.JVM_11
+        freeCompilerArgs.add("-Xjdk-release=11")
     }
 }
 
