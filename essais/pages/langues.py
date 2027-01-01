@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import signal
 import subprocess
@@ -325,13 +326,19 @@ def verifier_talkback(app, apk, preuves):
                  "exploration tactile TalkBack active")
         ouvrir(app)
 
-        def entendre():
-            app.toucher(anglais)
-            lignes = app.adb("logcat", "-d", "-s", "SpeechControllerImpl:V")
-            return next((ligne for ligne in lignes.splitlines()
-                         if "Speaking" in ligne and "English" in ligne), None)
+        def annonces():
+            lignes = app.adb("logcat", "-d", "-s", "SpeechControllerImpl:V").splitlines()
+            return [ligne for ligne in lignes if "Speaking fragment" in ligne]
 
-        annonce = attendre(entendre, "Annonce TalkBack de l’option English", 25)
+        premiere = attendre(annonces, "synthèse TalkBack prête", 25)
+        annonce = next((ligne for ligne in premiere if "English" in ligne), None)
+        if not annonce:
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", anglais.attrib["bounds"]))
+            x, y = (x1 + x2) // 2, (y1 + y2) // 2
+            # Un déplacement dans le bouton explore son libellé sans l’activer.
+            app.shell("input", "touchscreen", "swipe", str(x - 10), str(y), str(x + 10), str(y), "700")
+            annonce = attendre(lambda: next((l for l in annonces() if "English" in l), None),
+                               "Annonce TalkBack de l’option English", 25)
         (preuves / "talkback.txt").write_text(annonce + "\n")
         print(annonce, flush=True)
     except AssertionError:
