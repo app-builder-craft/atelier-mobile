@@ -13,8 +13,9 @@ import androidx.compose.material3.a2ui.catalog.MaterialA2uiBasicCatalogV1Default
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
-internal fun Map<*, *>.contexte(): Map<*, *> =
-    ((get("event") as? Map<*, *>)?.get("context") as? Map<*, *>).orEmpty()
+@Suppress("UNCHECKED_CAST")
+internal fun Map<*, *>.contexte(): Map<String, Any?> =
+    ((get("event") as? Map<*, *>)?.get("context") as? Map<String, Any?>).orEmpty()
 
 private val bouton = MaterialA2uiBasicCatalogV1Defaults.button
 private val actionLiee = A2uiProperty.dynamicAny("action")
