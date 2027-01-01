@@ -46,14 +46,20 @@ def serveur(gestionnaire):
 
 @contextmanager
 def depots(racine):
+    # Seules les pièces du dépôt sont redirigées : rien de la requête ne revient dans la réponse.
+    connues = {f"/{p.relative_to(racine)}": f"/{p.relative_to(racine)}" for p in racine.rglob("*")}
     with serveur(partial(Depot, directory=str(racine))) as pieces:
         class Redirection(SimpleHTTPRequestHandler):
             def do_GET(self):
                 if "Authorization" in self.headers:
                     self.send_error(403)
                     return
+                piece = connues.get(self.path)
+                if piece is None:
+                    self.send_error(404)
+                    return
                 self.send_response(302)
-                self.send_header("Location", f"{pieces}{self.path}?piece=publique")
+                self.send_header("Location", f"{pieces}{piece}?piece=publique")
                 self.end_headers()
 
             do_HEAD = do_GET
