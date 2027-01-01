@@ -77,6 +77,8 @@ class Etat:
         self.nouveau = False
         self.droit = True
         self.coupure = False
+        self.lecture_coupee = False
+        self.refus_geste = None
         self.reponse_geste_invalide = False
         self.limite = None
         self.reponse = None
@@ -192,6 +194,10 @@ class Pages(Requete):
             return self.repondre(403, {}, "application/problem+json")
         if methode == "GET":
             etat.lecture.append(cible)
+            if etat.lecture_coupee:
+                self.close_connection = True
+                self.connection.shutdown(socket.SHUT_RDWR)
+                return
             doc = etat.document(cible)
             if etat.limite is not None:
                 # Taille annoncée du flux compressé, ou aucun Content-Length décompressé.
@@ -218,6 +224,9 @@ class Pages(Requete):
             return self.repondre(200, etat.document(cible), MEDIA)
         assert cible == "contact" and action["name"] == "contact.enregistrer"
         nom = action["context"]["nom"]
+        if etat.refus_geste:
+            statut, message = etat.refus_geste
+            return self.repondre(statut, {"title": message}, "application/problem+json")
         if len(nom) < 4:
             return self.repondre(422, {"errors": [
                 {"pointer": "/action/context/nom", "message": "Nom trop court"},
@@ -332,8 +341,9 @@ def jouer(app, etat, apk, dossier):
     etat.limite = 128 * 1024 + 1
     clic(app, "Ouvrir contact")
     attendre(lambda: etat.lecture.count("contact") == 1, "limite de corps")
-    voir(app, "Ouvrir contact")
+    voir(app, "Cette page est indisponible.")
     assert trouver(app, "Formulaire initial") is None
+    app.shell("input", "keyevent", "KEYCODE_BACK")
     etat.limite -= 1
     clic(app, "Ouvrir contact")
     attendre(lambda: etat.lecture.count("contact") >= 2, "lecture du corps à la limite")
@@ -362,9 +372,10 @@ def jouer(app, etat, apk, dossier):
         etat.reponse = reponse
         clic(app, "Ouvrir contact")
         attendre(lambda: len(etat.lecture) > lectures, nom)
-        voir(app, "Ouvrir contact")
+        voir(app, "Cette page est indisponible.")
         assert trouver(app, "Formulaire initial") is None
-        print(f"{nom} : retour au menu", flush=True)
+        app.shell("input", "keyevent", "KEYCODE_BACK")
+        print(f"{nom} : page indisponible", flush=True)
 
     url = f"http://localhost:{etat.port}/hors-page"
     etat.reponse = page("contact", [
@@ -449,6 +460,7 @@ def jouer(app, etat, apk, dossier):
     attendues = len(etat.lecture)
     clic(app, "Envoyer")
     attendre(lambda: len(etat.lecture) > attendues, "relecture après écriture interrompue")
+    voir(app, "Aucune réponse à ton envoi. Vérifie le résultat avant de réessayer.")
     assert [g["context"] for g in etat.gestes if g["name"] == "contact.enregistrer"] == [
         {"nom": "Mi"}, {"nom": "Mina"},
     ]
@@ -468,10 +480,44 @@ def jouer(app, etat, apk, dossier):
     voir(app, "Geste relu après réponse invalide")
     assert len(etat.gestes) == gestes_avant + 1
     print("Réponse au geste invalide : relecture sans second envoi", flush=True)
+    etat.reponse_geste_invalide = False
+
+    # Une réponse métier ancienne peut encore employer 403, 404 ou 409.
+    entrer_dans(app, "Nom entier")
+    app.shell("input", "keyevent", "KEYCODE_MOVE_END")
+    app.shell("input", "text", "Brouillon")
+    app.shell("input", "keyevent", "KEYCODE_BACK")
+    voir(app, "MinaBrouillon")
+    for statut in (403, 404, 409):
+        etat.titre = f"Page relue après {statut}"
+        message = f"Message du service {statut}"
+        etat.refus_geste = (statut, message)
+        avant = len(etat.gestes)
+        clic(app, "Envoyer")
+        voir(app, message)
+        voir(app, etat.titre)
+        voir(app, "MinaBrouillon")
+        assert len(etat.gestes) == avant + 1
+    etat.refus_geste = None
+    app.shell("input", "keyevent", "KEYCODE_BACK")
+    etat.lecture_coupee = True
+    clic(app, "Ouvrir contact")
+    voir(app, "Pas de connexion. Ta saisie est gardée.")
+    voir(app, "MinaBrouillon")
+    avant = len(etat.gestes)
+    clic(app, "Envoyer")
+    assert len(etat.gestes) == avant
+    etat.lecture_coupee = False
+    etat.relis()
+    voir(app, "MinaBrouillon")
+    print("403, 404, 409 : message du service et brouillon après relecture. Réouverture hors ligne : zéro geste.", flush=True)
+
     etat.droit = False
     etat.relis()
+    voir(app, "Cette page est indisponible.")
+    app.shell("input", "keyevent", "KEYCODE_BACK")
     voir(app, "Nouvelle ardoise")
-    assert trouver(app, "Geste relu après réponse invalide") is None
+    assert trouver(app, "MinaBrouillon") is None
     clic(app, "Quitter")
     voir(app, "Entrer")
     attendre(lambda: "DELETE" in etat.sessions, "déconnexion")

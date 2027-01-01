@@ -23,8 +23,10 @@ import atelier.mobile.moteur.PagesAtelier
 import atelier.mobile.moteur.ReponsePage
 import atelier.mobile.moteur.ResultatAppel
 import atelier.mobile.moteur.Service
+import atelier.mobile.pages.EtatPage
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
@@ -34,18 +36,15 @@ fun Service.PagePubliee(
     lecteurs: Map<String, LecteurPage>,
     chemin: String,
     modifier: Modifier = Modifier,
-    indisponible: () -> Unit = {},
+    etat: @Composable (EtatPage) -> Unit,
     ouvrir: (String) -> Unit
 ) {
     val menu by session.collectAsState()
     val obligation by etape.collectAsState()
     val identite by pagesAtelier.session.collectAsState()
     val courant = identite
-    val replier by rememberUpdatedState(indisponible)
-    if (courant == null || menu == null || obligation != null ||
-        !pagesAtelier.permet(chemin, courant)
-    ) {
-        LaunchedEffect(chemin, courant) { replier() }
+    if (courant == null || menu == null || obligation != null) {
+        etat(EtatPage.Indisponible(null))
         return
     }
 
@@ -67,13 +66,26 @@ fun Service.PagePubliee(
             )
         }
         val vie = LocalLifecycleOwner.current.lifecycle
-        LaunchedEffect(memoire, vie) {
+        val actions = menu?.menu.orEmpty().actionsDe(chemin)
+        LaunchedEffect(memoire, vie, actions) {
             vie.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                pagesAtelier.signal.collect { memoire.relire() }
+                try {
+                    pagesAtelier.signal.collect { memoire.relire() }
+                } finally {
+                    memoire.suspendre()
+                }
             }
         }
-        if (memoire.retirer) LaunchedEffect(memoire) { replier() }
-        memoire.page?.let { document ->
+        val envois = rememberCoroutineScope()
+        val visible = pagesAtelier.permet(chemin, courant)
+        etat(
+            if (visible) {
+                memoire.etat
+            } else {
+                memoire.etat as? EtatPage.Indisponible ?: EtatPage.Indisponible(null)
+            }
+        )
+        memoire.brouillon.page?.takeIf { visible }?.let { document ->
             key(document) {
                 val auPremierPlan = { vie.currentState.isAtLeast(Lifecycle.State.STARTED) }
                 val ouvrirCourant by rememberUpdatedState(ouvrir)
@@ -82,15 +94,18 @@ fun Service.PagePubliee(
                         override val saisie = memoire.brouillon.valeurs.toMap()
                         override val erreurs get() = memoire.brouillon.erreurs
                         override fun saisir(champ: String, valeur: Any, initial: Any?) {
-                            if (!memoire.autorisee(document)) return
-                            memoire.brouillon.saisir(champ, valeur, initial)
+                            memoire.saisir(document, champ, valeur, initial)
                         }
                         override suspend fun image(url: String) = memoire.image(document, url)
                         override fun ouvrir(url: String) {
                             if (auPremierPlan()) memoire.naviguer(document, url, ouvrirCourant)
                         }
                         override suspend fun agir(geste: GestePage) {
-                            if (auPremierPlan()) memoire.agir(document, geste)
+                            if (auPremierPlan()) {
+                                envois.launch(start = CoroutineStart.UNDISPATCHED) {
+                                    memoire.agir(document, geste)
+                                }
+                            }
                         }
                         override fun refuser() = memoire.refuser(document)
                     }
@@ -109,18 +124,32 @@ private class PageEnMemoire(
     private val lecteurs: Map<String, LecteurPage>
 ) {
     private val verrou = brouillon.verrou
-    var page by mutableStateOf<PageLue?>(null)
-        private set
-    var retirer by mutableStateOf(false)
+    var etat by mutableStateOf<EtatPage>(EtatPage.Chargement)
         private set
     private var pret = false
 
-    fun autorisee(document: PageLue) = page === document && service.permet(chemin, identite)
+    private fun autorisee(document: PageLue) =
+        brouillon.page === document && service.permet(chemin, identite)
+
+    fun saisir(document: PageLue, champ: String, valeur: Any, initial: Any?) {
+        if (!autorisee(document)) return
+        brouillon.saisir(champ, valeur, initial)
+        if ((brouillon.dernierEnvoi as? EtatPage.Refus)?.auChamp == true &&
+            brouillon.erreurs.isEmpty()
+        ) {
+            brouillon.dernierEnvoi = null
+            if (pret) etat = EtatPage.Affichee
+        }
+    }
 
     suspend fun image(document: PageLue, url: String): ByteArray? {
         if (!autorisee(document)) return null
+        brouillon.images[url]?.let { return it }
+        if (!pret) return null
         val reponse = service.image(chemin, identite, url)
-        return (reponse as? ResultatAppel.Succes)?.valeur?.takeIf { autorisee(document) }
+        return (reponse as? ResultatAppel.Succes)?.valeur?.takeIf { autorisee(document) }?.also {
+            if (brouillon.images.size < 4) brouillon.images[url] = it
+        }
     }
 
     fun naviguer(document: PageLue, destination: String, ouvrir: (String) -> Unit) {
@@ -131,13 +160,34 @@ private class PageEnMemoire(
         }
     }
 
+    fun suspendre() {
+        pret = false
+    }
+
     suspend fun relire() = verrou.withLock { lire() }
 
-    private suspend fun lire() {
-        when (val resultat = service.lire(chemin, identite)) {
-            is ResultatAppel.Succes -> publier(resultat.valeur)
-            ResultatAppel.Injoignable -> Unit
-            else -> retirer(resultat)
+    private suspend fun lire(apresEnvoi: Boolean = false) {
+        pret = false
+        val revision = brouillon.revision
+        if (!apresEnvoi) etat = EtatPage.Chargement
+        val resultat = service.lire(chemin, identite)
+        if (revision != brouillon.revision) return
+        val raisonEnvoi = (brouillon.dernierEnvoi as? EtatPage.Refus)?.message.takeIf { apresEnvoi }
+        when (resultat) {
+            is ResultatAppel.Succes -> if (!publier(resultat.valeur, revision)) masquer()
+
+            ResultatAppel.Injoignable -> {
+                etat = brouillon.dernierEnvoi?.takeIf { apresEnvoi || it == EtatPage.SansReponse }
+                    ?: EtatPage.HorsLigne(brouillon.page != null)
+            }
+
+            is ResultatAppel.Refus -> refuserLecture(resultat.statut, resultat.message ?: raisonEnvoi)
+
+            is ResultatAppel.HorsContrat -> refuserLecture(resultat.statut, raisonEnvoi)
+
+            ResultatAppel.SessionFermee, ResultatAppel.DroitManquant -> retirer(raisonEnvoi)
+
+            ResultatAppel.RequeteInvalide -> masquer()
         }
     }
 
@@ -146,23 +196,31 @@ private class PageEnMemoire(
         try {
             val champs = document.saisies
             val envoyees = geste.liaisons.values.filter { it in champs }.associateWith(geste.valeur)
+            val revision = brouillon.revision
             pret = false
+            etat = EtatPage.Envoi
+            // Une fermeture de l’écran pendant l’envoi laisse aussi une issue inconnue.
+            brouillon.dernierEnvoi = EtatPage.SansReponse
             when (val resultat = service.agir(chemin, identite, geste.corps)) {
                 is ResultatAppel.Succes -> {
-                    envoyees.forEach { (champ, envoye) ->
-                        val valeur = geste.valeur(champ)
-                        if (valeur == envoye) {
-                            brouillon.valeurs.remove(champ)
-                        } else if (valeur != null) {
-                            brouillon.valeurs[champ] = valeur
+                    if (autorisee(document)) {
+                        envoyees.forEach { (champ, envoye) ->
+                            val valeur = geste.valeur(champ)
+                            if (valeur == envoye) {
+                                brouillon.valeurs.remove(champ)
+                            } else if (valeur != null) {
+                                brouillon.valeurs[champ] = valeur
+                            }
                         }
+                        brouillon.erreurs = emptyMap()
                     }
-                    brouillon.erreurs = emptyMap()
-                    publier(resultat.valeur, relireSiInvalide = true)
+                    if (!publier(resultat.valeur, revision, apresSucces = true)) {
+                        relireApresCoupure()
+                    }
                 }
 
-                is ResultatAppel.Refus -> when {
-                    resultat.statut == 422 && autorisee(document) -> {
+                is ResultatAppel.Refus -> {
+                    if (resultat.statut == 422 && autorisee(document)) {
                         brouillon.erreurs = resultat.champs.mapNotNull { refus ->
                             val pointeur = refus.champ.removePrefix("#")
                             val champ = if (pointeur.startsWith("/action/context/")) {
@@ -172,70 +230,104 @@ private class PageEnMemoire(
                             }
                             champ?.takeIf { it in champs }?.let { it to refus.message }
                         }.toMap()
-                        pret = true
                     }
-
-                    resultat.statut >= 500 -> lire()
-
-                    else -> retirer(resultat)
+                    val auChamp = resultat.statut == 422 && brouillon.erreurs.isNotEmpty()
+                    refuserGeste(resultat.statut, resultat.message.takeUnless { auChamp }, auChamp)
                 }
 
-                ResultatAppel.Injoignable -> lire()
+                ResultatAppel.Injoignable -> relireApresCoupure()
 
-                ResultatAppel.RequeteInvalide -> pret = true
+                ResultatAppel.RequeteInvalide -> refuserGeste(null, null)
 
-                is ResultatAppel.HorsContrat -> if (resultat.statut in
-                    setOf(401, 403, 404, 406)
-                ) {
-                    retirer(resultat)
+                is ResultatAppel.HorsContrat -> if (resultat.statut in 400..599) {
+                    refuserGeste(resultat.statut, null)
                 } else {
-                    lire()
+                    relireApresCoupure()
                 }
 
-                else -> retirer(resultat)
+                ResultatAppel.SessionFermee, ResultatAppel.DroitManquant -> retirer(null)
             }
         } finally {
             verrou.unlock()
         }
     }
 
-    private suspend fun publier(reponse: ReponsePage, relireSiInvalide: Boolean = false) {
+    private suspend fun relireApresCoupure() {
+        signaler(EtatPage.SansReponse)
+        lire(apresEnvoi = true)
+    }
+
+    private suspend fun refuserGeste(statut: Int?, message: String?, auChamp: Boolean = false) {
+        if (statut == 401) {
+            retirer(message)
+            return
+        }
+        val refus = EtatPage.Refus(message, auChamp)
+        signaler(refus)
+        if (statut == 403) {
+            service.relireSession()
+            signaler(refus)
+        }
+        if (statut == 403 || statut == 404 || statut == 409 || (statut ?: 0) >= 500) {
+            lire(apresEnvoi = true)
+        } else {
+            pret = brouillon.page != null && service.permet(chemin, identite)
+        }
+    }
+
+    private fun signaler(issue: EtatPage) {
+        brouillon.dernierEnvoi = issue
+        etat = issue
+    }
+
+    private suspend fun publier(
+        reponse: ReponsePage,
+        revision: Long,
+        apresSucces: Boolean = false
+    ): Boolean {
         val suivante =
             withContext(Dispatchers.Default) { lecteurs[reponse.media]?.lire(reponse.octets) }
-        if (!service.permet(chemin, identite)) {
-            retirer(ResultatAppel.DroitManquant)
-            return
-        }
-        if (suivante == null) {
-            if (relireSiInvalide) lire() else masquer()
-            return
-        }
+        if (revision != brouillon.revision || !service.permet(chemin, identite)) return false
+        if (suivante == null) return false
         val champs = suivante.saisies
         brouillon.valeurs.keys.retainAll(champs)
         brouillon.erreurs = brouillon.erreurs.filterKeys { it in champs }
-        page = suivante
+        val refusSansChamp = (brouillon.dernierEnvoi as? EtatPage.Refus)?.auChamp == true &&
+            brouillon.erreurs.isEmpty()
+        if (apresSucces || refusSansChamp) brouillon.dernierEnvoi = null
+        brouillon.images.clear()
+        brouillon.page = suivante
         pret = true
-        retirer = false
+        etat = brouillon.dernierEnvoi ?: EtatPage.Affichee
+        return true
     }
 
     fun refuser(document: PageLue) {
-        if (page === document) masquer()
+        if (brouillon.page === document) masquer()
     }
 
-    private fun masquer() {
+    private fun masquer(message: String? = null) {
         pret = false
-        page = null
-        retirer = true
+        brouillon.invaliderPage()
+        etat = EtatPage.Indisponible(message)
     }
 
-    private suspend fun retirer(resultat: ResultatAppel<*, *>) {
-        masquer()
+    private fun retirer(message: String?) {
         brouillon.effacer()
-        val statut = when (resultat) {
-            is ResultatAppel.Refus -> resultat.statut
-            is ResultatAppel.HorsContrat -> resultat.statut
-            else -> null
+        pret = false
+        etat = EtatPage.Indisponible(message)
+    }
+
+    private suspend fun refuserLecture(statut: Int?, message: String?) {
+        when (statut) {
+            401, 403, 404 -> {
+                retirer(message)
+                if (statut != 401) service.relireSession()
+            }
+
+            406, 200 -> masquer(message)
+
+            else -> etat = brouillon.dernierEnvoi ?: EtatPage.Refus(message)
         }
-        if (statut in setOf(403, 404, 406)) service.relireSession()
     }
 }

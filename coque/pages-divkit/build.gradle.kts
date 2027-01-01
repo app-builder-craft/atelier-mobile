@@ -28,5 +28,6 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3.pages)
     implementation(libs.divkit.compose)
+    implementation(libs.serialization.json)
     implementation(libs.coil.core)
 }

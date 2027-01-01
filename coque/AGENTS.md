@@ -26,7 +26,9 @@ Le natif Compose est le choix par défaut. Un écran natif nourri par le service
 
 Une donnée réservée à un droit ne choisit pas l'outil : le service ne l'envoie pas.
 
-Pour une page A2UI, lis [Ouvrir une page A2UI](README.md#ouvrir-une-page-a2ui).
+Pour une page A2UI ou DivKit, lis [Ouvrir une page A2UI](README.md#ouvrir-une-page-a2ui).
+Le besoin ou le propriétaire décide des mots, des boutons et de l’apparence. Dans le contenu obligatoire d’état, traite chaque cas de `EtatPage` avec un `when` exhaustif.
+Annonce la lecture, l’absence de connexion avec ou sans contenu, l’envoi, l’issue inconnue et le refus ou l’indisponibilité. Affiche la raison reçue au bon endroit, laisse le message d’un champ au champ et vérifie les annonces avec TalkBack.
 
 ## Raccorder et éprouver
 
