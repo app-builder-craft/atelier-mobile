@@ -1,5 +1,7 @@
 package atelier.mobile.essai
 
+import android.app.Application
+import atelier.mobile.android.FournisseurService
 import atelier.mobile.moteur.Service
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -14,6 +16,13 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+
+class ApplicationEssais :
+    Application(),
+    FournisseurService {
+    @Volatile
+    override var service: Service? = null
+}
 
 sealed interface ReponseFactice {
     data class Refus(

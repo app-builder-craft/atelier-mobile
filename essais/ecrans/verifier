@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+essai=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+atelier=$(cd -- "$essai/../.." && pwd -P)
+mode=${1:?natif ou a2ui}
+projet=${2:?dossier temporaire neuf}
+suite=interface/src/essais/kotlin/atelier/mobile/interfaceui
+activite=interface/src/main/java/atelier/mobile/interfaceui/ActivitePrincipale.kt
+gradle() { ./gradlew --no-daemon --console=plain --max-workers=2 "$@"; }
+telephone() {
+    gradle :interface:accessibiliteDebugAndroidTest \
+        -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect "$@"
+}
+refuser() {
+    local diagnostic=$1
+    shift
+    if "$@" > mutation.log 2>&1 || ! grep -Ei "$diagnostic" mutation.log; then
+        cat mutation.log >&2
+        printf 'Le refus attendu est absent (%s).\n' "$diagnostic" >&2
+        exit 1
+    fi
+}
+
+case "$mode" in
+    natif)
+        "$atelier/creer.sh" 'Témoin écrans' example.ecrans.natif "$projet"
+        cd "$projet"
+        ./verifier --max-workers=2
+        cp "$essai/strings_ecrans.xml" interface/src/main/res/values/
+        cp "$essai/Natif.kt" "$activite"
+        refuser 'Fiche native.*ActivitePrincipaleParcoursTest.kt' ./verifier --max-workers=2
+        mkdir -p "$suite"
+        cp "$essai/NatifTest.kt" "$suite/"
+        ./verifier --offline --max-workers=2
+        telephone
+        refuser 'SpeakableTextPresentCheck|speakable text' telephone -Pandroid.testInstrumentationRunnerArguments.defaut=sans-nom
+        refuser 'TouchTargetSizeCheck|touch target' telephone -Pandroid.testInstrumentationRunnerArguments.defaut=petite
+        ;;
+    a2ui)
+        "$atelier/essais/pages/preparer" "$projet"
+        "$atelier/essais/livraison/preparer" "$projet"
+        cd "$projet"
+        cp "$essai/Decrite.kt" "$activite"
+        ressources=interface/src/main/res/values/strings.xml
+        sed '/name="accueil"/d' "$ressources" > "$ressources.tmp"
+        mv "$ressources.tmp" "$ressources"
+        refuser 'Contact A2UI.*affichage non attesté' ./verifier --max-workers=2
+        mkdir -p "$suite"
+        cp "$essai/DecriteTest.kt" "$suite/"
+        ./verifier --max-workers=2
+        telephone
+        ;;
+    *) exit 2 ;;
+esac

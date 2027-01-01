@@ -29,6 +29,10 @@ atelier suivre-service
 atelier settings-gradle.lockfile
 atelier interface/frontiere*.signatures
 atelier interface/src/essais/kotlin/atelier/mobile/essai/*
+application interface/src/essais/kotlin/*
+atelier interface/src/essais-service/kotlin/atelier/mobile/essai/ServiceFactice.kt
+atelier interface/src/essais-sans-service/kotlin/atelier/mobile/essai/ServiceFactice.kt
+application interface/src/essais-sans-service/kotlin/atelier/mobile/interfaceui/AccueilProvisoireTest.kt
 atelier interface/src/essais-jvm/kotlin/atelier/mobile/essai/*
 atelier interface/src/essais-android/kotlin/atelier/mobile/essai/*
 atelier interface/src/test/java/atelier/mobile/interfaceui/PolitiquesAndroidTest.kt
@@ -41,6 +45,7 @@ atelier .github/dependabot.yml
 application .gitignore
 application .atelier-revision
 application gradle.properties
+atelier interface/src/main/java/atelier/mobile/interfaceui/Ecran.kt
 application interface/src/main/java/atelier/mobile/interfaceui/*
 application interface/src/main/res/*
 application interface/src/local/res/*

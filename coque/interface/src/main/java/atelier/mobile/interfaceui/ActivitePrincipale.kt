@@ -32,7 +32,7 @@ class ActivitePrincipale : ComponentActivity() {
 private fun Accueil() {
     Surface(modifier = Modifier.fillMaxSize()) {
         Box(
-            modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+            modifier = Modifier.fillMaxSize().safeDrawingPadding().ecran { "Accueil provisoire" },
             contentAlignment = Alignment.Center
         ) {
             Text(stringResource(R.string.accueil))
