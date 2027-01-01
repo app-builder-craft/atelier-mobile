@@ -1,0 +1,21 @@
+<resources>
+    <string name="pret">Démarrage</string>
+    <string name="connexion">Connexion témoin</string>
+    <string name="regler">Garder le réglage</string>
+    <string name="relire">Relire les droits</string>
+    <string name="sortie">Déconnexion</string>
+    <string name="photo">Prendre une photo</string>
+    <string name="notifier">Notifier</string>
+    <string name="droit_accorde">Droit accordé</string>
+    <string name="droit_absent">Droit absent</string>
+    <string name="reglage_garde">Réglage gardé</string>
+    <string name="photo_annulee">Photo annulée</string>
+    <string name="photo_envoyee">Photo envoyée</string>
+    <string name="photo_refusee">Photo refusée</string>
+    <string name="position_refusee">Position refusée</string>
+    <string name="position_indisponible">Position indisponible</string>
+    <string name="position_lue">Position lue</string>
+    <string name="notification_refusee">Notification refusée</string>
+    <string name="notification_publiee">Notification publiée</string>
+    <string name="notification_titre">Avis témoin</string>
+</resources>
