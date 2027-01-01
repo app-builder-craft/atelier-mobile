@@ -1,4 +1,4 @@
-@defaultMessage L’interface passe par le moteur pour le réseau et le stockage.
+@defaultMessage L’interface passe par le moteur pour le réseau et les secrets de session.
 
 # Construction et raccordement réservés à l’atelier.
 atelier.mobile.android.Raccord

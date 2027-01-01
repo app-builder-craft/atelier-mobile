@@ -11,9 +11,22 @@ cd -- "$travail/coque"
 sources=interface/src/main/java/atelier/mobile/interfaceui
 journal="$travail/frontiere.log"
 
+# Deux autorisations supplémentaires, l’une de l’application, l’autre du module fusionné.
+application=interface/src/main/AndroidManifest.xml
+bibliotheque=moteur-android/src/main/AndroidManifest.xml
+sed '1a\
+    <uses-permission android:name="android.permission.CAMERA" />
+' "$application" > "$travail/manifeste.xml"
+mv -- "$travail/manifeste.xml" "$application"
+cat > "$bibliotheque" <<'XML'
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission-sdk-23 android:name="android.permission.RECORD_AUDIO" />
+</manifest>
+XML
 cp "$essai/Interdits.kt" "$sources/"
 resultat=0
-if ./gradlew :interface:verifierFrontiereDebug --console=plain --no-daemon >"$journal" 2>&1; then
+if ./gradlew :interface:verifierFrontiereDebug :interface:verifierAutorisationsDebug \
+    --continue --console=plain --no-daemon >"$journal" 2>&1; then
     printf 'La frontière a accepté Interdits.kt.\n' >&2
     resultat=1
 elif ! awk '
@@ -40,8 +53,18 @@ elif ! awk '
 fi
 rm -- "$sources/Interdits.kt"
 
+if ! grep -F 'android.permission.CAMERA, android.permission.RECORD_AUDIO' "$journal"; then
+    cat "$journal" >&2
+    resultat=1
+fi
+cat >> interface/autorisations.txt <<'RAISONS'
+android.permission.CAMERA = Photographier la preuve voulue par la personne.
+android.permission.RECORD_AUDIO = Enregistrer le son de la preuve à sa demande.
+RAISONS
+
 cp "$essai/Permis.kt" "$sources/"
-if ! ./gradlew :interface:verifierFrontiereDebug --console=plain --no-daemon >"$journal" 2>&1; then
+if ! ./gradlew :interface:verifierFrontiereDebug :interface:verifierAutorisationsDebug \
+    :interface:verifierAutorisationsRelease --console=plain --no-daemon >"$journal" 2>&1; then
     printf 'Échec du contrôle de Permis.kt.\n' >&2
     cat "$journal" >&2
     resultat=1

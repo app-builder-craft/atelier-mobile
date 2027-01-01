@@ -60,3 +60,13 @@ fun texteEcran(): String {
 class EtatEcran : ViewModel() {
     val ouvert = mutableStateOf(false)
 }
+
+fun conserverLocalement(contexte: Context, uri: Uri) {
+    contexte.getSharedPreferences("fictif", Context.MODE_PRIVATE).edit().putBoolean("choix", true).apply()
+    val photo = java.io.File(contexte.cacheDir, "photo.jpg")
+    contexte.contentResolver.openInputStream(uri)?.use { entree ->
+        photo.outputStream().use { sortie -> entree.copyTo(sortie) }
+    }
+    android.graphics.BitmapFactory.decodeFile(photo.path)
+    photo.delete()
+}

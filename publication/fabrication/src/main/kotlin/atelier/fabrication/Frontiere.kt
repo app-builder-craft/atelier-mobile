@@ -1,6 +1,7 @@
 package atelier.fabrication
 
 import com.android.build.api.artifact.ScopedArtifact
+import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.dsl.Lint
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import com.android.build.api.variant.ScopedArtifacts
@@ -87,6 +88,18 @@ internal fun frontiere(projet: Project) = with(projet) {
     val verifier = tasks.register("verifierFrontiere")
     android.onVariants { variante ->
         val suffixe = variante.name.replaceFirstChar { it.uppercaseChar() }
+        val permissions = tasks.register(
+            "verifierAutorisations$suffixe",
+            VerifierAutorisations::class.java
+        ) {
+            it.manifeste.set(variante.artifacts.get(SingleArtifact.MERGED_MANIFEST))
+            it.declaration.from(layout.projectDirectory.file("autorisations.txt"))
+            it.avecContrats.set(avecContrats)
+        }
+        verifier.configure { it.dependsOn(permissions) }
+        tasks.matching {
+            it.name in setOf("package$suffixe", "package${suffixe}Bundle", "test${suffixe}UnitTest")
+        }.configureEach { it.dependsOn(permissions) }
         val compilation = variante.compileConfiguration
         val execution = variante.runtimeConfiguration
         val configurations = listOf(compilation, execution)
