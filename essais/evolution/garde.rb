@@ -148,7 +148,7 @@ Dir.mktmpdir do |travail|
   sortie = File.join(travail, 'verify.yml')
   File.write(sortie, sabotage)
   resultat, statut = Open3.capture2e('ruby', 'essais/moteur/ci.rb', sortie, chdir: reel)
-  raise resultat unless !statut.success? && resultat.include?('Essais sans appel dans verify.yml : essais/evolution/verifier')
+  raise resultat unless !statut.success? && resultat.match?(%r{Essais sans appel dans verify\.yml : .*essais/evolution/verifier})
 
   FileUtils.cp_r(File.join(reel, 'essais'), travail)
   # Le nom ne compte pas : deux preuves écrites ne s’appelaient pas « verifier ».
