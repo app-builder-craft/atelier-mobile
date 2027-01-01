@@ -16,7 +16,9 @@ import org.gradle.api.provider.ListProperty
 import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.JavaExec
 import org.gradle.api.tasks.bundling.Jar
+import org.gradle.api.tasks.testing.Test
 import org.gradle.process.CommandLineArgumentProvider
+import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 
 abstract class ClassesInterface : Jar() {
     @get:Classpath
@@ -27,6 +29,7 @@ abstract class ClassesInterface : Jar() {
 }
 
 internal fun frontiere(projet: Project) = with(projet) {
+    pluginManager.apply("jacoco")
     val groupe = "io.github.app-builder-craft"
     val libs = extensions.getByType(VersionCatalogsExtension::class.java).named("libs")
     val version = libs.findVersion("atelier").get().requiredVersion
@@ -51,6 +54,7 @@ internal fun frontiere(projet: Project) = with(projet) {
         }
     }
     android.finalizeDsl { dsl ->
+        dsl.buildTypes.getByName("debug").enableUnitTestCoverage = true
         val lint = dsl.lint
         exigerLint(lint)
         lint.abortOnError = true
@@ -86,6 +90,14 @@ internal fun frontiere(projet: Project) = with(projet) {
         }
     }
     val verifier = tasks.register("verifierFrontiere")
+    val essaisJvm = tasks.withType(Test::class.java).matching { it.name == "testDebugUnitTest" }
+    essaisJvm.configureEach { test ->
+        val agent = test.extensions.getByType(JacocoTaskExtension::class.java)
+        // Le chargeur de Robolectric ne conserve pas l’emplacement du bytecode.
+        agent.isEnabled = true
+        agent.isIncludeNoLocationClasses = true
+        agent.excludes = listOf("jdk.internal.*")
+    }
     android.onVariants { variante ->
         val suffixe = variante.name.replaceFirstChar { it.uppercaseChar() }
         val permissions = tasks.register(
@@ -154,6 +166,24 @@ internal fun frontiere(projet: Project) = with(projet) {
                 ClassesInterface::classesEnDossiers
             )
         val archive = classes.flatMap { it.archiveFile }
+        if (variante.name == "debug") {
+            tasks.register("verifierComposables", VerifierComposables::class.java) { tache ->
+                tache.dependsOn("createDebugUnitTestCoverageReport")
+                tache.archive.set(archive)
+                tache.rapport.set(
+                    layout.buildDirectory.file("reports/coverage/test/debug/report.xml")
+                )
+                tache.sources.from(fileTree("src/main") { it.include("**/*.kt") })
+                tache.racine.set(rootProject.layout.projectDirectory)
+            }
+        }
+        if (variante.buildType == "release") {
+            val validations =
+                setOf("package$suffixe", "package${suffixe}Bundle", "test${suffixe}UnitTest")
+            tasks.matching {
+                it.name in validations
+            }.configureEach { it.dependsOn("verifierComposables") }
+        }
         val fichiers = layout.buildDirectory.dir(
             "intermediates/frontiere/signatures"
         ).map { dossier ->
@@ -181,5 +211,5 @@ internal fun frontiere(projet: Project) = with(projet) {
         verifier.configure { it.dependsOn(controle) }
         tasks.matching { it.name == "package$suffixe" }.configureEach { it.dependsOn(controle) }
     }
-    tasks.named("check").configure { it.dependsOn(verifier) }
+    tasks.named("check").configure { it.dependsOn(verifier, "verifierComposables") }
 }

@@ -48,7 +48,6 @@ atelier .github/dependabot.yml
 application .gitignore
 application .atelier-revision
 application gradle.properties
-atelier interface/src/main/java/atelier/mobile/interfaceui/Ecran.kt
 application interface/src/main/java/atelier/mobile/interfaceui/*
 application interface/src/main/res/*
 application interface/src/local/res/*

@@ -126,6 +126,8 @@ class ParcoursTemoinTest {
 
 Chaque morceau d’écran est affiché par un parcours, y compris le contenu racine
 extrait dans une fonction composable nommée et appelée depuis `setContent`.
+Le greffon vérifie les composables essayés avec `check`, les essais JVM release
+et l’assemblage de la version livrée.
 
 - `./verifier` relève les opérations dans les classes compilées et les compare aux
   requêtes reçues au transport. Chaque écriture appelée doit avoir une réponse

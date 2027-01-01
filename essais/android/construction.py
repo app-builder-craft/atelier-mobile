@@ -39,6 +39,7 @@ def preparer(travail, ca, port_tls):
     lancer(ATELIER / "creer.sh", "Moteur Android témoin", PAQUET, projet, delai=300)
     sources = projet / "interface/src/main" / INTERFACE_UI
     (sources / "ActivitePrincipale.kt").unlink()
+    (sources / "IdentiteProvisoire.kt").unlink()
     shutil.copy(ESSAI / "Temoin.kt", sources / "ActiviteRaccord.kt")
     manifeste = projet / "interface/src/main/AndroidManifest.xml"
     manifeste.write_text(manifeste.read_text().replace(
@@ -96,7 +97,8 @@ def monter_temoin_interface(projet):
     sources = debug / INTERFACE_UI
     sources.mkdir(parents=True, exist_ok=True)
     modele = ATELIER / "coque/interface/src/main" / INTERFACE_UI
-    shutil.copy(modele / "ActivitePrincipale.kt", sources)
+    for fichier in ("ActivitePrincipale.kt", "IdentiteProvisoire.kt"):
+        shutil.copy(modele / fichier, sources)
     (debug / "AndroidManifest.xml").write_text(
         '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
         '    <application><activity android:name=".ActivitePrincipale" android:exported="false"'

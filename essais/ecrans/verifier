@@ -9,7 +9,7 @@ activite=interface/src/main/java/atelier/mobile/interfaceui/ActivitePrincipale.k
 gradle() { ./gradlew --no-daemon --console=plain --max-workers=2 "$@"; }
 telephone() {
     gradle :interface:accessibiliteDebugAndroidTest \
-        -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect "$@"
+        "-Pandroid.testoptions.manageddevices.emulator.gpu=${ATELIER_GPU_EMULATEUR:-swiftshader_indirect}" "$@"
 }
 refuser() {
     local diagnostic=$1
@@ -28,7 +28,8 @@ case "$mode" in
         ./verifier --max-workers=2
         cp "$essai/strings_ecrans.xml" interface/src/main/res/values/
         cp "$essai/Natif.kt" "$activite"
-        refuser 'composable « Fiche ».*ActivitePrincipaleParcoursTest.kt' ./verifier --max-workers=2
+        printf '\nandroid.buildTypes.getByName("debug").enableUnitTestCoverage = false\n' >> interface/build.gradle.kts
+        refuser 'composable « Fiche ».*ActivitePrincipaleParcoursTest.kt' gradle :interface:assembleRelease
         mkdir -p "$suite"
         cp "$essai/NatifTest.kt" "$suite/"
         printf '\ndependencies { implementation("androidx.compose.ui:ui-tooling-preview") }\n' >> interface/build.gradle.kts
@@ -40,7 +41,7 @@ case "$mode" in
         refuser 'SpeakableTextPresentCheck|speakable text' telephone -Pandroid.testInstrumentationRunnerArguments.defaut=sans-nom
         refuser 'TouchTargetSizeCheck|touch target' telephone -Pandroid.testInstrumentationRunnerArguments.defaut=petite
         cp "$essai/Dialogue.kt" "$sources/"
-        refuser 'composable « Dialogue ».*DialogueParcoursTest.kt' gradle :interface:verifierComposables
+        refuser 'composable « Dialogue ».*DialogueParcoursTest.kt' gradle :interface:testReleaseUnitTest
         ;;
     a2ui)
         "$atelier/essais/pages/preparer" "$projet"
