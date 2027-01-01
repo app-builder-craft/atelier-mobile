@@ -22,6 +22,9 @@ pluginManagement {
             filter { includeGroupByRegex("io[.]github[.]app-builder-craft([.].*)?") }
         }
         google()
+        // Copie de Maven Central tenue par Google, lue d’abord : Maven Central limite les
+        // machines de GitHub (429). Une version absente de la copie vient de Maven Central.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         gradlePluginPortal()
     }
@@ -52,6 +55,7 @@ dependencyResolutionManagement {
             filter { includeGroup("io.github.app-builder-craft") }
         }
         google()
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
     }
 }
