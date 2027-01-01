@@ -130,7 +130,8 @@ puis lancez `./verifier` et ajoutez le verrou mis à jour au même changement.
 les artefacts de la variante release et consulte OSV.dev et deps.dev avec leurs
 coordonnées Maven et versions. Le graphe isolé du moteur publié attribue à
 l’atelier ses propres dépendances, aux versions qu’il résout sans l’application.
-Sur PR, le verrou release du parent sert de référence pour les failles graves.
+Sur PR, le verrou release du parent sert de référence : une PR qui ne change aucune
+bibliothèque livrée n’interroge aucun service, et une faille déjà présente ne la bloque pas.
 `./bibliotheques` sans référence vérifie toutes les failles graves du périmètre.
 
 La coque livre `.github/workflows/verify.yml`. Sur chaque demande de fusion,

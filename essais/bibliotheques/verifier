@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 atelier=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
+# Le moteur n’est contrôlé que s’il change. La veille hebdomadaire suit celui déjà publié.
+if [[ ${1:-} == moteur && $# == 2 ]] &&
+    git -C "$atelier" diff --quiet "$2" -- publication coque/gradle/libs.versions.toml; then
+    echo 'Moteur inchangé.'
+    exit 0
+fi
 travail=$(mktemp -d)
 trap 'rm -rf -- "$travail"' EXIT
 export OSV_DOSSIER=$travail
-projet=$travail/projet
+# Dans un sous-dossier, comme le mobile d’un projet réuni.
+projet=$travail/reuni/mobile
+mkdir "$travail/reuni"
 "$atelier/essais/pages/preparer" "$projet"
 cd "$projet"
 gradle() { ./gradlew --no-daemon --console=plain --max-workers=2 "$@"; }
@@ -27,23 +35,34 @@ gradle :interface:inventaireBibliotheques -PinventaireMoteur "-PinventaireBiblio
 grep -F 'io.ktor:ktor-client-core-jvm:' "$travail/moteur"
 if grep -F 'io.ktor:ktor-client-core-jvm:' "$travail/application"; then exit 1; fi
 
+enregistrer() {
+    git add interface/gradle.lockfile
+    git -c user.name=Essai -c user.email=essai@example.invalid commit -qm "$1"
+}
+git -C "$travail/reuni" init -q
+enregistrer 'Application neuve'
+cp interface/build.gradle.kts "$travail/neuve"
+
 ajouter "$zxing"
-cp interface/build.gradle.kts "$travail/zxing"
 printf '\ndependencies { testImplementation("%s") }\n' "$gpl" >> interface/build.gradle.kts
 verrouiller
-./bibliotheques
+./bibliotheques HEAD | grep -F 'contrôle réussi'
 printf 'Acceptée : %s\n' "$zxing"
-cp "$travail/zxing" interface/build.gradle.kts
+
+cp "$travail/neuve" interface/build.gradle.kts
 ajouter "$gpl"
 ajouter "$grave"
 verrouiller
-if ./bibliotheques > "$travail/refus" 2>&1; then exit 1; fi
+if ./bibliotheques HEAD > "$travail/refus" 2>&1; then exit 1; fi
 grep -F "$gpl : licence non permissive" "$travail/refus"
 grep -F "$grave : faille grave" "$travail/refus"
-cp "$travail/zxing" interface/build.gradle.kts
+
+# Une faille déjà livrée ne bloque ni une PR sans bibliothèque, ni l’ajout d’une autre.
+cp "$travail/neuve" interface/build.gradle.kts
 ajouter "$grave"
 verrouiller
-git init -q
-git add interface/gradle.lockfile
-git -c user.name=Essai -c user.email=essai@example.invalid commit -qm 'Verrou existant'
-./bibliotheques HEAD
+enregistrer 'Faille déjà livrée'
+OSV_SCANNER=/absent ./bibliotheques HEAD | grep -F 'inchangées'
+ajouter "$zxing"
+verrouiller
+./bibliotheques HEAD | grep -F 'contrôle réussi'

@@ -3,20 +3,25 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 travail=$(mktemp -d)
 trap 'rm -rf -- "$travail"' EXIT
+# Une PR qui ne change aucune bibliothèque livrée n’a rien à demander au réseau.
+livrees() { awk -F= '$2 ~ /(^|,)releaseRuntimeClasspath(,|$)/ { print $1 }'; }
+base="$travail/base"
+touch "$base"
+if [[ $# == 1 ]]; then
+    verrou="$(git rev-parse --show-prefix)interface/gradle.lockfile"
+    if [[ -n $(git ls-tree --full-tree "$1" -- "$verrou") ]]; then
+        git show "$1:$verrou" | livrees > "$base"
+        if livrees < interface/gradle.lockfile | cmp -s - "$base"; then
+            echo 'Bibliothèques livrées : inchangées.'
+            exit 0
+        fi
+    fi
+fi
 inventaire="$travail/gradle.lockfile"
 options=("-PinventaireBibliotheques=$inventaire")
 if [[ ${ATELIER_BIBLIOTHEQUES:-} == moteur ]]; then options+=(-PinventaireMoteur); fi
 ./gradlew --no-daemon --console=plain --max-workers=2 :interface:inventaireBibliotheques "${options[@]}"
 if [[ ! -s $inventaire ]]; then exit 0; fi
-
-base="$travail/base"
-touch "$base"
-if [[ $# == 1 ]]; then
-    verrou="$(git rev-parse --show-prefix)interface/gradle.lockfile"
-    if [[ -n $(git ls-tree "$1" -- "$verrou") ]]; then
-        git show "$1:$verrou" | awk -F= '$2 ~ /(^|,)releaseRuntimeClasspath(,|$)/ { print $1 }' > "$base"
-    fi
-fi
 
 case "$(uname -s)-$(uname -m)" in
     Linux-x86_64) cible=linux_amd64
@@ -33,10 +38,18 @@ fi
 printf '%s  %s\n' "$empreinte" "$osv" | shasum -a 256 -c -
 if [[ -z ${OSV_SCANNER:-} ]]; then chmod +x "$osv"; fi
 licences=0BSD,Apache-2.0,BSD-2-Clause,BSD-3-Clause,CC0-1.0,ISC,MIT,Unicode-3.0,Unicode-DFS-2016,Unlicense,Zlib
-code=0
-"$osv" scan source --no-resolve --all-packages --all-vulns --licenses="$licences" \
-    --format=json -L "$inventaire" > "$travail/rapport" || code=$?
-if (( code > 1 )); then exit "$code"; fi
+# OSV.dev et deps.dev ont des coupures brèves : réessayer avant de conclure.
+for essai in 1 2 3; do
+    code=0
+    "$osv" scan source --no-resolve --all-packages --all-vulns --licenses="$licences" \
+        --format=json -L "$inventaire" > "$travail/rapport" || code=$?
+    (( code > 1 )) || break
+    if (( essai == 3 )); then
+        echo 'OSV.dev ou deps.dev ne répond pas. Ce n’est pas un refus : relancez ce contrôle.' >&2
+        exit "$code"
+    fi
+    sleep $(( essai * 20 ))
+done
 verdict=$(jq -r --rawfile base "$base" --rawfile inventaire "$inventaire" '
     [.results[].packages[]] as $paquets |
     if ([$paquets[] | .package | "\(.name):\(.version)"] | sort) !=

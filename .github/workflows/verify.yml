@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Une faille peut être découverte après coup dans un moteur déjà publié.
+  schedule:
+    - cron: '20 5 * * 1'
 
 permissions:
   contents: read
@@ -115,13 +118,19 @@ jobs:
       matrix:
         portee: [moteur, application]
     steps:
-      - *checkout
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
       - *java
       - *sdk
       - *depots
       - *pieces
       - *depot_ivy
-      - run: TMPDIR="$RUNNER_TEMP" ./essais/bibliotheques/verifier "$PORTEE"
+      - run: |
+          reference=()
+          if [[ $GITHUB_EVENT_NAME != schedule ]]; then reference=("$(git rev-parse HEAD^1)"); fi
+          TMPDIR="$RUNNER_TEMP" ./essais/bibliotheques/verifier "$PORTEE" "${reference[@]}"
         env:
           PORTEE: ${{ matrix.portee }}
   moteur:
@@ -293,7 +302,7 @@ jobs:
 
   verify:
     name: verify
-    needs: [publication, coque, moteur, vivante, android, pages, dessiner, evolution]
+    needs: [publication, coque, bibliotheques, moteur, vivante, android, pages, dessiner, evolution]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 1
@@ -302,6 +311,7 @@ jobs:
         env:
           PUBLICATION: ${{ needs.publication.result }}
           COQUE: ${{ needs.coque.result }}
+          BIBLIOTHEQUES: ${{ needs.bibliotheques.result }}
           MOTEUR: ${{ needs.moteur.result }}
           VIVANTE: ${{ needs.vivante.result }}
           ANDROID: ${{ needs.android.result }}
@@ -309,8 +319,8 @@ jobs:
           DESSINER: ${{ needs.dessiner.result }}
           EVOLUTION: ${{ needs.evolution.result }}
         run: |
-          printf 'Coque et frontière : %s\nMoteur : %s\nSession vivante : %s\nAndroid : %s\nPages A2UI : %s\nDessiner : %s\nÉvolution : %s\n' "$COQUE" "$MOTEUR" "$VIVANTE" "$ANDROID" "$PAGES" "$DESSINER" "$EVOLUTION"
-          [[ "$PUBLICATION" == success && "$COQUE" == success && "$MOTEUR" == success && "$VIVANTE" == success && "$ANDROID" == success && "$PAGES" == success && "$DESSINER" == success && "$EVOLUTION" == success ]]
+          printf 'Coque et frontière : %s\nBibliothèques livrées : %s\nMoteur : %s\nSession vivante : %s\nAndroid : %s\nPages A2UI : %s\nDessiner : %s\nÉvolution : %s\n' "$COQUE" "$BIBLIOTHEQUES" "$MOTEUR" "$VIVANTE" "$ANDROID" "$PAGES" "$DESSINER" "$EVOLUTION"
+          [[ "$PUBLICATION" == success && "$COQUE" == success && "$BIBLIOTHEQUES" == success && "$MOTEUR" == success && "$VIVANTE" == success && "$ANDROID" == success && "$PAGES" == success && "$DESSINER" == success && "$EVOLUTION" == success ]]
 
   livrer:
     name: Publier les pièces vérifiées
