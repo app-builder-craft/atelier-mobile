@@ -70,7 +70,9 @@ fun Service.PageDecrite(
     val identite by pagesAtelier.session.collectAsState()
     val courant = identite
     val replier by rememberUpdatedState(indisponible)
-    if (courant == null || menu == null || obligation != null || !pagesAtelier.permet(chemin, courant)) {
+    if (courant == null || menu == null || obligation != null ||
+        !pagesAtelier.permet(chemin, courant)
+    ) {
         LaunchedEffect(chemin, courant) { replier() }
         return
     }
@@ -80,7 +82,10 @@ fun Service.PageDecrite(
         val memoire = remember(vue) {
             val proprietaire = requireNotNull(vue.findViewTreeViewModelStoreOwner())
             val fabrique = viewModelFactory { initializer { BrouillonsPages() } }
-            val brouillons = ViewModelProvider.create(proprietaire, fabrique)[BrouillonsPages::class]
+            val brouillons = ViewModelProvider.create(
+                proprietaire,
+                fabrique
+            )[BrouillonsPages::class]
             PageEnMemoire(pagesAtelier, chemin, courant, brouillons.obtenir(this, courant, chemin))
         }
         val vie = LocalLifecycleOwner.current.lifecycle
@@ -92,7 +97,9 @@ fun Service.PageDecrite(
         if (memoire.retirer) LaunchedEffect(memoire) { replier() }
         memoire.page?.let { document ->
             key(document) {
-                SurfaceDistante(document, memoire, modifier, { vie.currentState.isAtLeast(Lifecycle.State.STARTED) }, ouvrir)
+                SurfaceDistante(document, memoire, modifier, {
+                    vie.currentState.isAtLeast(Lifecycle.State.STARTED)
+                }, ouvrir)
             }
         }
     }
@@ -111,7 +118,8 @@ private class PageEnMemoire(
         private set
     private var pret = false
 
-    private fun autorisee(document: Document) = page === document && service.permet(chemin, identite)
+    private fun autorisee(document: Document) =
+        page === document && service.permet(chemin, identite)
 
     suspend fun image(document: Document, url: String): ByteArray? {
         if (!autorisee(document)) return null
@@ -120,7 +128,11 @@ private class PageEnMemoire(
     }
 
     fun naviguer(document: Document, destination: String, ouvrir: (String) -> Unit) {
-        if (autorisee(document) && pret && !verrou.isLocked && service.permet(destination, identite)) ouvrir(destination)
+        if (autorisee(document) && pret && !verrou.isLocked &&
+            service.permet(destination, identite)
+        ) {
+            ouvrir(destination)
+        }
     }
 
     suspend fun relire() = verrou.withLock { lire() }
@@ -133,46 +145,72 @@ private class PageEnMemoire(
         }
     }
 
-    suspend fun agir(document: Document, geste: A2uiClientEventMessage, surface: A2uiCoreSurfaceModel) {
+    suspend fun agir(
+        document: Document,
+        geste: A2uiClientEventMessage,
+        surface: A2uiCoreSurfaceModel
+    ) {
         if (!pret || !autorisee(document) || !verrou.tryLock()) return
         try {
             val champs = document.champs.values.toSet()
-            val source = document.parId[geste.componentId]?.properties?.get("action") as? Map<*, *> ?: return
+            val source =
+                document.parId[geste.componentId]?.properties?.get("action") as? Map<*, *> ?: return
             val contexte = source.contexte()
             val liaisons = contexte.mapNotNull { (cle, valeur) ->
-                val chemin = liaison(valeur)?.takeIf { it.startsWith("/") } ?: return@mapNotNull null
+                val chemin =
+                    liaison(valeur)?.takeIf { it.startsWith("/") } ?: return@mapNotNull null
                 cle to A2uiDataPath(chemin)
             }.toMap()
-            val envoyees = liaisons.values.filter { it in champs }.associateWith { surface.dataModel[it] }
+            val envoyees = liaisons.values.filter {
+                it in champs
+            }.associateWith { surface.dataModel[it] }
             val corps = encoder(document, geste, contexte, liaisons, surface) ?: return
             pret = false
             when (val resultat = service.agir(chemin, identite, corps)) {
                 is ResultatAppel.Succes -> {
                     envoyees.forEach { (champ, envoye) ->
                         val valeur = surface.dataModel[champ]
-                        if (valeur == envoye) brouillon.valeurs.remove(champ)
-                        else if (valeur != null) brouillon.valeurs[champ] = valeur
+                        if (valeur == envoye) {
+                            brouillon.valeurs.remove(champ)
+                        } else if (valeur != null) {
+                            brouillon.valeurs[champ] = valeur
+                        }
                     }
                     brouillon.erreurs = emptyMap()
                     publier(resultat.valeur, relireSiInvalide = true)
                 }
+
                 is ResultatAppel.Refus -> when {
                     resultat.statut == 422 && autorisee(document) -> {
                         brouillon.erreurs = resultat.champs.mapNotNull { refus ->
                             val pointeur = refus.champ.removePrefix("#")
                             val champ = if (pointeur.startsWith("/action/context/")) {
                                 liaisons[pointeur.removePrefix("/action/context/")]
-                            } else A2uiDataPath(pointeur)
+                            } else {
+                                A2uiDataPath(pointeur)
+                            }
                             champ?.takeIf { it in champs }?.let { it to refus.message }
                         }.toMap()
                         pret = true
                     }
+
                     resultat.statut >= 500 -> lire()
+
                     else -> retirer(resultat)
                 }
+
                 ResultatAppel.Injoignable -> lire()
+
                 ResultatAppel.RequeteInvalide -> pret = true
-                is ResultatAppel.HorsContrat -> if (resultat.statut in setOf(401, 403, 404, 406)) retirer(resultat) else lire()
+
+                is ResultatAppel.HorsContrat -> if (resultat.statut in
+                    setOf(401, 403, 404, 406)
+                ) {
+                    retirer(resultat)
+                } else {
+                    lire()
+                }
+
                 else -> retirer(resultat)
             }
         } finally {
@@ -235,26 +273,50 @@ internal fun encoder(
             valeur
         }
         source.mapValues { (cle, valeur) -> if (cle in resolues) resolues[cle] else valeur }
-    } else geste.context
+    } else {
+        geste.context
+    }
     if (contexte.keys != source.keys) return null
     return buildJsonObject {
         put("version", document.version)
-        put("action", buildJsonObject {
-            put("name", geste.type)
-            put("surfaceId", geste.surfaceId)
-            put("sourceComponentId", geste.componentId)
-            put("timestamp", Instant.ofEpochMilli(geste.timestamp).toString())
-            put("context", JsonObject(contexte.mapValues { jsonValeur(it.value) ?: return null }))
-        })
+        put(
+            "action",
+            buildJsonObject {
+                put("name", geste.type)
+                put("surfaceId", geste.surfaceId)
+                put("sourceComponentId", geste.componentId)
+                put("timestamp", Instant.ofEpochMilli(geste.timestamp).toString())
+                put(
+                    "context",
+                    JsonObject(
+                        contexte.mapValues {
+                            jsonValeur(it.value) ?: return null
+                        }
+                    )
+                )
+            }
+        )
     }.toString()
 }
 
 private fun jsonValeur(valeur: Any?) = when (valeur) {
     null -> JsonNull
+
     is String -> JsonPrimitive(valeur)
+
     is Boolean -> JsonPrimitive(valeur)
+
     is Number -> valeur.takeIf { it.toDouble().isFinite() }?.let(::JsonPrimitive)
-    is List<*> -> if (valeur.all { it is String }) JsonArray(valeur.map { JsonPrimitive(it as String) }) else null
+
+    is List<*> -> if (valeur.all {
+            it is String
+        }
+    ) {
+        JsonArray(valeur.map { JsonPrimitive(it as String) })
+    } else {
+        null
+    }
+
     else -> null
 }
 
@@ -274,7 +336,9 @@ private fun SurfaceDistante(
         materialA2uiBasicCatalogV1(
             image = fabrique.image { url, description, fit, cadre, _ ->
                 ImageBornee(url, description, fit, cadre) {
-                    chargements.getOrPut(url) { scope.async { memoire.image(document, url) } }.await()
+                    chargements.getOrPut(url) {
+                        scope.async { memoire.image(document, url) }
+                    }.await()
                 }
             },
             video = fabrique.video { _, _, _ -> },
@@ -295,7 +359,9 @@ private fun SurfaceDistante(
                     }
                 }
                 null
-            } else action
+            } else {
+                action
+            }
         }
         A2uiMessageProcessor(listOf(catalogue), listOf(naviguer))
     }
@@ -308,9 +374,15 @@ private fun SurfaceDistante(
             moteur.outboundEvents.collect { evenement ->
                 when (evenement) {
                     is A2uiClientEventMessage -> if (auPremierPlan()) {
-                        val active = moteur.activeSurfaces.value.singleOrNull() as? A2uiCoreSurfaceModel
-                        if (active != null) launch(start = CoroutineStart.UNDISPATCHED) { memoire.agir(document, evenement, active) }
+                        val actives = moteur.activeSurfaces.value
+                        val active = actives.singleOrNull() as? A2uiCoreSurfaceModel
+                        if (active != null) {
+                            launch(start = CoroutineStart.UNDISPATCHED) {
+                                memoire.agir(document, evenement, active)
+                            }
+                        }
                     }
+
                     is A2uiClientErrorMessage -> if (evenement.code == "VALIDATION_FAILED") {
                         memoire.refuser(document)
                     }
@@ -321,7 +393,9 @@ private fun SurfaceDistante(
         moteur.processMessage(document.creation)
         document.donnees?.let { moteur.processMessage(it) }
         saisie.forEach { (champ, valeur) ->
-            moteur.processMessage(A2uiUpdateDataModelMessage(document.creation.surfaceId, champ.path, valeur))
+            moteur.processMessage(
+                A2uiUpdateDataModelMessage(document.creation.surfaceId, champ.path, valeur)
+            )
         }
         snapshotFlow { brouillon.erreurs }.collect { erreurs ->
             val composants = document.dessin.components.map { c ->
@@ -330,7 +404,9 @@ private fun SurfaceDistante(
                     (c.properties["checks"] as? List<*>).orEmpty()
                 A2uiComponentPayload(c.id, c.type, c.properties + ("checks" to checks))
             }
-            moteur.processMessage(A2uiUpdateComponentsMessage(document.creation.surfaceId, composants))
+            moteur.processMessage(
+                A2uiUpdateComponentsMessage(document.creation.surfaceId, composants)
+            )
         }
     }
     if (surface == null) return
@@ -345,14 +421,19 @@ private fun SurfaceDistante(
                 if (valeur == null || valeur == precedentes[champ]) continue
                 precedentes[champ] = valeur
                 brouillon.erreurs = brouillon.erreurs - champ
-                if (valeur == initial[champ]) brouillon.valeurs.remove(champ)
-                else brouillon.valeurs[champ] = valeur
+                if (valeur == initial[champ]) {
+                    brouillon.valeurs.remove(champ)
+                } else {
+                    brouillon.valeurs[champ] = valeur
+                }
             }
         }
     }
     val cadre = if (document.parId["root"]?.type == "List") {
         val fenetre = LocalWindowInfo.current.containerDpSize
         modifier.widthIn(max = fenetre.width).heightIn(max = fenetre.height)
-    } else modifier
+    } else {
+        modifier
+    }
     A2uiSurface(surface, cadre, loadingContent = {}, errorContent = {}, transitionSpec = null)
 }

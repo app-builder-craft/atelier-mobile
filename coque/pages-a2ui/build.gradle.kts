@@ -49,6 +49,9 @@ tasks.withType<Test>().configureEach {
     inputs.files(sdkRobolectric)
     systemProperty("robolectric.offline", "true")
     doFirst {
-        systemProperty("robolectric.dependency.dir", sdkRobolectric.singleFile.parentFile.absolutePath)
+        systemProperty(
+            "robolectric.dependency.dir",
+            sdkRobolectric.singleFile.parentFile.absolutePath
+        )
     }
 }

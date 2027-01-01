@@ -27,7 +27,8 @@ internal class Document(
     }.toMap()
 }
 
-private val champsModifiables = setOf("TextField", "CheckBox", "ChoicePicker", "Slider", "DateTimeInput")
+private val champsModifiables =
+    setOf("TextField", "CheckBox", "ChoicePicker", "Slider", "DateTimeInput")
 
 internal fun liaison(valeur: Any?): String? =
     (valeur as? Map<*, *>)?.takeIf { it.size == 1 }?.get("path") as? String
@@ -42,11 +43,20 @@ internal fun lireDocument(octets: ByteArray): Document? = try {
     val dessin = messages.filterIsInstance<A2uiUpdateComponentsMessage>().single()
     val donnees = messages.filterIsInstance<A2uiUpdateDataModelMessage>().singleOrNull()
     require(messages.size == if (donnees == null) 2 else 3)
-    require(messages.all { it.surfaceId == creation.surfaceId } && (donnees == null || donnees.path == "/"))
+    require(
+        messages.all { it.surfaceId == creation.surfaceId } &&
+            (donnees == null || donnees.path == "/")
+    )
     val parId = dessin.components.associateBy { it.id }
     require(parId.size == dessin.components.size && parId.size <= 128)
     bornerVues(parId, donnees?.value)
-    Document(objets.first().jsonObject.getValue("version").jsonPrimitive.content, creation, dessin, donnees, parId)
+    Document(
+        objets.first().jsonObject.getValue("version").jsonPrimitive.content,
+        creation,
+        dessin,
+        donnees,
+        parId
+    )
 } catch (_: Exception) {
     null
 }
@@ -60,6 +70,7 @@ private fun bornerJson(lire: JsonReader, profondeur: Int) {
             while (lire.hasNext()) bornerJson(lire, profondeur + 1)
             lire.endArray()
         }
+
         JsonToken.BEGIN_OBJECT -> {
             lire.beginObject()
             while (lire.hasNext()) {
@@ -68,6 +79,7 @@ private fun bornerJson(lire: JsonReader, profondeur: Int) {
             }
             lire.endObject()
         }
+
         else -> lire.skipValue()
     }
 }
@@ -89,7 +101,13 @@ private fun bornerVues(parId: Map<String, A2uiComponentPayload>, donnees: Any?) 
         if (enfants is Map<*, *>) {
             val chemin = base / (enfants["path"] as String)
             val liste = donnees.valeur(chemin) as? List<*>
-            liste?.indices?.forEach { visiter(enfants["componentId"] as String, profondeur + 1, chemin / it.toString()) }
+            liste?.indices?.forEach {
+                visiter(
+                    enfants["componentId"] as String,
+                    profondeur + 1,
+                    chemin / it.toString()
+                )
+            }
         }
         parents.remove(id)
     }
@@ -107,9 +125,8 @@ internal fun Any?.contient(chemin: A2uiDataPath): Boolean {
     }
 }
 
-private fun element(courant: Any?, cle: String): Any? =
-    when (courant) {
-        is Map<*, *> -> courant[cle]
-        is List<*> -> cle.toIntOrNull()?.let(courant::getOrNull)
-        else -> null
-    }
+private fun element(courant: Any?, cle: String): Any? = when (courant) {
+    is Map<*, *> -> courant[cle]
+    is List<*> -> cle.toIntOrNull()?.let(courant::getOrNull)
+    else -> null
+}
