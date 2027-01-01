@@ -24,7 +24,10 @@ private val actionLiee = A2uiProperty.dynamicAny("action")
 // bind officiel dans la ligne fournit le contexte avant le geste.
 internal object BoutonDansLaLigne : A2uiBasicCatalogV1.Button by bouton {
     @Composable
-    override fun A2uiComponentScope.Content(properties: A2uiComponentProperties, modifier: Modifier) {
+    override fun A2uiComponentScope.Content(
+        properties: A2uiComponentProperties,
+        modifier: Modifier
+    ) {
         val action = properties[ActionProperty] ?: return
         val contexte = action.contexte()
         if (contexte.values.none { liaison(it)?.startsWith("/") == false }) {
@@ -35,12 +38,21 @@ internal object BoutonDansLaLigne : A2uiBasicCatalogV1.Button by bouton {
         if (contexte.values.any { it is Map<*, *> && liaison(it) == null }) return
         @Suppress("UNCHECKED_CAST")
         val resolue = properties.bind(actionLiee) as? Map<String, Any?> ?: return
-        val checks = if (ChecksProperty in properties) properties.bind(ChecksProperty) ?: return else emptyList()
+        val checks = if (ChecksProperty in
+            properties
+        ) {
+            properties.bind(ChecksProperty) ?: return
+        } else {
+            emptyList()
+        }
         with(bouton) {
             TypedContent(
                 properties[ChildProperty] ?: return,
                 properties[VariantProperty] ?: A2uiBasicCatalogV1.Button.Variant.Default,
-                resolue, properties.bind(AccessibilityProperty), checks, modifier
+                resolue,
+                properties.bind(AccessibilityProperty),
+                checks,
+                modifier
             )
         }
     }

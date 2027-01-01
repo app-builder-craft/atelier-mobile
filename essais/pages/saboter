@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Retire une borne à la fois dans une copie et exige le test rouge correspondant."""
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 from xml.etree import ElementTree
@@ -24,7 +25,7 @@ MUTATIONS = [
 TRANSPORT = [
     ("Flux", "Fil.kt", "limite.toLong() + 1", "Long.MAX_VALUE",
      "arreteLaLectureSansAttendreLaFinDuFlux"),
-    ("Media", "Fil.kt", "if (media != attendu) return@execute ResultatAppel.HorsContrat(code)",
+    ("Media", "Fil.kt", "if (media !in attendu) return@execute ResultatAppel.HorsContrat(code)",
      "Unit", "lectureEtGesteBornesAuContrat"),
     ("Probleme", "Fil.kt", "&& !profondeurProbleme(bornes)", "&& false",
      "lectureEtGesteBornesAuContrat"),
@@ -89,15 +90,21 @@ def main():
         subprocess.run([ESSAI / "preparer", projet], check=True, timeout=30)
         main = (projet / LECTEUR / "main" / PAQUET / "Document.kt").read_text()
         tests = (projet / LECTEUR / "test" / PAQUET / "DocumentTest.kt").read_text()
+        borne = projet / "pages-communes/src/main/kotlin/atelier/mobile/pages/communes/JsonBorne.kt"
+        code_borne = borne.read_text().split("// Le parseur", 1)[1]
         attendus = set()
         for nom, test, *remplacements in MUTATIONS:
             source = main
+            if nom == "ProfondeurJson":
+                source = source.replace("import atelier.mobile.pages.communes.bornerJson", "import android.util.JsonToken")
+                source += "\n// Le parseur" + code_borne
             for ancien, mutant in remplacements:
                 assert source.count(ancien) == 1, nom
                 source = source.replace(ancien, mutant)
             paquet = f"atelier.mobile.pages.sabotage{nom}"
             dossier = projet / LECTEUR / "test" / PAQUET / f"sabotage{nom}"
             dossier.mkdir()
+            source = re.sub(r"=\s*SurfaceDistante\(this, hote, modifier\)", "= Unit", source)
             (dossier / "Document.kt").write_text(
                 source.replace("package atelier.mobile.pages", f"package {paquet}")
             )

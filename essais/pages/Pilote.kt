@@ -56,7 +56,8 @@ class PilotePages {
             assertEquals(1, recus.size)
 
             val lu = pont.lire(route, identite) as ResultatAppel.Succes
-            assertArrayEquals(doc, lu.valeur)
+            assertArrayEquals(doc, lu.valeur.octets)
+            assertEquals(MEDIA_PAGE, lu.valeur.media)
             assertEquals("/api/pages/atelier%2Fcontact", recus.last().url.encodedPath)
             assertEquals("Bearer secret-fictif", recus.last().headers[HttpHeaders.Authorization])
             assertEquals("$MEDIA_PAGE, application/problem+json", recus.last().headers[HttpHeaders.Accept])

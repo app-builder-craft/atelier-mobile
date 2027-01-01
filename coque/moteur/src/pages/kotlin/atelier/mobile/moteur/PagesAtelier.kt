@@ -9,8 +9,11 @@ internal class OperationPage(
     val verbe: String,
     val suffixe: String,
     val dansChemin: Boolean,
-    val mediaEnvoi: String?
+    val mediaEnvoi: String?,
+    val medias: Set<String>
 )
+
+class ReponsePage internal constructor(val media: String, val octets: ByteArray)
 
 /** Raccord réservé au lecteur. La frontière interdit son usage dans l’interface. */
 class PagesAtelier internal constructor(
@@ -31,7 +34,7 @@ class PagesAtelier internal constructor(
         chemin: String,
         session: Long,
         message: String
-    ): ResultatAppel<ByteArray, Unit> {
+    ): ResultatAppel<ReponsePage, Unit> {
         if (message.length > LIMITE_REFUS_PAGE ||
             message.encodeToByteArray().size > LIMITE_REFUS_PAGE
         ) {
@@ -52,7 +55,7 @@ class PagesAtelier internal constructor(
         }
         return fil.appel(
             "image-page", "GET", { prefixe + nom }, emptySet(), false, Unit, { _, _ -> },
-            adresse, page = RequetePage(chemin, session, "image/png", 256 * 1024),
+            adresse, page = RequetePage(chemin, session, setOf("image/png"), 256 * 1024),
             decoder = { it.page("image/png") }
         )
     }
@@ -62,7 +65,7 @@ class PagesAtelier internal constructor(
         chemin: String,
         session: Long,
         message: String? = null
-    ): ResultatAppel<ByteArray, Unit> = fil.appel(
+    ): ResultatAppel<ReponsePage, Unit> = fil.appel(
         operation.id,
         operation.verbe,
         {
@@ -78,7 +81,7 @@ class PagesAtelier internal constructor(
         Unit,
         { _, _ -> },
         adresse,
-        page = RequetePage(chemin, session),
+        page = RequetePage(chemin, session, operation.medias),
         preparer = {
             Pair(
                 { if (!operation.dansChemin) parametre("chemin", chemin) },
@@ -87,7 +90,10 @@ class PagesAtelier internal constructor(
                 }
             )
         },
-        decoder = { it.page() }
+        decoder = {
+            val media = it.formatPage()
+            ReponsePage(media, it.page(media))
+        }
     )
 }
 

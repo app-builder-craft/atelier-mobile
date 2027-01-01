@@ -23,7 +23,11 @@ class DocumentTest {
     @Test
     fun refuseJsonOuMessageInvalide() {
         assertNull(lireDocument("[{".encodeToByteArray()))
-        assertNull(lireDocument("""[{"version":"v0.9","createSurface":{"surfaceId":16}}]""".encodeToByteArray()))
+        assertNull(
+            lireDocument(
+                """[{"version":"v0.9","createSurface":{"surfaceId":16}}]""".encodeToByteArray()
+            )
+        )
     }
 
     @Test
@@ -42,8 +46,11 @@ class DocumentTest {
     fun profondeurDuGraphe() {
         fun chaine(taille: Int) = (1..taille).joinToString(",") {
             val id = if (it == 1) "root" else "v$it"
-            if (it == taille) """{"id":"$id","component":"Text","text":"Studio"}"""
-            else """{"id":"$id","component":"Card","child":"v${it + 1}"}"""
+            if (it == taille) {
+                """{"id":"$id","component":"Text","text":"Studio"}"""
+            } else {
+                """{"id":"$id","component":"Card","child":"v${it + 1}"}"""
+            }
         }
         assertNotNull(page(chaine(16)))
         assertNull(page(chaine(17)))
@@ -55,7 +62,8 @@ class DocumentTest {
             {"id":"root","component":"List","children":{"componentId":"ligne","path":"/lignes"}},
             {"id":"ligne","component":"Text","text":{"path":"nom"}}
         """
-        fun modele(n: Int) = """{"lignes":[${List(n) { """{"nom":"Studio"}""" }.joinToString(",")}]}"""
+        fun modele(n: Int) =
+            """{"lignes":[${List(n) { """{"nom":"Studio"}""" }.joinToString(",")}]}"""
         assertNotNull(page(composants, modele(127)))
         assertNull(page(composants, modele(128)))
     }

@@ -43,7 +43,7 @@ internal const val LIMITE_REFUS_PAGE = 16 * 1024
 internal class RequetePage(
     val chemin: String,
     val identite: Long,
-    val media: String = MEDIA_PAGE,
+    val medias: Set<String> = setOf(MEDIA_PAGE),
     val limite: Int = LIMITE_PAGE
 )
 
@@ -202,7 +202,10 @@ internal class Fil<P, D>(
                     method = HttpMethod.parse(verbe)
                     envoi?.let { bearerAuth(it.jeton) }
                     if (page != null) {
-                        header(HttpHeaders.Accept, "${page.media}, application/problem+json")
+                        header(
+                            HttpHeaders.Accept,
+                            "${page.medias.joinToString()}, application/problem+json"
+                        )
                     }
                     if (validateur != null) header(HttpHeaders.IfNoneMatch, validateur)
                     if (page != null || (action.actualisation && intervalle != null)) {
@@ -239,9 +242,15 @@ internal class Fil<P, D>(
                     } else if (page == null) {
                         rep.bodyAsChannel().toByteArray()
                     } else {
-                        val attendu = if (code == 200) page.media else "application/problem+json"
+                        val attendu = if (code ==
+                            200
+                        ) {
+                            page.medias
+                        } else {
+                            setOf("application/problem+json")
+                        }
                         val limite = if (code == 200) page.limite else LIMITE_REFUS_PAGE
-                        if (media != attendu) return@execute ResultatAppel.HorsContrat(code)
+                        if (media !in attendu) return@execute ResultatAppel.HorsContrat(code)
                         val bornes = rep.bodyAsChannel().readBuffer(
                             limite.toLong() + 1
                         ).readByteArray()

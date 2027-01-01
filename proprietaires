@@ -4,12 +4,15 @@ partage interface/build.gradle.kts
 partage interface/src/main/AndroidManifest.xml
 partage interface/gradle.lockfile
 partage interface/gradle-pages-a2ui.lockfile
+partage interface/gradle-pages-divkit.lockfile
 partage interface/src/essais-jvm/resources/robolectric.properties
 application moteur/contrats/*
 application moteur/session.json
 atelier moteur/*
 atelier moteur-android/*
 atelier pages-a2ui/*
+atelier pages-communes/*
+atelier pages-divkit/*
 atelier gradle/*
 atelier gradlew
 atelier gradlew.bat

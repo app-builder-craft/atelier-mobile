@@ -57,10 +57,27 @@ jq '(.operations[] | select(.id == "lire-page") | .responses[] | select(.status 
 mv "$contrat.tmp" "$contrat"
 journal="$travail/plusieurs-medias.log"
 if ./gradlew :moteur:fabriquerMoteur --no-daemon --console=plain >"$journal" 2>&1; then
-    printf 'Une opération à plusieurs types de réponse a été fabriquée.\n' >&2
+    printf 'Une carte DivKit sous forme de tableau a été acceptée.\n' >&2
     exit 1
 fi
-if ! grep -F 'opération lire-page — HTTP 200 : plusieurs types de réponse non pris en charge (application/a2ui+json, application/json)' "$journal"; then
+if ! grep -F 'lire-page : tableau application/a2ui+json ou objet application/json sans enveloppe attendu' "$journal"; then
     cat "$journal"
+    exit 1
+fi
+
+jq '
+  .models += [{id:"div-data",kind:"object",fields:[]}] |
+  (.operations[] | select(.id == "lire-page" or .id == "agir-page") |
+    .responses[] | select(.status == 200)) |= (
+      .bodies = [(.body // .bodies[0]), {
+        media_type:"application/json",model_id:"div-data",envelope:{kind:"none"}
+      }] | del(.body))
+' "$contrat" > "$contrat.tmp"
+mv "$contrat.tmp" "$contrat"
+./gradlew :moteur:fabriquerMoteur -PpagesDivkit=true --no-daemon --console=plain
+grep -F 'setOf("application/a2ui+json", "application/json")' moteur/build/generated/moteur/Service.kt
+./gradlew :moteur:fabriquerMoteur --no-daemon --console=plain
+if grep -F 'setOf("application/a2ui+json", "application/json")' moteur/build/generated/moteur/Service.kt; then
+    printf 'Un téléphone sans DivKit annonce DivKit.\n' >&2
     exit 1
 fi
