@@ -234,9 +234,8 @@ internal class Fil<P, D>(
                         etag = rep.headers[HttpHeaders.ETag]?.takeIf { etagValide(it, envoi.jeton) }
                     }
                     val lireCorps = code in 400..599 || (code in 200..299 && corpsSucces(code))
-                    val media = rep.contentType()?.withoutParameters()?.toString().takeIf {
-                        lireCorps
-                    }
+                    val media = rep.contentType()?.withoutParameters()?.toString()
+                        ?.lowercase().takeIf { lireCorps }
                     val octets = if (!lireCorps) {
                         byteArrayOf()
                     } else if (page == null) {
