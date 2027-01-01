@@ -147,7 +147,8 @@ internal fun SurfaceDistante(document: Document, hote: HotePage, modifier: Modif
             moteur.outboundEvents.collect { evenement ->
                 when (evenement) {
                     is A2uiClientEventMessage -> {
-                        val active = moteur.activeSurfaces.value.singleOrNull()
+                        val actives = moteur.activeSurfaces.value
+                        val active = actives.singleOrNull()
                         if (active is A2uiCoreSurfaceModel) {
                             launch(start = CoroutineStart.UNDISPATCHED) {
                                 agirA2ui(document, evenement, active, hote)
