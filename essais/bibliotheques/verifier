@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+atelier=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
+# Le moteur n’est contrôlé que s’il change. La veille hebdomadaire suit celui déjà publié.
+if [[ ${1:-} == moteur && $# == 2 ]] &&
+    git -C "$atelier" diff --quiet "$2" -- publication coque/gradle/libs.versions.toml; then
+    echo 'Moteur inchangé.'
+    exit 0
+fi
+travail=$(mktemp -d)
+trap 'rm -rf -- "$travail"' EXIT
+export OSV_DOSSIER=$travail
+# Dans un sous-dossier, comme le mobile d’un projet réuni.
+projet=$travail/reuni/mobile
+mkdir "$travail/reuni"
+"$atelier/essais/pages/preparer" "$projet"
+cd "$projet"
+gradle() { ./gradlew --no-daemon --console=plain --max-workers=2 "$@"; }
+verrouiller() { gradle :interface:verrouiller --write-locks; }
+ajouter() { printf '\ndependencies { implementation("%s") }\n' "$1" >> interface/build.gradle.kts; }
+zxing=com.google.zxing:core:3.6.0
+position=com.google.android.gms:play-services-location:21.4.0
+gpl=com.mysql:mysql-connector-j:8.4.0
+grave=org.apache.commons:commons-text:1.9
+
+verrouiller
+if [[ ${1:-} != application ]]; then
+    ATELIER_BIBLIOTHEQUES=moteur ./bibliotheques
+    printf '\npagesDivkit=true\n' >> gradle.properties
+    verrouiller
+    ATELIER_BIBLIOTHEQUES=moteur ./bibliotheques
+fi
+if [[ ${1:-} == moteur ]]; then exit 0; fi
+gradle :interface:inventaireBibliotheques "-PinventaireBibliotheques=$travail/application"
+gradle :interface:inventaireBibliotheques -PinventaireMoteur "-PinventaireBibliotheques=$travail/moteur"
+grep -F 'io.ktor:ktor-client-core-jvm:' "$travail/moteur"
+if grep -F 'io.ktor:ktor-client-core-jvm:' "$travail/application"; then exit 1; fi
+
+enregistrer() {
+    git add interface/gradle.lockfile
+    git -c user.name=Essai -c user.email=essai@example.invalid commit -qm "$1"
+}
+git -C "$travail/reuni" init -q
+enregistrer 'Application neuve'
+cp interface/build.gradle.kts "$travail/neuve"
+
+ajouter "$zxing"
+ajouter "$position"
+printf '\ndependencies { testImplementation("%s") }\n' "$gpl" >> interface/build.gradle.kts
+verrouiller
+./bibliotheques HEAD | grep -F 'contrôle réussi'
+printf 'Acceptée : %s\n' "$zxing" "$position"
+
+cp "$travail/neuve" interface/build.gradle.kts
+ajouter "$gpl"
+ajouter "$grave"
+verrouiller
+if ./bibliotheques HEAD > "$travail/refus" 2>&1; then exit 1; fi
+grep -F "$gpl : licence non permissive" "$travail/refus"
+grep -F "$grave : faille grave" "$travail/refus"
+# Le POM de l’éditeur, lu quand deps.dev ne sait pas : licence héritée du parent, et GPL.
+[[ $(printf '%s\n' "$gpl" "$grave" | python3 gradle/licences.py) == "$grave" ]]
+
+# Une faille déjà livrée ne bloque ni une PR sans bibliothèque, ni l’ajout d’une autre.
+cp "$travail/neuve" interface/build.gradle.kts
+ajouter "$grave"
+verrouiller
+enregistrer 'Faille déjà livrée'
+OSV_SCANNER=/absent ./bibliotheques HEAD | grep -F 'inchangées'
+ajouter "$zxing"
+verrouiller
+./bibliotheques HEAD | grep -F 'contrôle réussi'
