@@ -51,7 +51,8 @@ class Bilingue(Pages):
                 colonne("titre", "champ", "image", "envoi"),
                 texte("titre", titre),
                 dict(id="champ", component="TextField", label=nom, value={"path": "/nom"}),
-                dict(id="image", component="Image", url="/pages/images/petite.png"),
+                dict(id="image", component="Image", url="/pages/images/petite.png",
+                     description="Lanterne", variant="icon"),
                 *bouton("envoi", envoyer, evenement("contact.enregistrer", nom="/nom")),
             ], {"nom": ""}), MEDIA)
         if chemin == "/pages/contact/actions" and not etat.coupure:
@@ -110,29 +111,39 @@ def jouer(app, etat, apk, preuves):
     clic(app, "Ouvrir contact")
     voir(app, "Formulaire de contact")
     entrer_dans(app, "Nom entier")
-    app.shell("input", "text", "Mi")
-    app.shell("input", "keyevent", "KEYCODE_BACK")
+    app.shell("input", "text", "Mi", delai=60)
+    app.shell("input", "keyevent", "KEYCODE_BACK", delai=35)
     clic(app, "Envoyer")
     voir(app, "Nom trop court")
+    saisie = voir(app, "Mi", False).get("text")
     (preuves / "francais.png").write_bytes(image_ecran(app))
 
-    app.shell("am", "start", "-a", "android.settings.APP_LOCALE_SETTINGS", "-d", f"package:{PAQUET}")
-    clic(app, "English", False)
+    app.shell("am", "start", "-a", "android.settings.APP_LOCALE_SETTINGS", "-d", f"package:{PAQUET}", delai=60)
+    clic(app, "English")
+    clic(app, "United Kingdom")
+    attendre(
+        lambda: "[en-GB]" in app.shell("cmd", "locale", "get-app-locales", PAQUET),
+        "langue appliquée par les réglages",
+    )
     app.shell("am", "start", "-W", "--activity-reorder-to-front", "-n",
               f"{PAQUET}/atelier.mobile.interfaceui.ActivitePrincipale", delai=75)
     voir(app, "Temporary identity")
     attendre(lambda: ("GET", "/pages/contact", "en", None) in etat.appels, "page anglaise demandée")
-    assert trouver(app, "Formulaire de contact") is None
-    assert trouver(app, "Nom trop court") is None
-    etat.page_anglaise.set()
+    try:
+        affiches = {noeud.get("text") for noeud in app.ecran()}
+        assert "Temporary identity" in affiches
+        assert "Formulaire de contact" not in affiches and "Nom trop court" not in affiches
+    finally:
+        etat.page_anglaise.set()
     voir(app, "Contact form")
-    voir(app, "Mi", False)
+    voir(app, saisie)
     clic(app, "Send")
     voir(app, "Name too short")
     (preuves / "anglais.png").write_bytes(image_ecran(app))
-    app.shell("input", "keyevent", "KEYCODE_BACK")
+    app.shell("input", "keyevent", "KEYCODE_BACK", delai=35)
     clic(app, "Open contact")
     voir(app, "Contact form")
+    etat.page_anglaise.clear()
     etat.coupure = True
     clic(app, "Send")
     voir(app, "Aucune réponse à ton envoi", False)
@@ -144,6 +155,7 @@ def jouer(app, etat, apk, preuves):
     voir(app, "Aucune réponse à ton envoi", False)
     assert trouver(app, "Contact form") is None
     app.adb("reverse", route, route)
+    etat.page_anglaise.set()
     app.shell("svc", "wifi", "disable")
     app.shell("svc", "wifi", "enable")
     voir(app, "Cette page est indisponible.")
@@ -175,6 +187,10 @@ def allemand(app, etat):
         "redémarrage en allemand", 100,
     )
     assert app.shell("getprop", "persist.sys.locale") == "de-DE"
+    attendre(
+        lambda: app.shell("pm", "path", PAQUET, check=False).startswith("package:"),
+        "application disponible après le redémarrage", 65,
+    )
     app.shell("wm", "dismiss-keyguard")
     route = f"tcp:{etat.port}"
     app.adb("reverse", route, route)

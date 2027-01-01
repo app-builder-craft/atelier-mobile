@@ -591,7 +591,8 @@ def main():
         @contextmanager
         def appareil():
             if args.serie:
-                app = Appareil(sdk / "platform-tools/adb", dict(os.environ), 5037, None)
+                adb_port = int(os.environ.get("ANDROID_ADB_SERVER_PORT", "5037"))
+                app = Appareil(sdk / "platform-tools/adb", dict(os.environ), adb_port, None)
                 app.cible = ["-s", args.serie]
                 yield app
             else:
