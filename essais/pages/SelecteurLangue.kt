@@ -26,13 +26,14 @@ import androidx.core.os.LocaleListCompat
 import java.util.Locale
 
 @Composable
-internal fun selecteurLangue(ouvertAuDemarrage: Boolean) {
-    var ouvert by remember { mutableStateOf(ouvertAuDemarrage) }
-    Button(onClick = { ouvert = true }) { Text("Langue") }
+internal fun selecteurLangue() {
+    var ouvert by remember { mutableStateOf(false) }
+    val langues = BuildConfig.LANGUES_LIVREES.split(",")
+    val choix = AppCompatDelegate.getApplicationLocales()[0]?.toLanguageTag()
+    val selection = choix?.let { Locale.lookupTag(Locale.LanguageRange.parse(it), langues) }
+    val nom = selection?.let { Locale.forLanguageTag(it) }?.let { it.getDisplayName(it) } ?: "Comme le téléphone"
+    Button(onClick = { ouvert = true }) { Text("Langue : $nom") }
     if (ouvert) {
-        val langues = BuildConfig.LANGUES_LIVREES.split(",")
-        val choix = AppCompatDelegate.getApplicationLocales()[0]?.toLanguageTag()
-        val selection = choix?.let { Locale.lookupTag(Locale.LanguageRange.parse(it), langues) }
         AlertDialog(
             onDismissRequest = { ouvert = false },
             title = { Text("Langue de l’application") },

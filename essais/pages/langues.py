@@ -90,10 +90,7 @@ def preparer(projet):
         <activity""", 1))
     temoin = (essais / "Temoin.kt").read_text().replace(
         "androidx.activity.ComponentActivity", "androidx.appcompat.app.AppCompatActivity",
-    ).replace(": ComponentActivity()", ": AppCompatActivity()").replace(
-        "service?.let { Navigation(it) }",
-        'service?.let { Navigation(it, intent.getBooleanExtra("ouvrirLangues", false)) }',
-    ).replace("fun Navigation(service: Service)", "fun Navigation(service: Service, ouvrirLangues: Boolean)")
+    ).replace(": ComponentActivity()", ": AppCompatActivity()")
     temoin = temoin.replace(
         "import androidx.compose.ui.Modifier",
         "import androidx.compose.ui.res.stringResource\n"
@@ -106,7 +103,7 @@ def preparer(projet):
     val locale = java.util.Locale.forLanguageTag(stringResource(R.string.langue_affichee))""",
     ).replace(
         "            val menu = session?.menu",
-        """            selecteurLangue(ouvrirLangues)
+        """            selecteurLangue()
             Text(stringResource(R.string.accueil))
             val date = java.time.LocalDate.of(2027, 1, 15)
             Text(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", locale).format(date))
@@ -129,7 +126,7 @@ def locale_android(app, balise):
 
 
 def choisir(app, langue, selection):
-    clic(app, "Langue")
+    clic(app, "Langue :", False)
     voir(app, "Langue de l’application")
     noeuds = app.ecran()
     parents = {enfant: parent for parent in noeuds for enfant in parent}
@@ -189,14 +186,22 @@ def jouer(app, etat, apk, preuves, api):
         choisir(app, "English", "français")
     attendre(lambda: ("GET", "/pages/contact", "en", None) in etat.appels, "page anglaise demandée")
     try:
+        voir(app, "Temporary identity")
         affiches = {noeud.get("text") for noeud in app.ecran()}
-        assert "Temporary identity" in affiches
         assert "Formulaire de contact" not in affiches and "Nom trop court" not in affiches
     finally:
         etat.page_anglaise.set()
+
+    def resultat_page():
+        affiches = {noeud.get("text") for noeud in app.ecran()}
+        assert "Formulaire de contact" not in affiches and "Nom trop court" not in affiches
+        return next((texte for texte in affiches if texte in {
+            "Contact form", "Pas de connexion. La page ne peut pas encore s’ouvrir.",
+        }), None)
+
     # Si l’AVD a dépassé les quinze secondes du moteur pendant le relevé, le
     # retour du réseau doit provoquer la même relecture dans la langue choisie.
-    if trouver(app, "Pas de connexion. La page ne peut pas encore s’ouvrir."):
+    if attendre(resultat_page, "résultat de la page anglaise", 45) != "Contact form":
         app.shell("svc", "wifi", "disable")
         app.shell("svc", "wifi", "enable")
     voir(app, "Contact form")
@@ -248,6 +253,7 @@ def jouer(app, etat, apk, preuves, api):
     choisir(app, "Comme le téléphone", "English")
     if api >= 33:
         locale_android(app, "")
+    voir(app, "Langue : Comme le téléphone")
     print("Langue retrouvée après fermeture, choix système rétabli", flush=True)
 
 
@@ -268,6 +274,11 @@ def allemand(app, etat):
         "application disponible après le redémarrage", 65,
     )
     app.shell("wm", "dismiss-keyguard")
+    app.shell("input", "keyevent", "KEYCODE_HOME")
+    attendre(
+        lambda: any("launcher" in n.get("package", "") for n in app.ecran()),
+        "lanceur disponible après le redémarrage", 65,
+    )
     route = f"tcp:{etat.port}"
     app.adb("reverse", route, route)
     ouvrir(app)
@@ -306,16 +317,13 @@ def verifier_talkback(app, apk, preuves):
     app.shell("restorecon", "-R", f"{dossier}/shared_prefs")
     choisir(app, "English", "Comme le téléphone")
     voir(app, "Temporary identity")
-    clic(app, "Langue")
-    anglais = voir(app, "English")
+    anglais = voir(app, "Langue : English")
     app.shell("settings", "put", "secure", "enabled_accessibility_services", service)
     app.shell("settings", "put", "secure", "accessibility_enabled", "1")
     try:
         attendre(lambda: app.shell("settings", "get", "secure", "touch_exploration_enabled") == "1",
                  "exploration tactile TalkBack active")
-        # L’activation du lecteur peut fermer une fenêtre déjà ouverte.
-        app.shell("am", "force-stop", PAQUET)
-        ouvrir(app, "--ez", "ouvrirLangues", "true")
+        ouvrir(app)
 
         def entendre():
             app.toucher(anglais)
