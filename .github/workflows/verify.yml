@@ -105,6 +105,25 @@ jobs:
         run: TMPDIR="$RUNNER_TEMP" ./essais/frontiere/verifier
       - name: Éprouver les bornes des pages A2UI
         run: TMPDIR="$RUNNER_TEMP" ./essais/pages/verifier
+  bibliotheques:
+    name: Bibliothèques livrées · ${{ matrix.portee }}
+    needs: publication
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        portee: [moteur, application]
+    steps:
+      - *checkout
+      - *java
+      - *sdk
+      - *depots
+      - *pieces
+      - *depot_ivy
+      - run: TMPDIR="$RUNNER_TEMP" ./essais/bibliotheques/verifier "$PORTEE"
+        env:
+          PORTEE: ${{ matrix.portee }}
   moteur:
     name: Moteur
     needs: publication

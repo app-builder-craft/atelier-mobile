@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+atelier=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
+travail=$(mktemp -d)
+trap 'rm -rf -- "$travail"' EXIT
+export OSV_DOSSIER=$travail
+projet=$travail/projet
+"$atelier/essais/pages/preparer" "$projet"
+cd "$projet"
+gradle() { ./gradlew --no-daemon --console=plain --max-workers=2 "$@"; }
+verrouiller() { gradle :interface:verrouiller --write-locks; }
+ajouter() { printf '\ndependencies { implementation("%s") }\n' "$1" >> interface/build.gradle.kts; }
+zxing=com.google.zxing:core:3.6.0
+gpl=com.mysql:mysql-connector-j:8.4.0
+grave=org.apache.commons:commons-text:1.9
+
+verrouiller
+if [[ ${1:-} != application ]]; then
+    ATELIER_BIBLIOTHEQUES=moteur ./bibliotheques
+    printf '\npagesDivkit=true\n' >> gradle.properties
+    verrouiller
+    ATELIER_BIBLIOTHEQUES=moteur ./bibliotheques
+fi
+if [[ ${1:-} == moteur ]]; then exit 0; fi
+gradle :interface:inventaireBibliotheques "-PinventaireBibliotheques=$travail/application"
+gradle :interface:inventaireBibliotheques -PinventaireMoteur "-PinventaireBibliotheques=$travail/moteur"
+grep -F 'io.ktor:ktor-client-core-jvm:' "$travail/moteur"
+if grep -F 'io.ktor:ktor-client-core-jvm:' "$travail/application"; then exit 1; fi
+
+ajouter "$zxing"
+cp interface/build.gradle.kts "$travail/zxing"
+printf '\ndependencies { testImplementation("%s") }\n' "$gpl" >> interface/build.gradle.kts
+verrouiller
+./bibliotheques
+printf 'Acceptée : %s\n' "$zxing"
+cp "$travail/zxing" interface/build.gradle.kts
+ajouter "$gpl"
+ajouter "$grave"
+verrouiller
+if ./bibliotheques > "$travail/refus" 2>&1; then exit 1; fi
+grep -F "$gpl : licence non permissive" "$travail/refus"
+grep -F "$grave : faille grave" "$travail/refus"
+cp "$travail/zxing" interface/build.gradle.kts
+ajouter "$grave"
+verrouiller
+git init -q
+git add interface/gradle.lockfile
+git -c user.name=Essai -c user.email=essai@example.invalid commit -qm 'Verrou existant'
+./bibliotheques HEAD

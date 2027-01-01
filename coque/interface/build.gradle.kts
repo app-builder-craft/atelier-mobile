@@ -2,7 +2,13 @@ import atelier.fabrication.Produire
 import atelier.fabrication.VerifierAppels
 import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.variant.HostTestBuilder
+import org.gradle.api.artifacts.Configuration
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ModuleComponentSelector
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+import org.gradle.api.attributes.Attribute
 
 plugins {
     alias(libs.plugins.android.application)
@@ -205,5 +211,39 @@ tasks.register("verrouiller") {
                     }
             }
         }
+    }
+}
+
+tasks.register("inventaireBibliotheques") {
+    doLast {
+        fun modules(configuration: Configuration) = configuration.incoming.artifactView {
+            componentFilter { it is ModuleComponentIdentifier }
+        }.artifacts.artifacts.map { it.id.componentIdentifier }
+            .filterIsInstance<ModuleComponentIdentifier>().toSet()
+
+        val runtime = configurations.getByName("releaseRuntimeClasspath")
+        val projetsMoteur = setOf(":moteur", ":moteur-android")
+        val groupeAtelier = "io.github.app-builder-craft"
+        val racines = runtime.incoming.resolutionResult.allDependencies
+            .filterIsInstance<ResolvedDependencyResult>()
+            .filter { (it.from.id as? ProjectComponentIdentifier)?.projectPath in projetsMoteur }
+            .mapNotNull { it.requested as? ModuleComponentSelector }
+            .filter { it.group == groupeAtelier }
+            .map { dependencies.create("${it.group}:${it.module}:${it.version}") }.distinct()
+        val moteur = configurations.detachedConfiguration(*racines.toTypedArray())
+        fun <T : Any> recopier(attribut: Attribute<T>) {
+            moteur.attributes.attribute(attribut, runtime.attributes.getAttribute(attribut)!!)
+        }
+        runtime.attributes.keySet().forEach { recopier(it) }
+        val publiees = modules(moteur)
+        val inventaire = if (providers.gradleProperty("inventaireMoteur").isPresent) {
+            publiees.filterNot { it.group == groupeAtelier }
+        } else {
+            modules(runtime) - publiees
+        }
+        file(providers.gradleProperty("inventaireBibliotheques").get()).writeText(
+            inventaire.map { "${it.group}:${it.module}:${it.version}=releaseRuntimeClasspath\n" }
+                .sorted().joinToString("")
+        )
     }
 }

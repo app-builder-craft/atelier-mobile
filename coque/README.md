@@ -126,6 +126,13 @@ puis lancez `./verifier` et ajoutez le verrou mis à jour au même changement.
 
 ## Rendre le contrôle obligatoire sur GitHub
 
+`./verifier --offline` utilise le cache Gradle. En CI, `./bibliotheques` résout
+les artefacts de la variante release et consulte OSV.dev et deps.dev avec leurs
+coordonnées Maven et versions. Le graphe isolé du moteur publié attribue à
+l’atelier ses propres dépendances, aux versions qu’il résout sans l’application.
+Sur PR, le verrou release du parent sert de référence pour les failles graves.
+`./bibliotheques` sans référence vérifie toutes les failles graves du périmètre.
+
 La coque livre `.github/workflows/verify.yml`. Sur chaque demande de fusion,
 la tâche `verify` lance `./verifier` avec Java 21 et le SDK Android du
 runner. Commitez ce fichier dans le dépôt de l’application puis ouvrez une
