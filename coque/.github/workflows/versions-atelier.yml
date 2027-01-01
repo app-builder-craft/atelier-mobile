@@ -1,0 +1,55 @@
+name: Versions de l’atelier
+on:
+  schedule:
+    - cron: '37 9 * * 1'
+permissions:
+  contents: read
+  issues: write
+jobs:
+  versions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency: versions-atelier
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Comparer le moteur mobile à la dernière livraison
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          depot=app-builder-craft/atelier-mobile
+          rapport="$RUNNER_TEMP/versions.md"
+          moteur=$(sed -n 's/^atelier = "\([^"]*\)"$/\1/p' gradle/libs.versions.toml)
+          tag=$(gh api "repos/$depot/releases/latest" --jq .tag_name)
+          version='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+          [[ $moteur =~ ^$version$ && $tag =~ ^v$version$ ]] || { echo 'Version du moteur ou de la livraison invalide.' >&2; exit 1; }
+          if [[ v$moteur != "$tag" ]]; then
+            {
+              printf 'Écarts avec les versions de l’atelier\n\n'
+              if [[ -s "$rapport" ]]; then cat "$rapport"; fi
+              printf '\nMobile : v%s → [%s](https://github.com/%s/releases/tag/%s).\n' "$moteur" "$tag" "$depot" "$tag"
+              printf 'Dans le dossier mobile, lancez `./actualiser-atelier %s` puis `./verifier`.\n' "${tag#v}"
+            } > "$rapport.mobile"
+            mv "$rapport.mobile" "$rapport"
+          elif [[ ! -s "$rapport" ]]; then
+            printf 'À jour : moteur mobile %s.\n' "$moteur" > "$rapport"
+          fi
+          cat "$rapport" >> "$GITHUB_STEP_SUMMARY"
+      - name: Prévenir par une issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITRE: Une mise à jour de l’atelier est prête
+        run: |
+          rapport="$RUNNER_TEMP/versions.md"
+          issues=$(gh api --paginate "repos/$GH_REPO/issues?state=open&per_page=100" \
+            --jq '.[] | select(.title == env.TITRE and (.pull_request | not)) | .number')
+          issue=${issues%%$'\n'*}
+          case "$(head -n 1 "$rapport")" in
+            Écarts*)
+              if [[ -n "$issue" ]]; then gh issue edit "$issue" --body-file "$rapport"
+              else gh issue create --title "$TITRE" --body-file "$rapport"; fi ;;
+            'À jour'*) if [[ -n "$issue" ]]; then gh issue close "$issue" --comment 'Les versions sont à jour.'; fi ;;
+            *) exit 1 ;;
+          esac
