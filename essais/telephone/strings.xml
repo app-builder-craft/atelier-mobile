@@ -1,5 +1,4 @@
-<resources>
-    <string name="pret">Démarrage</string>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="fr">
     <string name="connexion">Connexion témoin</string>
     <string name="regler">Garder le réglage</string>
     <string name="relire">Relire les droits</string>

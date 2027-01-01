@@ -13,7 +13,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,6 +27,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import androidx.core.locationbutton.compose.LocationButton
 import androidx.core.locationbutton.compose.LocationButtonTextType
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import atelier.mobile.android.lireFichier
 import atelier.mobile.android.obtenirService
@@ -44,7 +47,7 @@ import java.io.File
 class PhotoTemoin : FileProvider()
 
 class ActivitePrincipale : ComponentActivity() {
-    private val etat = mutableIntStateOf(R.string.pret)
+    private val etat = mutableIntStateOf(R.string.accueil)
     private val dossier get() = File(cacheDir, "prise")
     private val photo get() = dossier.resolve("preuve.jpg")
     private val reglage get() = getSharedPreferences("reglage", MODE_PRIVATE)
@@ -75,6 +78,7 @@ class ActivitePrincipale : ComponentActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
@@ -87,6 +91,7 @@ class ActivitePrincipale : ComponentActivity() {
                     bouton(R.string.sortie) { agir { service.sortir() } }
                     bouton(R.string.photo) { if (autorise()) photographier() }
                     LocationButton(
+                        modifier = Modifier.width(270.dp).height(56.dp),
                         textType = LocationButtonTextType.UsePreciseLocation,
                         onPermissionResult = { if (it) position() else afficher(R.string.position_refusee) },
                     )

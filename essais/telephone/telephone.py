@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import signal
 import subprocess
@@ -41,7 +42,7 @@ class Telephone(Requete):
         etat = self.server.etat
         etat.photo = jpeg
         if etat.refuser_photo:
-            return self.repondre(422)
+            return self.repondre(422, {"message": "Refus inventé"}, "application/problem+json")
         self.repondre(204)
 
 
@@ -57,9 +58,12 @@ def preparer(projet, port):
     shutil.copyfile(ESSAI / "ActivitePrincipale.kt", source / "java/atelier/mobile/interfaceui/ActivitePrincipale.kt")
     shutil.copyfile(ESSAI / "strings.xml", source / "res/values/telephone.xml")
     manifeste = source / "AndroidManifest.xml"
+    ecrire(manifeste, '<manifest xmlns:android="http://schemas.android.com/apk/res/android">',
+           '<manifest xmlns:android="http://schemas.android.com/apk/res/android"\n'
+           '    xmlns:tools="http://schemas.android.com/tools">')
     ecrire(manifeste, "    <application", '''    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
-        android:usesPermissionFlags="onlyForLocationButton" />
+        android:usesPermissionFlags="onlyForLocationButton" tools:targetApi="37" />
     <uses-permission android:name="android.permission.USE_LOCATION_BUTTON" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application''')
@@ -115,6 +119,9 @@ def preparer(projet, port):
                 subprocess.run(commande + list(taches), cwd=projet, stdout=log, stderr=log,
                                check=True, timeout=330)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            rapport = projet / "interface/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt"
+            if rapport.is_file():
+                print(rapport.read_text(), flush=True)
             print(journal.read_text()[-12500:], flush=True)
             raise
     return projet / "interface/build/outputs/apk/debug/interface-debug.apk"
@@ -145,8 +152,9 @@ def ouvrir(appareil):
     appareil.observer("Droit absent")
 
 
-def fichier(appareil, nom):
-    return appareil.shell("run-as", PAQUET, "cat", nom, check=False)
+def reglage_absent(appareil):
+    fichiers = appareil.shell("run-as", PAQUET, "ls", "shared_prefs").splitlines()
+    assert all(not nom.startswith("reglage.xml") for nom in fichiers), fichiers
 
 
 def parcours(appareil, apk, port, api, etat):
@@ -169,7 +177,7 @@ def parcours(appareil, apk, port, api, etat):
 
     action("Connexion témoin", "Droit accordé")
     action("Garder le réglage", "Réglage gardé")
-    assert MARQUE in fichier(appareil, PREF)
+    assert MARQUE in appareil.shell("run-as", PAQUET, "cat", PREF)
     prendre("Photo envoyée")
     assert etat.photo, "Le serveur local doit recevoir le JPEG"
     etat.photo = None
@@ -179,16 +187,16 @@ def parcours(appareil, apk, port, api, etat):
     etat.refuser_photo = False
     etat.droit = False
     action("Relire les droits", "Droit absent")
-    assert not fichier(appareil, PREF)
+    reglage_absent(appareil)
     etat.droit = True
     action("Relire les droits", "Droit accordé")
     action("Garder le réglage", "Réglage gardé")
-    assert MARQUE in fichier(appareil, PREF)
+    assert MARQUE in appareil.shell("run-as", PAQUET, "cat", PREF)
     action("Déconnexion", "Droit absent")
-    assert not fichier(appareil, PREF)
+    reglage_absent(appareil)
     appareil.shell("am", "force-stop", PAQUET)
     ouvrir(appareil)
-    assert not fichier(appareil, PREF)
+    reglage_absent(appareil)
     print("Photo JPEG via le moteur : acceptée et refusée ; réglage effacé après droit retiré et déconnexion.", flush=True)
 
     position = "Use precise location"
@@ -218,22 +226,26 @@ def parcours(appareil, apk, port, api, etat):
     texte(appareil, position, "Utiliser la position précise")
     texte(appareil, "Don’t allow", "Don't allow", "Deny")
     appareil.observer("Position refusée")
-    assert not fichier(appareil, PREF)
+    reglage_absent(appareil)
     print("Position : refus, lecture de la coordonnée simulée et retrait dans les réglages.", flush=True)
+
+    def notification_presente():
+        notifications = appareil.shell("dumpsys", "notification")
+        return re.search(rf"NotificationRecord\([^\n]*pkg={re.escape(PAQUET)}[^\n]*id=1\b", notifications)
 
     if api >= 33:
         appareil.reperer()
         texte(appareil, "Notifier")
         texte(appareil, "Don’t allow", "Don't allow", "Deny")
         appareil.observer("Notification refusée")
-        assert "Avis témoin" not in appareil.shell("dumpsys", "notification", "--noredact")
+        assert not notification_presente()
         appareil.reperer()
         texte(appareil, "Notifier")
         texte(appareil, "Allow")
         appareil.observer("Notification publiée")
     else:
         action("Notifier", "Notification publiée")
-    attendre(lambda: "Avis témoin" in appareil.shell("dumpsys", "notification", "--noredact"), "avis remis à Android")
+    attendre(notification_presente, "avis remis à Android")
     print(f"VERT Android {api} : notification installée sur le système.", flush=True)
 
 
