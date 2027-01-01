@@ -22,7 +22,7 @@ Le natif Compose est le choix par défaut. Un écran natif nourri par le service
 
 1. Photo, position, micro, scanner, mot de passe, enregistrement sans réseau, très longue liste, ou page qui change rarement : écran natif.
 2. La page doit changer sans nouvelle version, et le catalogue officiel A2UI pour Android suffit : page A2UI.
-3. Si A2UI ne répond pas au besoin, DivKit est disponible avec `pagesDivkit`. Indique pourquoi il faut montrer ou cacher un champ sans réseau, calculer ou comparer pendant la saisie, ou appliquer un masque pendant la frappe. Pour un dessin tactile, choisis Compose natif et fais fournir les données par le service.
+3. Si A2UI ne répond pas au besoin, DivKit est disponible avec `pagesDivkit`. Indique pourquoi il faut montrer ou cacher un champ sans réseau, calculer ou comparer pendant la saisie, ou appliquer un masque pendant la frappe. Pour un dessin tactile, choisis Compose natif et fais fournir les données par le service. Un bouton « Continuer » et une page renvoyée par le service suffisent souvent. Dessine les champs DivKit avec les couleurs du thème et donne-leur un nom pour le lecteur d’écran. Leur rendu est propre à DivKit.
 
 Une donnée réservée à un droit ne choisit pas l'outil : le service ne l'envoie pas.
 
