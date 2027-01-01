@@ -228,8 +228,15 @@ internal fun encoder(
     surface: A2uiCoreSurfaceModel
 ): String? {
     // Alpha03 vide tout le contexte lorsqu’une liaison vaut null.
-    val contexte = if (geste.context.isEmpty() && liaisons.values.any { surface.dataModel[it] == null }) {
-        source.map { (cle, valeur) -> cle as String to if (cle in liaisons) surface.dataModel[liaisons.getValue(cle)] else valeur }.toMap()
+    val contexte = if (geste.context.isEmpty() && liaisons.isNotEmpty()) {
+        val resolues = liaisons.mapValues { (_, chemin) ->
+            val valeur = surface.dataModel[chemin]
+            if (valeur == null && !document.donnees?.value.contient(chemin)) return null
+            valeur
+        }
+        source.entries.associate { (cle, valeur) ->
+            cle as String to if (cle in resolues) resolues[cle] else valeur
+        }
     } else geste.context
     if (contexte.keys != source.keys) return null
     return buildJsonObject {

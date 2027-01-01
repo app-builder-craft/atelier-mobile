@@ -35,7 +35,8 @@ class ActionTest {
             val document = requireNotNull(lireDocument(
                 """[
                 {"version":"v0.9","createSurface":{"surfaceId":"page","catalogId":"https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json"}},
-                {"version":"v0.9","updateComponents":{"surfaceId":"page","components":[{"id":"root","component":"Text","text":"Studio"}]}}
+                {"version":"v0.9","updateComponents":{"surfaceId":"page","components":[{"id":"root","component":"Text","text":"Studio"}]}},
+                {"version":"v0.9","updateDataModel":{"surfaceId":"page","path":"/","value":{"nom":"Mina","vide":null}}}
                 ]""".encodeToByteArray()
             ))
             val defaults = MaterialA2uiBasicCatalogV1Defaults
@@ -67,6 +68,19 @@ class ActionTest {
                 val contexteEnvoye = Json.parseToJsonElement(corps).jsonObject.getValue("action").jsonObject["context"]
                 assertEquals(JsonPrimitive("Mina"), contexteEnvoye?.jsonObject?.get("nom"))
                 assertEquals(JsonNull, contexteEnvoye?.jsonObject?.get("vide"))
+
+                val absent = mapOf("vide" to A2uiDataPath("/absent"))
+                assertEquals(null, encoder(document, geste, contexte, absent, surface))
+                surface.dataModel.update(A2uiDataPath("/"), mapOf(
+                    "creneau" to "racine", "lignes" to listOf(mapOf("creneau" to "ligne"))
+                ))
+                val ligne = async(start = CoroutineStart.UNDISPATCHED) {
+                    processeur.outboundEvents.filterIsInstance<A2uiClientEventMessage>().first()
+                }
+                surface.dispatchAction("bouton-de-la-ligne", mapOf(
+                    "event" to mapOf("name" to "inventer", "context" to mapOf("creneau" to mapOf("path" to "creneau")))
+                ))
+                assertEquals("racine", ligne.await().context["creneau"])
             } finally {
                 collecte.cancelAndJoin()
             }

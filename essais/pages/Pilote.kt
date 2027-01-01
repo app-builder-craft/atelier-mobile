@@ -136,14 +136,13 @@ class PilotePages {
                 val pont = service.pagesAtelier
                 val identite = requireNotNull(pont.session.value)
 
-                suspend fun lire() = pont.image("/a", identite, "/pages/images/lucioles.png", taille)
+                suspend fun lire() = pont.image("/a", identite, "/pages/images/lucioles.png")
                 assertEquals(
                     ResultatAppel.RequeteInvalide,
                     pont.image(
                         "/a",
                         identite,
                         "https://images.example/ailleurs.png",
-                        taille,
                     ),
                 )
                 assertEquals(
@@ -152,7 +151,6 @@ class PilotePages {
                         "/absente",
                         identite,
                         "/pages/images/lucioles.png",
-                        taille,
                     ),
                 )
                 assertEquals(1, recus.size)

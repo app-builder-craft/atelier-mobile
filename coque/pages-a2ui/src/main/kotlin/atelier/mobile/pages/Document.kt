@@ -96,10 +96,20 @@ private fun bornerVues(parId: Map<String, A2uiComponentPayload>, donnees: Any?) 
     visiter("root", 1, A2uiDataPath("/"))
 }
 
-internal fun Any?.valeur(chemin: A2uiDataPath): Any? = chemin.segments.fold(this) { courant, cle ->
+internal fun Any?.valeur(chemin: A2uiDataPath): Any? = chemin.segments.fold(this, ::element)
+
+internal fun Any?.contient(chemin: A2uiDataPath): Boolean {
+    val cle = chemin.segments.lastOrNull() ?: return false
+    return when (val parent = chemin.segments.dropLast(1).fold(this, ::element)) {
+        is Map<*, *> -> parent.containsKey(cle)
+        is List<*> -> cle.toIntOrNull()?.let { it in parent.indices } == true
+        else -> false
+    }
+}
+
+private fun element(courant: Any?, cle: String): Any? =
     when (courant) {
         is Map<*, *> -> courant[cle]
         is List<*> -> cle.toIntOrNull()?.let(courant::getOrNull)
         else -> null
     }
-}
