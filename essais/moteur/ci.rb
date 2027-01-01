@@ -1,6 +1,7 @@
 require 'tmpdir'
 require 'yaml'
 
+Encoding.default_external = Encoding::UTF_8
 jobs = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true).fetch('jobs')
 Dir.chdir(File.expand_path('../..', __dir__))
 verify = jobs.fetch('verify')
