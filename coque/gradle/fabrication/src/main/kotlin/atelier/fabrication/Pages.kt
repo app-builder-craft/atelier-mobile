@@ -1,10 +1,17 @@
 package atelier.fabrication
 
 import java.io.File
+import kotlinx.serialization.json.JsonObject
 
 private const val MEDIA_PAGE = "application/a2ui+json"
+private const val MEDIA_DIVKIT = "application/json"
 
-internal class Pages(val contrat: Contrat, lire: String, agir: String) {
+internal class Pages(
+    val contrat: Contrat,
+    lire: String,
+    agir: String,
+    private val divkit: Boolean
+) {
     val operations = setOf(lire, agir)
     private val lecture = operation(lire, "GET", "")
     private val ecriture = operation(agir, "POST", "/actions")
@@ -70,21 +77,38 @@ internal class Pages(val contrat: Contrat, lire: String, agir: String) {
         }
 
         val succes = op.liste("responses").single { it.txt("outcome") == "success" }
-        val corps = succes.obj("body")
+        require(("bodies" in succes) != ("body" in succes)) {
+            "$id : une déclaration de corps HTTP 200 attendue"
+        }
+        val corps = if ("bodies" in succes) succes.liste("bodies") else listOf(succes.obj("body"))
+        val medias = corps.map { it.txt("media_type") }
         require(
-            succes.entier("status") == 200 && corps.txt("media_type") == MEDIA_PAGE &&
-                corps.obj("envelope").txt("kind") == "none" &&
-                contrat.modeles.getValue(corps.txt("model_id")).txt("kind") == "array"
-        ) { "$id : HTTP 200 doit contenir un tableau $MEDIA_PAGE sans enveloppe" }
-
+            succes.entier("status") == 200 && MEDIA_PAGE in medias &&
+                medias.distinct().size == medias.size && (!divkit || MEDIA_DIVKIT in medias)
+        ) { "$id : HTTP 200 doit déclarer A2UI et, avec pagesDivkit, DivKit" }
+        val formes = mapOf(MEDIA_PAGE to "array", MEDIA_DIVKIT to "object")
+        for (body in corps) {
+            val forme = formes[body.txt("media_type")]
+            require(
+                forme != null && body.obj("envelope").txt("kind") == "none" &&
+                    contrat.modeles.getValue(body.txt("model_id")).txt("kind") == forme
+            ) { "$id : tableau $MEDIA_PAGE ou objet $MEDIA_DIVKIT sans enveloppe attendu" }
+        }
         val index = "${contrat.identifiant}:$id"
-        contrat.reponsesEssai += contrat.reponseEssai(membre(id), index, succes, 0, 1, true)
+        val liseurs = if (divkit) listOf(MEDIA_PAGE, MEDIA_DIVKIT) else listOf(MEDIA_PAGE)
+        for ((position, media) in liseurs.withIndex()) {
+            val body = corps.single { it.txt("media_type") == media }
+            val variante = JsonObject((succes - "bodies") + ("body" to body))
+            contrat.reponsesEssai +=
+                contrat.reponseEssai(membre(id), index, variante, position, liseurs.size, true)
+        }
         val arguments = listOf(
             q(index),
             q(verbe),
             q(suffixe),
             "$dansChemin",
-            mediaEnvoi?.let(::q) ?: "null"
+            mediaEnvoi?.let(::q) ?: "null",
+            "setOf(${liseurs.joinToString(transform = ::q)})"
         )
         return "OperationPage(${arguments.joinToString()})"
     }
@@ -94,7 +118,8 @@ internal fun configurerPages(
     texte: String,
     fichiers: List<File>,
     clients: List<Contrat>,
-    session: Session?
+    session: Session?,
+    divkit: Boolean
 ): Pages {
     val options = texte.split(',')
     require(options.size == 3 && options.all { it.isNotBlank() } && options[1] != options[2]) {
@@ -110,5 +135,5 @@ internal fun configurerPages(
     require(clients.none { it.multiple && it.identifiant == "pagesAtelier" }) {
         "pagesA2ui : pagesAtelier est un nom réservé au lecteur"
     }
-    return Pages(contrat, lire, agir)
+    return Pages(contrat, lire, agir, divkit)
 }

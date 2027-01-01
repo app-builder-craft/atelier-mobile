@@ -22,6 +22,7 @@ import org.gradle.api.tasks.TaskAction
 class Fabrication : Plugin<Project> {
     override fun apply(project: Project) {
         project.tasks.register("fabriquerMoteur", Produire::class.java) { tache ->
+            tache.divkit.convention(false)
             tache.entrees.from(
                 project.layout.projectDirectory.file("session.json"),
                 project.fileTree("contrats") { it.include("*.json") }
@@ -38,6 +39,9 @@ abstract class Produire : DefaultTask() {
     @get:Input
     @get:Optional
     abstract val pages: Property<String>
+
+    @get:Input
+    abstract val divkit: Property<Boolean>
 
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -104,7 +108,9 @@ abstract class Produire : DefaultTask() {
             it.session = session
         }
 
-        val lecteur = pages.orNull?.let { configurerPages(it, contrats, clients, session) }
+        val lecteur = pages.orNull?.let {
+            configurerPages(it, contrats, clients, session, divkit.get())
+        }
         val sources = clients.associate { client ->
             val chemin = if (multiple) "${client.identifiant}/Client.kt" else "Service.kt"
             chemin to contexte(client.identifiant) { client.rendre(lecteur) }

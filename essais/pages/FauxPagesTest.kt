@@ -35,13 +35,13 @@ class FauxPagesTest {
             val pont = service.pagesAtelier
             val identite = requireNotNull(pont.session.value)
             val lecture = pont.lire(chemin, identite) as ResultatAppel.Succes
-            assertEquals(document, lecture.valeur.decodeToString())
+            assertEquals(document, lecture.valeur.octets.decodeToString())
             val message = """{"version":"v0.9","action":{"name":"inédit"}}"""
             val refus = pont.agir(chemin, identite, message) as ResultatAppel.Refus
             assertEquals(422, refus.statut)
             assertEquals("Nom trop court", refus.champs.single().message)
             val succes = pont.agir(chemin, identite, message) as ResultatAppel.Succes
-            assertEquals(corrige, succes.valeur.decodeToString())
+            assertEquals(corrige, succes.valeur.octets.decodeToString())
             assertEquals(listOf(message, message), faux.appels.takeLast(2).map(Appel::corps))
         }
     }

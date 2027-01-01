@@ -11,6 +11,7 @@ plugins {
 val pagesA2ui = providers.gradleProperty("pagesA2ui")
 tasks.named<Produire>("fabriquerMoteur") {
     pages.set(pagesA2ui)
+    divkit.set(findProject(":pages-divkit") != null)
 }
 
 val avecContrats =

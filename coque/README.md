@@ -131,6 +131,11 @@ les deux opérations peuvent prendre `chemin` en query sur `/pages` et `/pages/a
 La version annoncée par l’application est son `versionCode` dans le `User-Agent`.
 Régénère le verrou facultatif avec `./gradlew :interface:dependencies --write-locks --no-daemon`.
 
+Si le service publie aussi DivKit, ajoute `pagesDivkit=true` et vérifie que
+les deux opérations conservent dans `bodies` le tableau A2UI et l’objet
+`application/json` (DivKit). Le même appel `PageDecrite` affiche le format livré.
+Enlève `pagesDivkit` pour retirer le lecteur de l’APK.
+
 Donne la priorité à tes écrans natifs. Pour le reste du menu autorisé, appelle
 `service.PageDecrite(chemin, modifier, indisponible = { revenirAuMenu() }, ouvrir = { naviguer(it) })`
 (import `atelier.mobile.pages.PageDecrite`), sous ton `MaterialTheme`. Le navigateur de

@@ -49,6 +49,7 @@ if ! grep -F 'atelier.mobile.moteur.Service#getPagesAtelier()' "$journal"; then
     cat "$journal"
     exit 1
 fi
+rm "$source"
 
 contrat=moteur/contrats/lanterne.json
 jq '(.operations[] | select(.id == "lire-page") | .responses[] | select(.status == 200)) |=
@@ -57,10 +58,50 @@ jq '(.operations[] | select(.id == "lire-page") | .responses[] | select(.status 
 mv "$contrat.tmp" "$contrat"
 journal="$travail/plusieurs-medias.log"
 if ./gradlew :moteur:fabriquerMoteur --no-daemon --console=plain >"$journal" 2>&1; then
-    printf 'Une opération à plusieurs types de réponse a été fabriquée.\n' >&2
+    printf 'Une carte DivKit sous forme de tableau a été acceptée.\n' >&2
     exit 1
 fi
-if ! grep -F 'opération lire-page — HTTP 200 : plusieurs types de réponse non pris en charge (application/a2ui+json, application/json)' "$journal"; then
+if ! grep -F 'lire-page : tableau application/a2ui+json ou objet application/json sans enveloppe attendu' "$journal"; then
     cat "$journal"
     exit 1
 fi
+
+jq '
+  .models += [{id:"div-data",kind:"object",fields:[]}] |
+  (.operations[] | select(.id == "lire-page" or .id == "agir-page") |
+    .responses[] | select(.status == 200)) |= (
+      .bodies = [(.body // .bodies[0]), {
+        media_type:"application/json",model_id:"div-data",envelope:{kind:"none"}
+      }] | del(.body))
+' "$contrat" > "$contrat.tmp"
+mv "$contrat.tmp" "$contrat"
+dossier=pages-divkit/src/test/kotlin/atelier/mobile/pages/divkit
+mkdir -p "$dossier"
+cp "$essai/DivkitTest.kt" "$dossier/"
+cat "$essai/divkit.gradle.kts" >> pages-divkit/build.gradle.kts
+
+apk=interface/build/outputs/apk/debug/interface-debug.apk
+dex="$travail/dex.txt"
+symboles() {
+    unzip -p "$apk" 'classes*.dex' | LC_ALL=C strings > "$dex"
+}
+divkit='Lcom/yandex/div/'
+coil='Lcoil3/'
+./gradlew -PpagesDivkit=true :interface:assembleDebug :pages-divkit:testDebugUnitTest --no-daemon --console=plain
+grep -F 'setOf("application/a2ui+json", "application/json")' moteur/build/generated/moteur/Service.kt
+symboles
+grep -Fq "$divkit" "$dex"
+grep -Fq "$coil" "$dex"
+"$essai/saboter" --divkit "$PWD"
+
+./gradlew :interface:assembleDebug --no-daemon --console=plain
+if grep -F 'setOf("application/a2ui+json", "application/json")' moteur/build/generated/moteur/Service.kt; then
+    printf 'Un téléphone sans DivKit annonce DivKit.\n' >&2
+    exit 1
+fi
+symboles
+if grep -Fm 1 -e "$divkit" -e "$coil" "$dex"; then
+    printf 'L’APK sans réglage embarque encore DivKit ou Coil.\n' >&2
+    exit 1
+fi
+printf 'DivKit et Coil présents avec le réglage et absents sans le réglage.\n'

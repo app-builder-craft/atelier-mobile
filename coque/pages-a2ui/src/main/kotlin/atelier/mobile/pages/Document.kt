@@ -1,13 +1,17 @@
 package atelier.mobile.pages
 
 import android.util.JsonReader
-import android.util.JsonToken
 import androidx.a2ui.compose.runtime.A2uiMessageParser
 import androidx.a2ui.model.protocol.A2uiComponentPayload
 import androidx.a2ui.model.protocol.A2uiCreateSurfaceMessage
 import androidx.a2ui.model.protocol.A2uiDataPath
 import androidx.a2ui.model.protocol.A2uiUpdateComponentsMessage
 import androidx.a2ui.model.protocol.A2uiUpdateDataModelMessage
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import atelier.mobile.pages.communes.HotePage
+import atelier.mobile.pages.communes.PageLue
+import atelier.mobile.pages.communes.bornerJson
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -19,12 +23,18 @@ internal class Document(
     val dessin: A2uiUpdateComponentsMessage,
     val donnees: A2uiUpdateDataModelMessage?,
     val parId: Map<String, A2uiComponentPayload>
-) {
+) : PageLue {
     val champs = parId.values.mapNotNull { c ->
         if (c.type !in champsModifiables) return@mapNotNull null
         val path = liaison(c.properties["value"]) ?: return@mapNotNull null
         if (path.startsWith("/")) c.id to A2uiDataPath(path) else null
     }.toMap()
+
+    override val saisies = champs.values.mapTo(mutableSetOf()) { it.path }
+
+    @Composable
+    override fun Afficher(hote: HotePage, modifier: Modifier) =
+        SurfaceDistante(this, hote, modifier)
 }
 
 private val champsModifiables =
@@ -35,7 +45,7 @@ internal fun liaison(valeur: Any?): String? =
 
 internal fun lireDocument(octets: ByteArray): Document? = try {
     val texte = octets.decodeToString(throwOnInvalidSequence = true)
-    JsonReader(texte.reader()).use { bornerJson(it, 0) }
+    JsonReader(texte.reader()).use { bornerJson(it) }
     val objets = Json.parseToJsonElement(texte).jsonArray
     val parseur = A2uiMessageParser()
     val messages = objets.map { parseur.parse(it.toString()) }
@@ -59,29 +69,6 @@ internal fun lireDocument(octets: ByteArray): Document? = try {
     )
 } catch (_: Exception) {
     null
-}
-
-// Le parseur AndroidX et son modèle parcourent certaines valeurs récursivement.
-private fun bornerJson(lire: JsonReader, profondeur: Int) {
-    require(profondeur <= 24)
-    when (lire.peek()) {
-        JsonToken.BEGIN_ARRAY -> {
-            lire.beginArray()
-            while (lire.hasNext()) bornerJson(lire, profondeur + 1)
-            lire.endArray()
-        }
-
-        JsonToken.BEGIN_OBJECT -> {
-            lire.beginObject()
-            while (lire.hasNext()) {
-                lire.nextName()
-                bornerJson(lire, profondeur + 1)
-            }
-            lire.endObject()
-        }
-
-        else -> lire.skipValue()
-    }
 }
 
 private fun bornerVues(parId: Map<String, A2uiComponentPayload>, donnees: Any?) {

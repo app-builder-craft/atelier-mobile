@@ -17,6 +17,7 @@ kotlin {
 }
 
 val avecContrats = rootProject.fileTree("moteur/contrats") { include("*.json") }.files.isNotEmpty()
+val avecDivkit = findProject(":pages-divkit") != null
 val avecPages = findProject(":pages-a2ui") != null
 val avecAdressesLocales = providers.gradlePropertiesPrefixedBy("adresseLocale.").get().isNotEmpty()
 
@@ -85,7 +86,10 @@ val forbiddenApis = configurations.create("forbiddenApis") {
 
 dependencyLocking {
     lockMode = LockMode.STRICT
-    if (avecPages) lockFile = file("gradle-pages-a2ui.lockfile")
+    if (avecPages) {
+        lockFile =
+            file(if (avecDivkit) "gradle-pages-divkit.lockfile" else "gradle-pages-a2ui.lockfile")
+    }
 }
 
 dependencies {

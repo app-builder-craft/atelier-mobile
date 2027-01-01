@@ -1,6 +1,5 @@
-package atelier.mobile.pages
+package atelier.mobile.pages.communes
 
-import androidx.a2ui.model.protocol.A2uiDataPath
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,8 +13,17 @@ import kotlinx.coroutines.sync.Mutex
 
 internal class BrouillonPage {
     val verrou = Mutex()
-    val valeurs = mutableMapOf<A2uiDataPath, Any>()
-    var erreurs by mutableStateOf<Map<A2uiDataPath, String>>(emptyMap())
+    val valeurs = mutableMapOf<String, Any>()
+    var erreurs by mutableStateOf<Map<String, String>>(emptyMap())
+
+    fun saisir(champ: String, valeur: Any, initial: Any?) {
+        erreurs = erreurs - champ
+        if (valeur == initial) {
+            valeurs.remove(champ)
+        } else {
+            valeurs[champ] = valeur
+        }
+    }
 
     fun effacer() {
         valeurs.clear()

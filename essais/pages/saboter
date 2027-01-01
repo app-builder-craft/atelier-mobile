@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Retire une borne à la fois dans une copie et exige le test rouge correspondant."""
 from pathlib import Path
+import re
 import subprocess
+import sys
 import tempfile
 from xml.etree import ElementTree
 
@@ -24,7 +26,7 @@ MUTATIONS = [
 TRANSPORT = [
     ("Flux", "Fil.kt", "limite.toLong() + 1", "Long.MAX_VALUE",
      "arreteLaLectureSansAttendreLaFinDuFlux"),
-    ("Media", "Fil.kt", "if (media != attendu) return@execute ResultatAppel.HorsContrat(code)",
+    ("Media", "Fil.kt", "if (media !in attendu) return@execute ResultatAppel.HorsContrat(code)",
      "Unit", "lectureEtGesteBornesAuContrat"),
     ("Probleme", "Fil.kt", "&& !profondeurProbleme(bornes)", "&& false",
      "lectureEtGesteBornesAuContrat"),
@@ -36,11 +38,11 @@ TRANSPORT = [
 ]
 
 
-def verifier(projet, module, tache, attendus):
+def verifier(projet, module, tache, attendus, options=()):
     arguments = [partie for classe, test in sorted(attendus)
                  for partie in ("--tests", f"{classe}.{test}")]
     retour = subprocess.run([
-        "./gradlew", f":{module}:{tache}", "--no-daemon", "--console=plain", *arguments
+        "./gradlew", f":{module}:{tache}", "--no-daemon", "--console=plain", *options, *arguments
     ], cwd=projet, timeout=480)
     rapports = projet / module / "build/test-results" / tache
     executes, rouges = set(), set()
@@ -83,21 +85,61 @@ def transport(projet):
     verifier(projet, "moteur", "test", attendus)
 
 
+DIVKIT = [
+    ("Carte", "carteTropGrosse", "require(octets.size <= 16 * 1024)", "Unit"),
+    ("Texte", "texteInvalide", "throwOnInvalidSequence = true", "throwOnInvalidSequence = false"),
+    ("Profondeur", "carteTropProfonde", "JsonReader(texte.reader()).use { bornerJson(it) }", "Unit"),
+    ("Blocs", "tropDeBlocs", "require(++blocs <= 128)", "Unit"),
+    ("Parseur", "composantIncomplet", "ParsingErrorLogger { erreur -> throw erreur }", "ParsingErrorLogger { }"),
+    ("Image", "imageHorsService", "if (png.matches(url)) hote.image(url)?.let { decoderPng(it) } else null",
+     "hote.image(url)?.let { decoderPng(it) }"),
+    ("Adresse", "lienHorsApplication", " && chemin.matches(it)", ""),
+    ("Lien", "lienSansToucher", "source == DivActionSource.TAP && ", ""),
+    ("Geste", "gesteSansToucher", "origine != DivActionSource.TAP || ", ""),
+    ("Champ", "gesteHorsChamp", "cle !in champs || ", ""),
+    ("Liaison", "gesteSansLiaison", ' || valeurs.optString(cle) != "@{$cle}"', ""),
+]
+
+
+def divkit(projet):
+    module = projet / "pages-divkit/src"
+    base = "atelier.mobile.pages.divkit"
+    paquet = Path("kotlin/atelier/mobile/pages/divkit")
+    code = (module / "main" / paquet / "Divkit.kt").read_text()
+    tests = (module / "test" / paquet / "DivkitTest.kt").read_text()
+    attendus = set()
+    for nom, test, ancien, mutant in DIVKIT:
+        assert code.count(ancien) == 1, nom
+        variante = f"{base}.sabotage{nom}"
+        dossier = module / "test" / paquet / f"sabotage{nom}"
+        dossier.mkdir()
+        (dossier / "Divkit.kt").write_text(code.replace(ancien, mutant).replace(base, variante))
+        (dossier / "DivkitTest.kt").write_text(tests.replace(base, variante))
+        attendus.add((f"{variante}.DivkitTest", test))
+    verifier(projet, "pages-divkit", "testDebugUnitTest", attendus, ("-PpagesDivkit=true",))
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="pages-mutations-") as temporaire:
         projet = Path(temporaire) / "projet"
         subprocess.run([ESSAI / "preparer", projet], check=True, timeout=30)
         main = (projet / LECTEUR / "main" / PAQUET / "Document.kt").read_text()
         tests = (projet / LECTEUR / "test" / PAQUET / "DocumentTest.kt").read_text()
+        borne = projet / "pages-communes/src/main/kotlin/atelier/mobile/pages/communes/JsonBorne.kt"
+        code_borne = borne.read_text().split("// Le parseur", 1)[1]
         attendus = set()
         for nom, test, *remplacements in MUTATIONS:
             source = main
+            if nom == "ProfondeurJson":
+                source = source.replace("import atelier.mobile.pages.communes.bornerJson", "import android.util.JsonToken")
+                source += "\n// Le parseur" + code_borne
             for ancien, mutant in remplacements:
                 assert source.count(ancien) == 1, nom
                 source = source.replace(ancien, mutant)
             paquet = f"atelier.mobile.pages.sabotage{nom}"
             dossier = projet / LECTEUR / "test" / PAQUET / f"sabotage{nom}"
             dossier.mkdir()
+            source = re.sub(r"=\s*SurfaceDistante\(this, hote, modifier\)", "= Unit", source)
             (dossier / "Document.kt").write_text(
                 source.replace("package atelier.mobile.pages", f"package {paquet}")
             )
@@ -110,4 +152,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 3 and sys.argv[1] == "--divkit":
+        divkit(Path(sys.argv[2]))
+    else:
+        main()

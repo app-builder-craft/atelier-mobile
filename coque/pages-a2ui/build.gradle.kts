@@ -23,15 +23,20 @@ android {
     }
 }
 
+val divkit = findProject(":pages-divkit")
+androidComponents.onVariants { variante ->
+    val source = if (divkit == null) "src/a2uiSeul/kotlin" else "src/avecDivkit/kotlin"
+    variante.sources.kotlin?.addStaticSourceDirectory(source)
+}
+
 dependencies {
     implementation(project(":moteur"))
+    implementation(project(":pages-communes"))
+    divkit?.let { implementation(it) }
     implementation(platform(libs.compose.bom))
     implementation(libs.a2ui.engine)
     implementation(libs.compose.material3.a2ui)
     implementation(libs.compose.material3.pages)
-    implementation(libs.lifecycle.viewmodel)
-    implementation(libs.lifecycle.runtime.compose)
-    implementation(libs.serialization.json)
     testImplementation(libs.junit)
 }
 
