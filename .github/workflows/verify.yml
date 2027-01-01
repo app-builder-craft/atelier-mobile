@@ -319,6 +319,36 @@ jobs:
       - name: Éprouver les contrôles sur une application créée
         run: TMPDIR="$RUNNER_TEMP" ./essais/ecrans/verifier '${{ matrix.rendu }}' "$RUNNER_TEMP/ecrans"
 
+  porte:
+    name: Autorisations et stockage sur Android ${{ matrix.api }}
+    needs: publication
+    runs-on: ubuntu-latest
+    timeout-minutes: 19
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ['30', '36']
+    steps:
+      - *checkout
+      - *java
+      - *sdk
+      - *depots
+      - *pieces
+      - *depot_ivy
+      - *kvm
+      - *image_pages
+      - name: Essayer la caméra système, la position, la notification et le réglage
+        run: |
+          TMPDIR="$RUNNER_TEMP" PYTHONDONTWRITEBYTECODE=1 timeout --foreground --kill-after=35s 780s \
+            python3 essais/telephone/telephone.py --api '${{ matrix.api }}' --diagnostics "$RUNNER_TEMP/porte"
+      - name: Conserver les diagnostics de l’appareil
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: porte-android-${{ matrix.api }}
+          path: ${{ runner.temp }}/porte/
+          retention-days: 7
+
   dessiner:
     name: Aides d’interface et service Luth
     needs: publication
@@ -361,7 +391,7 @@ jobs:
 
   verify:
     name: verify
-    needs: [publication, coque, bibliotheques, moteur, vivante, android, pages, langues, ecrans, dessiner, evolution]
+    needs: [publication, coque, bibliotheques, moteur, vivante, android, pages, langues, ecrans, porte, dessiner, evolution]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 1
@@ -377,11 +407,12 @@ jobs:
           PAGES: ${{ needs.pages.result }}
           LANGUES: ${{ needs.langues.result }}
           ECRANS: ${{ needs.ecrans.result }}
+          PORTE: ${{ needs.porte.result }}
           DESSINER: ${{ needs.dessiner.result }}
           EVOLUTION: ${{ needs.evolution.result }}
         run: |
-          printf 'Coque et frontière : %s\nBibliothèques livrées : %s\nMoteur : %s\nSession vivante : %s\nAndroid : %s\nPages A2UI : %s\nLangues : %s\nÉcrans : %s\nDessiner : %s\nÉvolution : %s\n' "$COQUE" "$BIBLIOTHEQUES" "$MOTEUR" "$VIVANTE" "$ANDROID" "$PAGES" "$LANGUES" "$ECRANS" "$DESSINER" "$EVOLUTION"
-          [[ "$PUBLICATION" == success && "$COQUE" == success && "$BIBLIOTHEQUES" == success && "$MOTEUR" == success && "$VIVANTE" == success && "$ANDROID" == success && "$PAGES" == success && "$LANGUES" == success && "$ECRANS" == success && "$DESSINER" == success && "$EVOLUTION" == success ]]
+          printf 'Coque et frontière : %s\nBibliothèques livrées : %s\nMoteur : %s\nSession vivante : %s\nAndroid : %s\nPages A2UI : %s\nLangues : %s\nÉcrans : %s\nPorte : %s\nDessiner : %s\nÉvolution : %s\n' "$COQUE" "$BIBLIOTHEQUES" "$MOTEUR" "$VIVANTE" "$ANDROID" "$PAGES" "$LANGUES" "$ECRANS" "$PORTE" "$DESSINER" "$EVOLUTION"
+          [[ "$PUBLICATION" == success && "$COQUE" == success && "$BIBLIOTHEQUES" == success && "$MOTEUR" == success && "$VIVANTE" == success && "$ANDROID" == success && "$PAGES" == success && "$LANGUES" == success && "$ECRANS" == success && "$PORTE" == success && "$DESSINER" == success && "$EVOLUTION" == success ]]
 
   livrer:
     name: Publier les pièces vérifiées

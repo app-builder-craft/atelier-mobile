@@ -3,6 +3,7 @@ partage gradle/libs.versions.toml
 application gradle/verification-metadata.xml
 partage interface/build.gradle.kts
 partage interface/src/main/AndroidManifest.xml
+application interface/autorisations.txt
 partage interface/gradle.lockfile
 partage interface/gradle-pages-a2ui.lockfile
 partage interface/gradle-pages-divkit.lockfile

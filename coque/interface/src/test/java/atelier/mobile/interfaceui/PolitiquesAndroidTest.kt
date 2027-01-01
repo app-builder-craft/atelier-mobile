@@ -8,11 +8,10 @@ import org.junit.Test
 import org.w3c.dom.Element
 
 class PolitiquesAndroidTest {
-    private val avecContrats = System.getProperty("avecContrats").toBoolean()
     private val reseauLocal = System.getProperty("reseauLocal").toBoolean()
 
     @Test
-    fun manifesteFusionneControleLeReseauEtLesPermissions() {
+    fun manifesteFusionneControleLeReseau() {
         val manifeste = manifesteFusionne()
         val application = manifeste.enfants().single { it.tagName == "application" }
         assertEquals(
@@ -20,22 +19,6 @@ class PolitiquesAndroidTest {
             if (reseauLocal) "@xml/securite_reseau_locale" else "@xml/securite_reseau",
             application.android("networkSecurityConfig")
         )
-        val identifiant = manifeste.getAttribute("package")
-        val permissionInterne = "$identifiant.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
-        val internet = "android.permission.INTERNET"
-        val permissions = manifeste.enfants()
-            .filter { it.tagName.startsWith("uses-permission") }
-            .map { it.android("name") }.toSet()
-        val attendues = if (avecContrats) {
-            setOf(
-                permissionInterne,
-                internet,
-                "android.permission.ACCESS_NETWORK_STATE"
-            )
-        } else {
-            setOf(permissionInterne)
-        }
-        assertEquals("Liste explicite des permissions", attendues, permissions)
     }
 
     @Test

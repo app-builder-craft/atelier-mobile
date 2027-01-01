@@ -1,0 +1,4 @@
+# Une autorisation par ligne : NOM_ANDROID = raison liée au besoin de l’application.
+# Inclure celles des bibliothèques conservées après fusion du manifeste.
+# Déjà justifiées par l’atelier : le récepteur privé AndroidX et, avec un contrat,
+# INTERNET pour les appels au service et ACCESS_NETWORK_STATE pour détecter sa disponibilité.

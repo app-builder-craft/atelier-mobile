@@ -143,12 +143,10 @@ androidComponents.onVariants { variante ->
         inputs.file(manifeste)
         inputs.files(fichiersDePolitique)
         systemProperty("manifeste", manifeste.get().asFile)
-        systemProperty("avecContrats", avecContrats)
         systemProperty(
             "reseauLocal",
             reseauLocal
         )
-        inputs.property("avecContrats", avecContrats)
         inputs.property(
             "reseauLocal",
             reseauLocal

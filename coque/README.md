@@ -6,6 +6,41 @@ Lancez `./verifier` avec le JDK 21, la plateforme Android 37.2 et les outils
 la frontière, puis l’APK release non signé sous `interface/build/outputs/apk/`.
 Pour corriger le format, lancez `./gradlew formater --no-daemon`.
 
+## Autorisations et données du téléphone
+
+Déclare les permissions Android nécessaires dans le manifeste et inscris chaque raison lisible dans
+`interface/autorisations.txt`, sous la forme `NOM_ANDROID = raison liée au besoin`. Relis aussi les
+permissions ajoutées par les bibliothèques. Le contrôle lit les manifestes fusionnés de chaque variante,
+y compris les demandes bornées à une version Android. Si une permission transitive ne sert pas au
+besoin, retire-la de la fusion après avoir vérifié les conséquences. Les raisons des permissions
+techniques du moteur et du récepteur privé AndroidX figurent dans le fichier initial.
+
+À partir du 27 janvier 2027, pour une application ciblant Android 17 (API 37) ou plus, utilise
+le bouton système pour tout besoin ponctuel ou peu fréquent de position précise. Préfère la position
+approximative si elle suffit. Pour la précision ponctuelle, utilise le composant AndroidX et son repli
+sur Android 16 et antérieur, déclare `USE_LOCATION_BUTTON` et réserve `ACCESS_FINE_LOCATION` au bouton
+avec `android:usesPermissionFlags="onlyForLocationButton"`. Si l’application déclare
+`ACCESS_FINE_LOCATION`, prépare la déclaration Play Console et justifie la précision. Pour un usage
+précis et continu, justifie aussi pourquoi le bouton et la position approximative ne suffisent pas.
+[Règle Google Play](https://support.google.com/googleplay/android-developer/answer/17033915) ·
+[Guide Android du bouton](https://developer.android.com/guide/topics/permissions/private-alternatives/location-button).
+
+Les fichiers privés, préférences, bases de données, contenus Android et décodages locaux sont
+accessibles à l’application. Garde la clé de session, le jeton et le raccord dans le moteur.
+Les sockets, DNS, transports HTTP, `DownloadManager`, `WebView` et les surcharges média ou XML qui
+peuvent charger une URL restent à la frontière. Pour lire un média local dont la surcharge accepte
+une URL, utilise son descripteur de fichier ou son flux quand l’API le permet. Les projections de
+session et les permissions du service restent établies par le moteur et le service.
+
+Si l’application garde une donnée personnelle sur le téléphone, lie-la à la session et au droit
+qui la justifient. À leur perte, annule les écritures en cours et purge les données et fichiers
+temporaires. Si Android peut tuer le processus au retrait d’une permission, garde en mémoire les
+données qui ne doivent pas survivre au retrait. Vérifie aussi les accès et le nettoyage au retour au
+premier plan et au démarrage. L’essai minimal écrit une valeur fictive, constate sa présence sur
+disque, retire un droit ou ferme la session, puis vérifie que la copie a disparu, y compris après
+relance. Rejoue le refus initial et le retrait dans les réglages Android. Les exclusions de sauvegarde
+et de transfert restent obligatoires.
+
 ## Faire évoluer le moteur
 
 Lisez `atelier` dans `gradle/libs.versions.toml`. Dans cette
