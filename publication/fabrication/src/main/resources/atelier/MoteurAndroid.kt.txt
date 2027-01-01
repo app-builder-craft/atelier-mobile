@@ -21,7 +21,7 @@ suspend fun Context.obtenirService(): Service = withContext(Dispatchers.IO) {
         service ?: application.creerService(langue).also { cree ->
             service = cree
             Raccord.suivre(application, Service.sessionVivante, Service.sessionRelisible,
-                { cree.reprendreSession() }, { cree.suivreSession(it) })
+                { if (Service.appareil) cree.reprendreSession() }, { cree.suivreSession(it) })
         }
     }
     courant.changerLangue(langue)
