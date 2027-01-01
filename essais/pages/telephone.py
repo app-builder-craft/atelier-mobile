@@ -480,6 +480,25 @@ def jouer(app, etat, apk, dossier):
     voir(app, "Nom enregistre")
     print("Écriture interrompue envoyée une fois, puis lecture et nouvelle tentative", flush=True)
 
+    # Sans route vers le service, le téléphone sait que le geste n’est pas parti.
+    rien = "Pas de connexion. Rien n’a été envoyé."
+    route = f"tcp:{etat.port}"
+    avant = len(etat.gestes)
+    app.adb("reverse", "--remove", route)
+    for _ in range(2):
+        clic(app, "Envoyer")
+        voir(app, rien)
+    voir(app, "Mina", False)
+    assert len(etat.gestes) == avant
+    app.adb("reverse", "--no-rebind", route, route)
+    etat.relis()
+    attendre(lambda: trouver(app, rien) is None, "le message s’efface au retour du service")
+    assert len(etat.gestes) == avant
+    clic(app, "Envoyer")
+    attendre(lambda: len(etat.gestes) == avant + 1, "nouvelle tentative envoyée une fois")
+    voir(app, "Nom enregistre")
+    print("Coupure avant l’envoi : deux appuis, zéro geste parti, puis une nouvelle tentative", flush=True)
+
     clic(app, "Visiter ardoise")
     voir(app, "Luciole deposee")
     app.shell("input", "keyevent", "KEYCODE_BACK")
