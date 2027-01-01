@@ -81,15 +81,16 @@ internal class BrouillonsPages : ViewModel() {
                     pages.changementsLangue,
                     pages.actualisationLangue
                 ) { _, _, _, _, _ -> Unit }.collect {
-                    val session = pages.session.value
-                    val menu = service.session.value?.menu.orEmpty()
-                    val attente = pages.actualisationLangue.value
                     brouillons.entries.removeAll { (cle, brouillon) ->
                         val (id, route) = cle
                         brouillon.changerLangue(pages.revisionLangue)
-                        if (id == session && attente) return@removeAll false
-                        val retirer = id != session || !pages.permet(route, id)
-                        val actions = menu.actionsDe(route)
+                        val retirer = !pages.permet(route, id)
+                        // Changer de langue masque le menu un instant. Lire l’attente après
+                        // le droit évite de prendre ce masque pour un retrait.
+                        if (id == pages.session.value && pages.actualisationLangue.value) {
+                            return@removeAll false
+                        }
+                        val actions = service.session.value?.menu.orEmpty().actionsDe(route)
                         if (retirer) {
                             brouillon.effacer()
                         } else if (!actions.containsAll(brouillon.actions)) {

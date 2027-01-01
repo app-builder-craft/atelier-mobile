@@ -37,6 +37,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
@@ -229,6 +230,8 @@ private class PageEnMemoire(
     private suspend fun lire(apresEnvoi: Boolean = false) {
         if (langue != service.revisionLangue) return
         pret = false
+        // Lire avant le retour de la session dans cette langue ne dirait rien des droits.
+        service.actualisationLangue.first { !it }
         val revision = brouillon.revision
         if (!apresEnvoi && brouillon.dernierEnvoi == null) {
             etat = EtatPage.Chargement(brouillon.page != null)
