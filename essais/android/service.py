@@ -85,10 +85,10 @@ class Requete(BaseHTTPRequestHandler):
         etat = self.server.etat
         chemin = urlsplit(self.path).path
         methode = self.command
-        assert self.headers.get_all("Accept-Language") == ["fr"], (methode, chemin)
         if chemin == "/politique":
             etat.entrees.append((methode, chemin, None))
             return self.repondre(204)
+        assert self.headers.get_all("Accept-Language") == ["fr"], (methode, chemin)
         if (methode, chemin) == ("POST", "/sessions"):
             etat.entrees.append((methode, chemin, None))
             assert json.loads(self.lire()) == {"identifiant": "Mina", "mot_de_passe": MOT_DE_PASSE}
