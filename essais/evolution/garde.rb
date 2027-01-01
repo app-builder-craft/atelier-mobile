@@ -151,12 +151,11 @@ Dir.mktmpdir do |travail|
   raise resultat unless !statut.success? && resultat.match?(%r{Essais sans appel dans verify\.yml : .*essais/evolution/verifier})
 
   FileUtils.cp_r(File.join(reel, 'essais'), travail)
-  # Le nom ne compte pas : deux preuves écrites ne s’appelaient pas « verifier ».
-  oublie = File.join(travail, 'essais/evolution/oublie.py')
-  File.write(oublie, "if __name__ == '__main__':\n    pass\n")
+  # Deux preuves réelles ne s’appelaient pas « verifier ». Le nom est composé : le citer ici suffirait à le brancher.
+  nom = %w[preuve oubliee.py].join('-')
+  File.write(File.join(travail, 'essais/evolution', nom), "if __name__ == '__main__':\n    pass\n")
   FileUtils.cp(fichier, sortie)
-  jouer('ruby essais/moteur/ci.rb verify.yml', env, 'Essais sans appel dans verify.yml : essais/evolution/oublie.py')
-  FileUtils.rm(oublie)
+  jouer('ruby essais/moteur/ci.rb verify.yml', env, "Essais sans appel dans verify.yml : essais/evolution/#{nom}")
 end
 
 puts 'Garde mobile, suivi de version et appel des essais vérifiés.'
