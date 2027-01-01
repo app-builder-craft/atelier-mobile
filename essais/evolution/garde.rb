@@ -92,7 +92,7 @@ Dir.mktmpdir do |travail|
     tester = lambda do |tree, message = nil, truncated: false|
       controler.call(fabrique.call(reel, revision, revision, base, { tree: tree, truncated: truncated }), prefixe, message)
     end
-    tester.call(fichiers + [{ path: prefixe + 'interface/src/main/java/atelier/mobile/interfaceui/Ecran.kt', mode: '100644', type: 'blob', sha: 'ecran' }])
+    tester.call(fichiers + [{ path: prefixe + 'interface/src/main/java/atelier/mobile/interfaceui/FicheProduit.kt', mode: '100644', type: 'blob', sha: 'ecran' }])
     partages = %w[gradle/libs.versions.toml interface/build.gradle.kts interface/gradle.lockfile gradle/verification-metadata.xml]
     tester.call(fichiers.map do |fichier|
       partages.include?(fichier[:path].delete_prefix(prefixe)) ? fichier.merge(sha: 'bibliotheque-ajoutee') : fichier

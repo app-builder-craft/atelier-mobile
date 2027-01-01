@@ -28,13 +28,19 @@ case "$mode" in
         ./verifier --max-workers=2
         cp "$essai/strings_ecrans.xml" interface/src/main/res/values/
         cp "$essai/Natif.kt" "$activite"
-        refuser 'Fiche native.*ActivitePrincipaleParcoursTest.kt' ./verifier --max-workers=2
+        refuser 'composable « Fiche ».*ActivitePrincipaleParcoursTest.kt' ./verifier --max-workers=2
         mkdir -p "$suite"
         cp "$essai/NatifTest.kt" "$suite/"
-        ./verifier --offline --max-workers=2
+        printf '\ndependencies { implementation("androidx.compose.ui:ui-tooling-preview") }\n' >> interface/build.gradle.kts
+        "$atelier/essais/livraison/preparer" "$PWD"
+        sources=$(dirname -- "$activite")
+        cp "$essai/Apercu.kt" "$sources/"
+        ./verifier --max-workers=2
         telephone
         refuser 'SpeakableTextPresentCheck|speakable text' telephone -Pandroid.testInstrumentationRunnerArguments.defaut=sans-nom
         refuser 'TouchTargetSizeCheck|touch target' telephone -Pandroid.testInstrumentationRunnerArguments.defaut=petite
+        cp "$essai/Dialogue.kt" "$sources/"
+        refuser 'composable « Dialogue ».*DialogueParcoursTest.kt' gradle :interface:verifierComposables
         ;;
     a2ui)
         "$atelier/essais/pages/preparer" "$projet"
@@ -44,7 +50,7 @@ case "$mode" in
         ressources=interface/src/main/res/values/strings.xml
         sed '/name="accueil"/d' "$ressources" > "$ressources.tmp"
         mv "$ressources.tmp" "$ressources"
-        refuser 'Contact A2UI.*affichage non attesté' ./verifier --max-workers=2
+        refuser 'composable « Contact » jamais exécuté' ./verifier --max-workers=2
         mkdir -p "$suite"
         cp "$essai/DecriteTest.kt" "$suite/"
         ./verifier --max-workers=2

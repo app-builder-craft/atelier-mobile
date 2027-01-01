@@ -89,28 +89,8 @@ class ParcoursTemoinTest {
 
 ## Vérifier l’interface
 
-Un écran est un contenu racine que l’on ouvre comme une destination, par exemple
-un accueil, une fiche ou le contenu d’une entrée de Navigation 3. Posez sur sa
-racine visible `Modifier.ecran { "Fiche produit" }`, dans les sources principales.
-La déclaration suit l’écran dans le code. Elle fonctionne aussi avec un `when`,
-dans une seule activité, et sur le rendu d’une page A2UI. Une même déclaration
-couvre le point de rendu d’un écran décrit par le service. Programmez dans vos
-parcours les documents et états importants que ce point peut rendre.
-
-`./verifier` utilise JaCoCo d’AGP sur la JVM. Il exige l’exécution du témoin de
-chaque écran déclaré quand sa racine a des limites visibles dans la fenêtre.
-Gardez le nom littéral dans la lambda et une déclaration par ligne. JaCoCo
-retrouve cette lambda dans le code compilé. Le diagnostic indique le nom et
-un emplacement de parcours dans `interface/src/essais/kotlin`.
-Enlevez le parcours livré dans `interface/src/essais-sans-service` quand vous
-remplacez l’accueil provisoire et écrivez le parcours de son remplaçant.
-L’accueil livré est lui-même déclaré et ouvert par son parcours. Lors d’une
-mise à jour de la coque, ajoutez le marqueur et les parcours aux écrans existants.
-
-Références officielles [couverture AGP](https://developer.android.com/studio/test/coverage-report),
-[Navigation 3](https://developer.android.com/guide/navigation/navigation-3/basics) et
-[contrôles AndroidX Compose](https://developer.android.com/reference/kotlin/androidx/compose/ui/test/junit4/accessibility/package-summary).
-
+Chaque morceau d’écran est affiché par un parcours, y compris le contenu racine
+extrait dans une fonction composable nommée et appelée depuis `setContent`.
 
 - `./verifier` relève les opérations dans les classes compilées et les compare aux
   requêtes reçues au transport. Chaque écriture appelée doit avoir une réponse

@@ -42,7 +42,7 @@ class ActivitePrincipale : ComponentActivity() {
 
 @Composable
 private fun Entree(ouvrir: () -> Unit) {
-    Column(Modifier.fillMaxSize().ecran { "Accueil provisoire" }) {
+    Column(Modifier.fillMaxSize()) {
         Text(stringResource(R.string.accueil))
         Button(onClick = ouvrir) { Text(stringResource(R.string.ecrans_ouvrir)) }
     }
@@ -50,8 +50,8 @@ private fun Entree(ouvrir: () -> Unit) {
 
 @Composable
 private fun Fiche() {
-    Column(Modifier.fillMaxSize().ecran { "Fiche native" }) {
-        Text(stringResource(R.string.ecrans_fiche))
+    Column(Modifier.fillMaxSize()) {
+        Entete { Text(stringResource(R.string.ecrans_fiche)) }
         when (defaut) {
             "sans-nom" -> Button(onClick = {}, modifier = Modifier.size(64.dp)) {}
 
@@ -70,4 +70,9 @@ private fun Fiche() {
             }
         }
     }
+}
+
+@Composable
+private inline fun Entete(contenu: @Composable () -> Unit) {
+    contenu()
 }
