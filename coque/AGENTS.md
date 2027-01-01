@@ -18,6 +18,8 @@ L’atelier et le backend évoluent aussi. La commande `mettre-a-jour` de l’at
 
 ### Choisir le rendu d’une page
 
+Le natif Compose est le choix par défaut. Un écran natif nourri par le service change déjà sans nouvelle version : données, textes reçus, ordre, menu, droits, fonction présente que l’on montre ou que l’on cache. Passe à la suite seulement si c’est la **forme** de la page qui doit changer.
+
 1. Photo, position, micro, scanner, mot de passe, enregistrement sans réseau, très longue liste, ou page qui change rarement : écran natif.
 2. La page doit changer sans nouvelle version, et le catalogue officiel A2UI pour Android suffit : page A2UI.
 3. Il manque une interaction ou un dessin : DivKit, avec le besoin écrit. Pas encore disponible dans l'atelier.

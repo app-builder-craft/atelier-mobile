@@ -237,6 +237,18 @@ def clic(app, texte, exact=True):
     app.toucher(cible)
 
 
+def entrer_dans(app, champ):
+    # Une personne écrit quand le clavier est là. ADB, lui, écrit tout de suite :
+    # sur un poste chargé, la première lettre partait pendant l’ouverture du clavier.
+    clic(app, champ, False)
+
+    def pret():
+        saisie = any(n.get("class") == "android.widget.EditText" and n.get("focused") == "true"
+                     for n in app.ecran())
+        return saisie and "mInputShown=true" in app.shell("dumpsys", "input_method", check=False)
+    app.piloter(pret, f"clavier ouvert sur {champ}")
+
+
 def image_ecran(app):
     return subprocess.run(app.commande + app.cible + ["exec-out", "screencap", "-p"],
                           env=app.env, timeout=10, check=True, capture_output=True).stdout
@@ -303,7 +315,7 @@ def jouer(app, etat, apk, dossier):
     clic(app, "Lien refuse")
     voir(app, "Formulaire initial")
     assert "inconnue" not in etat.lecture
-    clic(app, "Nom entier", False)
+    entrer_dans(app, "Nom entier")
     app.shell("input", "text", "Mi")
     voir(app, "Mi")
     app.shell("input", "keyevent", "KEYCODE_BACK")
@@ -332,7 +344,7 @@ def jouer(app, etat, apk, dossier):
     attendre(lambda: not paysage(app), "retour en portrait")
     print("Refus ciblé, brouillon après signal et rotation", flush=True)
 
-    clic(app, "Nom entier", False)
+    entrer_dans(app, "Nom entier")
     app.shell("input", "keyevent", "KEYCODE_MOVE_END")
     app.shell("input", "text", "na")
     voir(app, "Mina")
