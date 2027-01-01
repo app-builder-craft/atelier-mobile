@@ -28,7 +28,9 @@ projet="$travail/coque Android"
 "$essai/preparer" "$projet"
 cd "$projet"
 "$essai/../livraison/preparer" "$PWD"
-./gradlew :verifierFormat :interface:verifierAppels :interface:assembleRelease --no-daemon --console=plain
+# Les essais sur téléphone ont leurs propres bibliothèques : les lire ici les range aussi dans la copie gardée par la CI.
+./gradlew :verifierFormat :interface:verifierAppels :interface:assembleRelease \
+    :interface:checkDebugAndroidTestDuplicateClasses --no-daemon --console=plain
 
 # Jouer uniquement le témoin Compose. La déclaration et le scénario programmés
 # ne prouvent plus aucun envoi lorsque le test qui envoie réellement est écarté.
