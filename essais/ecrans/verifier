@@ -9,7 +9,9 @@ activite=interface/src/main/java/atelier/mobile/interfaceui/ActivitePrincipale.k
 gradle() { ./gradlew --no-daemon --console=plain --max-workers=2 "$@"; }
 telephone() {
     gradle :interface:accessibiliteDebugAndroidTest \
-        "-Pandroid.testoptions.manageddevices.emulator.gpu=${ATELIER_GPU_EMULATEUR:-swiftshader_indirect}" "$@"
+        "-Pandroid.testoptions.manageddevices.emulator.gpu=${ATELIER_GPU_EMULATEUR:-swiftshader_indirect}" "$@" || return
+    local resultat=interface/build/outputs/androidTest-results/managedDevice/debug/accessibilite/test-result.pb
+    test -s "$resultat" || { printf 'L’émulateur n’a produit aucun résultat Android.\n' >&2; return 1; }
 }
 refuser() {
     local diagnostic=$1

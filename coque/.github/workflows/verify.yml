@@ -46,5 +46,7 @@ jobs:
           done
           ./gradlew :interface:accessibiliteDebugAndroidTest --no-daemon --console=plain \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+          resultat=interface/build/outputs/androidTest-results/managedDevice/debug/accessibilite/test-result.pb
+          test -s "$resultat" || { echo 'L’émulateur n’a produit aucun résultat Android.' >&2; exit 1; }
       - name: Contrôler les bibliothèques livrées
         run: ./bibliotheques "$(git rev-parse HEAD^1)"
