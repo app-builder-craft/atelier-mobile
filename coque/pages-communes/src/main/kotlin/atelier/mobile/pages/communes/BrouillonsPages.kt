@@ -5,14 +5,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import atelier.mobile.moteur.Menu
 import atelier.mobile.moteur.Service
+import atelier.mobile.pages.EtatPage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 
-internal class BrouillonPage {
+internal class BrouillonPage(var actions: List<String>) {
     val verrou = Mutex()
+    var page by mutableStateOf<PageLue?>(null)
+    var revision = 0L
+        private set
+    var dernierEnvoi: EtatPage? = null
+    val images = mutableMapOf<String, ByteArray>()
     val valeurs = mutableMapOf<String, Any>()
     var erreurs by mutableStateOf<Map<String, String>>(emptyMap())
 
@@ -25,13 +32,21 @@ internal class BrouillonPage {
         }
     }
 
-    fun effacer() {
-        valeurs.clear()
+    fun invaliderPage() {
+        revision++
+        page = null
+        images.clear()
         erreurs = emptyMap()
+    }
+
+    fun effacer() {
+        invaliderPage()
+        dernierEnvoi = null
+        valeurs.clear()
     }
 }
 
-/** Seule la saisie reste en mémoire pendant une recréation de l’activité. */
+/** Documents et saisies de la session, y compris après une recréation de l’activité. */
 internal class BrouillonsPages : ViewModel() {
     private var source: Service? = null
     private var surveillance: Job? = null
@@ -45,21 +60,33 @@ internal class BrouillonsPages : ViewModel() {
             source = service
             surveillance = viewModelScope.launch {
                 val pages = service.pagesAtelier
-                combine(pages.session, service.session, service.etape) { session, _, _ -> session }
-                    .collect { session ->
-                        brouillons.entries.removeAll { (cle, brouillon) ->
-                            val (id, route) = cle
-                            val retirer = id != session || !pages.permet(route, id)
-                            if (retirer) brouillon.effacer()
-                            retirer
+                combine(pages.session, service.session, service.etape) { id, session, _ ->
+                    id to session?.menu.orEmpty()
+                }.collect { (session, menu) ->
+                    brouillons.entries.removeAll { (cle, brouillon) ->
+                        val (id, route) = cle
+                        val retirer = id != session || !pages.permet(route, id)
+                        val actions = menu.actionsDe(route)
+                        if (retirer) {
+                            brouillon.effacer()
+                        } else if (!actions.containsAll(brouillon.actions)) {
+                            brouillon.invaliderPage()
                         }
+                        brouillon.actions = actions
+                        retirer
                     }
+                }
             }
         }
-        val cle = identite to chemin
-        val cours = brouillons.remove(cle) ?: BrouillonPage()
-        brouillons[cle] = cours
-        if (brouillons.size > 8) brouillons.remove(brouillons.keys.first())?.effacer()
-        return cours
+        return brouillons.getOrPut(identite to chemin) {
+            BrouillonPage(service.session.value?.menu.orEmpty().actionsDe(chemin))
+        }
     }
+}
+
+internal fun List<Menu>.actionsDe(chemin: String): List<String> =
+    premiereEntree(chemin)?.actions.orEmpty()
+
+private fun List<Menu>.premiereEntree(chemin: String): Menu? = firstNotNullOfOrNull {
+    if (it.chemin == chemin) it else it.enfants.premiereEntree(chemin)
 }

@@ -31,10 +31,11 @@ androidComponents.onVariants { variante ->
 
 dependencies {
     implementation(project(":moteur"))
-    implementation(project(":pages-communes"))
+    api(project(":pages-communes"))
     divkit?.let { implementation(it) }
     implementation(platform(libs.compose.bom))
     implementation(libs.a2ui.engine)
+    implementation(libs.serialization.json)
     implementation(libs.compose.material3.a2ui)
     implementation(libs.compose.material3.pages)
     testImplementation(libs.junit)

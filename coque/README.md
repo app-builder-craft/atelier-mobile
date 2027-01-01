@@ -137,10 +137,35 @@ les deux opérations conservent dans `bodies` le tableau A2UI et l’objet
 Enlève `pagesDivkit` pour retirer le lecteur de l’APK.
 
 Donne la priorité à tes écrans natifs. Pour le reste du menu autorisé, appelle
-`service.PageDecrite(chemin, modifier, indisponible = { revenirAuMenu() }, ouvrir = { naviguer(it) })`
+`service.PageDecrite(chemin, modifier, etat = { EtatEcran(it) }, ouvrir = { naviguer(it) })`
 (import `atelier.mobile.pages.PageDecrite`), sous ton `MaterialTheme`. Le navigateur de
 l’application vérifie la destination actuelle et gère le retour. Donne au lecteur l’espace dont
 il a besoin et, si la page ne contient pas de liste, le défilement approprié.
+
+Le contenu Compose obligatoire `etat` reçoit un `EtatPage` (même import que
+`PageDecrite`, par son nom). Utilise un `when` exhaustif pour que Kotlin signale
+tout état ajouté. Le besoin ou le propriétaire choisit les mots et le dessin.
+
+| État | Ce que la personne doit comprendre |
+| --- | --- |
+| `Chargement` | La page est en cours de lecture. Si elle est déjà affichée, une marque discrète suffit. Aucun geste ne part avant la fin de cette relecture. |
+| `Affichee` | Le contenu est affiché. Il peut suffire à lui seul. |
+| `HorsLigne` | Il n’y a pas de connexion. Indique si la page est encore affichée et sa saisie gardée, ou si la page attend sa première lecture. |
+| `Envoi` | Le geste est en cours. |
+| `SansReponse` | L’issue du geste est inconnue. La page est relue avant toute nouvelle tentative. |
+| `Refus` | Affiche la raison reçue. Si `auChamp` est vrai, le lecteur affiche la raison au champ. |
+| `Indisponible` | La page ne peut plus être affichée. Donne le message reçu quand il existe. |
+
+Garde un emplacement d’état accessible dans l’écran. Pour annoncer ses changements,
+utilise par exemple `Modifier.semantics { liveRegion = LiveRegionMode.Polite }`.
+Éprouve la coupure à l’ouverture et pendant un geste, un refus en laissant la
+saisie au champ, et un droit retiré. Vérifie que les états sont annoncés par TalkBack.
+[Propriétés d’accessibilité Compose](https://developer.android.com/develop/ui/compose/accessibility/semantics).
+
+Les pages lues et leur saisie restent en mémoire pendant la session. La réouverture
+hors ligne montre le dernier contenu reçu. Les gestes attendent une lecture réussie.
+Un 403, 404 ou 409 de geste lance une relecture. Le lecteur conserve le refus et la
+saisie des champs encore permis. Un retrait de droit retire le contenu concerné.
 
 Publie une surface Basic v0.9 ou v0.9.1 par réponse. Envoie `createSurface` en premier, puis
 `updateComponents` et, si nécessaire, `updateDataModel` à la racine, dans l’un ou l’autre ordre.

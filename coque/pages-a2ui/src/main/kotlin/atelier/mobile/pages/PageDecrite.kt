@@ -49,9 +49,9 @@ private val lecteurs =
 fun Service.PageDecrite(
     chemin: String,
     modifier: Modifier = Modifier,
-    indisponible: () -> Unit = {},
+    etat: @Composable (EtatPage) -> Unit,
     ouvrir: (String) -> Unit
-) = PagePubliee(lecteurs, chemin, modifier, indisponible, ouvrir)
+) = PagePubliee(lecteurs, chemin, modifier, etat, ouvrir)
 
 internal fun encoder(
     document: Document,

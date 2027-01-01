@@ -29,5 +29,5 @@ dependencies {
     implementation(libs.compose.material3.pages)
     implementation(libs.lifecycle.viewmodel)
     implementation(libs.lifecycle.runtime.compose)
-    api(libs.serialization.json)
+    implementation(libs.serialization.json)
 }

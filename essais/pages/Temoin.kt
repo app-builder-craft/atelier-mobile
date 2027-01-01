@@ -21,11 +21,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import atelier.mobile.android.obtenirService
 import atelier.mobile.moteur.Identifiants
 import atelier.mobile.moteur.Menu
 import atelier.mobile.moteur.Service
+import atelier.mobile.pages.EtatPage
 import atelier.mobile.pages.PageDecrite
 import kotlinx.coroutines.launch
 
@@ -74,7 +78,7 @@ private fun Navigation(service: Service) {
                             "/catalogue" -> Text("Ecran natif")
                             else -> service.PageDecrite(
                                 destination,
-                                indisponible = { pile = arrayListOf() },
+                                etat = { Etat(it) },
                                 ouvrir = ::ouvrir
                             )
                         }
@@ -93,4 +97,28 @@ private fun MenuLanterne(menu: List<Menu>, ouvrir: (String) -> Unit) {
         }
         MenuLanterne(entree.enfants, ouvrir)
     }
+}
+
+@Composable
+private fun Etat(etat: EtatPage) {
+    val texte = when (etat) {
+        is EtatPage.Chargement -> if (etat.pageVisible) "Mise à jour…" else "La page arrive…"
+        EtatPage.Affichee -> ""
+        is EtatPage.HorsLigne -> if (etat.pageVisible) {
+            "Pas de connexion. Ta saisie est gardée."
+        } else {
+            "Pas de connexion. La page ne peut pas encore s’ouvrir."
+        }
+
+        EtatPage.Envoi -> "Envoi en cours…"
+        EtatPage.SansReponse -> "Aucune réponse à ton envoi. Vérifie le résultat avant de réessayer."
+        is EtatPage.Refus -> etat.message ?: if (etat.auChamp) {
+            "Corrige le champ indiqué."
+        } else {
+            "Le service a refusé la demande."
+        }
+
+        is EtatPage.Indisponible -> etat.message ?: "Cette page est indisponible."
+    }
+    Text(texte, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
 }
