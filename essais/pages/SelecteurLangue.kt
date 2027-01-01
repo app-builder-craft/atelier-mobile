@@ -3,6 +3,8 @@ package atelier.mobile.interfaceui
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.AlertDialog
@@ -19,12 +21,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import java.util.Locale
 
 @Composable
-internal fun selecteurLangue() {
-    var ouvert by remember { mutableStateOf(false) }
+internal fun selecteurLangue(ouvertAuDemarrage: Boolean) {
+    var ouvert by remember { mutableStateOf(ouvertAuDemarrage) }
     Button(onClick = { ouvert = true }) { Text("Langue") }
     if (ouvert) {
         val langues = BuildConfig.LANGUES_LIVREES.split(",")
@@ -39,7 +42,7 @@ internal fun selecteurLangue() {
                         val locale = Locale.forLanguageTag(balise)
                         val active = if (balise.isEmpty()) choix == null else selection == balise
                         Row(
-                            Modifier.selectable(active, role = Role.RadioButton) {
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(active, role = Role.RadioButton) {
                                 ouvert = false
                                 AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(balise))
                             },

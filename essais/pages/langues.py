@@ -1,5 +1,6 @@
 """Parcours bilingue de l’APK témoin sur un AVD isolé."""
 from argparse import ArgumentParser
+from hashlib import sha256
 from http.server import ThreadingHTTPServer
 import json
 import os
@@ -45,8 +46,8 @@ class Bilingue(Pages):
             return self.repondre(200, projection, ETag='"fixe"')
 
         if chemin == "/pages/contact" and self.command == "GET":
-            if langue == "en":
-                assert etat.page_anglaise.wait(25), "Lecture anglaise non libérée"
+            if langue == "en" and not etat.page_anglaise.wait(45):
+                return self.repondre(503)
             nom, titre, envoyer = (
                 ("Full name", "Contact form", "Send") if langue == "en"
                 else ("Nom entier", "Formulaire de contact", "Envoyer")
@@ -89,7 +90,10 @@ def preparer(projet):
         <activity""", 1))
     temoin = (essais / "Temoin.kt").read_text().replace(
         "androidx.activity.ComponentActivity", "androidx.appcompat.app.AppCompatActivity",
-    ).replace(": ComponentActivity()", ": AppCompatActivity()")
+    ).replace(": ComponentActivity()", ": AppCompatActivity()").replace(
+        "service?.let { Navigation(it) }",
+        'service?.let { Navigation(it, intent.getBooleanExtra("ouvrirLangues", false)) }',
+    ).replace("fun Navigation(service: Service)", "fun Navigation(service: Service, ouvrirLangues: Boolean)")
     temoin = temoin.replace(
         "import androidx.compose.ui.Modifier",
         "import androidx.compose.ui.res.stringResource\n"
@@ -102,7 +106,7 @@ def preparer(projet):
     val locale = java.util.Locale.forLanguageTag(stringResource(R.string.langue_affichee))""",
     ).replace(
         "            val menu = session?.menu",
-        """            selecteurLangue()
+        """            selecteurLangue(ouvrirLangues)
             Text(stringResource(R.string.accueil))
             val date = java.time.LocalDate.of(2027, 1, 15)
             Text(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", locale).format(date))
@@ -127,16 +131,29 @@ def locale_android(app, balise):
 def choisir(app, langue, selection):
     clic(app, "Langue")
     voir(app, "Langue de l’application")
-    options = [n for n in app.ecran() if n.get("class") == "android.widget.RadioButton"]
-    assert {n.get("text") for n in options} == {"français", "English", "Comme le téléphone"}, options
-    coches = [n.get("text") for n in options if "true" in (n.get("selected"), n.get("checked"))]
-    assert coches == [selection], options
-    clic(app, langue)
+    noeuds = app.ecran()
+    parents = {enfant: parent for parent in noeuds for enfant in parent}
+    radios = [n for n in noeuds if n.get("class") == "android.widget.RadioButton"]
+    options = {}
+    for radio in radios:
+        # Compose peut exposer le rôle comme enfant virtuel de la ligne accessible.
+        if radio.get("checkable") != "true":
+            radio = parents[radio]
+        assert radio.get("checkable") == "true" and radio.get("focusable") == "true", radio.attrib
+        libelle = radio.get("text") or radio.get("content-desc")
+        if not libelle:
+            libelle = " ".join(n.get("text") for n in radio.iter("node") if n.get("text"))
+        options[libelle.strip()] = radio
+    assert set(options) == {"français", "English", "Comme le téléphone"}, [n.attrib for n in options.values()]
+    coches = [libelle for libelle, n in options.items() if "true" in (n.get("selected"), n.get("checked"))]
+    assert coches == [selection], [n.attrib for n in options.values()]
+    app.toucher(options[langue])
 
 
-def ouvrir(app):
-    app.shell("am", "start", "-W", "--activity-reorder-to-front", "-n",
-              f"{PAQUET}/atelier.mobile.interfaceui.ActivitePrincipale", delai=75)
+def ouvrir(app, *options, attendre_demarrage=True):
+    attente = ("-W",) if attendre_demarrage else ()
+    app.shell("am", "start", *attente, "--activity-reorder-to-front", "-n",
+              f"{PAQUET}/atelier.mobile.interfaceui.ActivitePrincipale", *options, delai=75)
 
 
 def jouer(app, etat, apk, preuves, api):
@@ -167,10 +184,9 @@ def jouer(app, etat, apk, preuves, api):
         clic(app, "English")
         clic(app, "United Kingdom")
         locale_android(app, "en-GB")
-        ouvrir(app)
+        ouvrir(app, attendre_demarrage=False)
     else:
         choisir(app, "English", "français")
-    voir(app, "Temporary identity")
     attendre(lambda: ("GET", "/pages/contact", "en", None) in etat.appels, "page anglaise demandée")
     try:
         affiches = {noeud.get("text") for noeud in app.ecran()}
@@ -178,14 +194,19 @@ def jouer(app, etat, apk, preuves, api):
         assert "Formulaire de contact" not in affiches and "Nom trop court" not in affiches
     finally:
         etat.page_anglaise.set()
+    # Si l’AVD a dépassé les quinze secondes du moteur pendant le relevé, le
+    # retour du réseau doit provoquer la même relecture dans la langue choisie.
+    if trouver(app, "Pas de connexion. La page ne peut pas encore s’ouvrir."):
+        app.shell("svc", "wifi", "disable")
+        app.shell("svc", "wifi", "enable")
     voir(app, "Contact form")
     voir(app, saisie)
     clic(app, "Send")
     voir(app, "Name too short")
     (preuves / "anglais.png").write_bytes(image_ecran(app))
-    app.shell("input", "keyevent", "KEYCODE_BACK", delai=35)
-    if trouver(app, "Open contact") is None:
+    if "mInputShown=true" in app.shell("dumpsys", "input_method", check=False):
         app.shell("input", "keyevent", "KEYCODE_BACK", delai=35)
+    app.shell("input", "keyevent", "KEYCODE_BACK", delai=35)
     clic(app, "Open contact")
     voir(app, "Contact form")
     etat.page_anglaise.clear()
@@ -257,6 +278,79 @@ def allemand(app, etat):
     print("Système de-DE, texte affiché et en-tête français", flush=True)
 
 
+def verifier_talkback(app, apk, preuves):
+    paquet = "com.android.talkback"
+    service = paquet + "/com.google.android.marvin.talkback.TalkBackService"
+    app.adb("install", str(apk), delai=60)
+    app.adb("root")
+    app.adb("wait-for-device", delai=35)
+    dossier = f"/data/user_de/0/{paquet}"
+    proprietaire = app.shell("stat", "-c", "%u:%g", dossier)
+    with tempfile.NamedTemporaryFile() as preferences:
+        # L’APK de référence ouvre sinon son écran de nouveautés au premier démarrage.
+        preferences.write(b"""<map>
+    <int name="app_version" value="370044210" />
+    <boolean name="first_time_user" value="false" />
+    <boolean name="has_training_exit" value="true" />
+    <boolean name="has_onboarding_exit" value="true" />
+    <boolean name="pref_update_multi_finger_gestures_shown_key" value="true" />
+    <boolean name="pref_update_talkback91_shown_key" value="true" />
+    <boolean name="pref_tts_overlay" value="true" />
+    <string name="pref_log_level">2</string>
+</map>""")
+        preferences.flush()
+        app.adb("push", preferences.name, "/data/local/tmp/talkback-preferences.xml")
+    app.shell("mkdir", "-p", f"{dossier}/shared_prefs")
+    app.shell("cp", "/data/local/tmp/talkback-preferences.xml", f"{dossier}/shared_prefs/{paquet}_preferences.xml")
+    app.shell("chown", "-R", proprietaire, f"{dossier}/shared_prefs")
+    app.shell("restorecon", "-R", f"{dossier}/shared_prefs")
+    choisir(app, "English", "Comme le téléphone")
+    voir(app, "Temporary identity")
+    clic(app, "Langue")
+    anglais = voir(app, "English")
+    app.shell("settings", "put", "secure", "enabled_accessibility_services", service)
+    app.shell("settings", "put", "secure", "accessibility_enabled", "1")
+    try:
+        attendre(lambda: app.shell("settings", "get", "secure", "touch_exploration_enabled") == "1",
+                 "exploration tactile TalkBack active")
+        # L’activation du lecteur peut fermer une fenêtre déjà ouverte.
+        app.shell("am", "force-stop", PAQUET)
+        ouvrir(app, "--ez", "ouvrirLangues", "true")
+
+        def entendre():
+            app.toucher(anglais)
+            lignes = app.adb("logcat", "-d", "-s", "SpeechControllerImpl:V")
+            return next((ligne for ligne in lignes.splitlines()
+                         if "Speaking" in ligne and "English" in ligne), None)
+
+        annonce = attendre(entendre, "Annonce TalkBack de l’option English", 25)
+        (preuves / "talkback.txt").write_text(annonce + "\n")
+        print(annonce, flush=True)
+    except AssertionError:
+        (preuves / "talkback-services.log").write_text(app.shell("dumpsys", "accessibility"))
+        (preuves / "talkback-tts.log").write_text(app.adb(
+            "logcat", "-d", "-s", "TalkBackService:V", "SpeechControllerImpl:V", "FailoverTextToSpeech:V", "AndroidRuntime:E",
+        ))
+        raise
+    finally:
+        app.shell("settings", "delete", "secure", "enabled_accessibility_services")
+        app.shell("settings", "put", "secure", "accessibility_enabled", "0")
+
+
+def paquet_talkback(choix, travail):
+    if choix != "fdroid":
+        return Path(choix)
+    apk = travail / "talkback.apk"
+    subprocess.run([
+        "curl", "--fail", "--silent", "--show-error", "--location", "--max-time", "60",
+        "https://f-droid.org/repo/com.android.talkback_370044210.apk", "-o", apk,
+    ], check=True, timeout=65)
+    empreinte = "c164970fcfb78af04a972e8b60770b7b998adaf38109c69f662b32e75c10d6d7"
+    if sha256(apk.read_bytes()).hexdigest() != empreinte:
+        raise SystemExit("L’empreinte de l’APK TalkBack ne correspond pas.")
+    return apk
+
+
 def compiler(projet, port):
     essais = Path(__file__).resolve().parent
     subprocess.run([essais / "preparer", projet, "--langues", "en"], check=True, timeout=180)
@@ -264,6 +358,7 @@ def compiler(projet, port):
     subprocess.run([essais.parent / "livraison/preparer", projet], check=True, timeout=180)
     subprocess.run([
         "./gradlew", "--no-daemon", "--console=plain", "--max-workers=2", ":interface:assembleDebug",
+        ":interface:verifierFrontiereDebug",
         f"-PadresseLocale.lanterne=http://127.0.0.1:{port}",
     ], cwd=projet, check=True, timeout=300)
     return projet / "interface/build/outputs/apk/debug/interface-debug.apk"
@@ -275,6 +370,7 @@ def main():
     cli.add_argument("--api", choices=["30", "36"], required=True)
     cli.add_argument("--diagnostics", type=Path, required=True)
     cli.add_argument("--apk", type=Path)
+    cli.add_argument("--talkback", nargs="?", const="fdroid", help="Contrôler l’annonce avec TalkBack ou un APK fourni.")
     cli.add_argument("--port", type=int, default=0)
     args = cli.parse_args()
     if args.apk and not args.port:
@@ -296,14 +392,21 @@ def main():
         try:
             with tempfile.TemporaryDirectory(prefix="langues-avd-") as dossier:
                 travail = Path(dossier)
+                talkback = paquet_talkback(args.talkback, travail) if args.talkback else None
                 apk = args.apk or compiler(travail / "application", etat.port)
                 print(f"APK prêt après {time.monotonic()-debut:.1f} s", flush=True)
+                os.environ.update(ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk))
                 with demarrer(travail / "avd", sdk, image, None, args.diagnostics) as app:
                     route = f"tcp:{etat.port}"
                     app.adb("reverse", route, route)
                     try:
                         jouer(app, etat, apk, args.diagnostics, int(args.api))
                         allemand(app, etat)
+                        if talkback:
+                            verifier_talkback(app, talkback, args.diagnostics)
+                    except Exception:
+                        print("Derniers appels :", etat.appels[-18:], flush=True)
+                        raise
                     finally:
                         app.adb("reverse", "--remove", route, check=False)
         finally:

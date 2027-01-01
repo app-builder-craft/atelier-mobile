@@ -22,7 +22,7 @@ L’atelier et le backend évoluent aussi. La commande `mettre-a-jour` de l’at
 - Parcours `BuildConfig.LANGUES_LIVREES.split(",")`. Pour chaque balise, utilise `val locale = Locale.forLanguageTag(balise)` puis `locale.getDisplayName(locale)`.
 - Lis `AppCompatDelegate.getApplicationLocales()[0]?.toLanguageTag()`. Retrouve la langue livrée avec `Locale.lookupTag(Locale.LanguageRange.parse(choix), langues)` si le choix existe.
 - Sur le fil principal, appelle `AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(balise))`. Passe `""` pour « comme le téléphone ».
-- Utilise `selectableGroup()` et `selectable(active, role = Role.RadioButton)` sur les lignes. Indique la langue du texte par `TextStyle(localeList = LocaleList(balise))` et vérifie le libellé et l’état sélectionné avec TalkBack.
+- Utilise `selectableGroup()` et `selectable(active, role = Role.RadioButton)` sur des lignes d’au moins 48 dp. Indique la langue du texte par `TextStyle(localeList = LocaleList(balise))` et vérifie le libellé et l’état sélectionné avec TalkBack.
 
 ### Choisir le rendu d’une page
 
