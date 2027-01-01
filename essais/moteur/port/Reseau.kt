@@ -2,7 +2,7 @@ package atelier.mobile.moteur
 
 import android.content.ContentResolver
 import android.content.Context
-import android.content.Curseur
+import android.database.Cursor
 import android.net.Uri
 import atelier.mobile.android.lireFichier
 import atelier.mobile.android.transportHttp
@@ -68,7 +68,7 @@ suspend fun fichierActif(): Boolean {
     var ouvertures = 0
     val contenu = Context(object : ContentResolver() {
         override fun getType(uri: Uri): String? = null
-        override fun query(uri: Uri, colonnes: Array<String>, selection: String?, arguments: Array<String>?, tri: String?): Curseur? {
+        override fun query(uri: Uri, colonnes: Array<String>, selection: String?, arguments: Array<String>?, tri: String?): Cursor? {
             check(colonnes.contentEquals(arrayOf("_display_name")))
             return null
         }

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $# -lt 1 || ! -x $1/actualiser-atelier ]]; then
+    printf 'Usage : %s <application versionnée> [options Gradle]\n' "$0" >&2
+    exit 2
+fi
+atelier=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+application=$(cd -- "$1" && pwd -P)
+shift
+travail=$(mktemp -d)
+trap 'rm -rf -- "$travail"' EXIT
+trap 'exit 1' HUP INT TERM
+mkdir "$travail/app"
+(
+    cd "$application"
+    tar --exclude=.git --exclude=.gradle --exclude=.kotlin --exclude=build -cf - .
+) | tar -C "$travail/app" -xf -
+version=0.0.0-essai.1
+"$atelier/publication/construire" "$version" "$travail/ivy" "$@"
+export ATELIER_DEPOT="file://$travail/ivy"
+"$travail/app/actualiser-atelier" "$version" "$@"
+"$travail/app/verifier" "$@"

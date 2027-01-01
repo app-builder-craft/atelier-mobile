@@ -36,7 +36,7 @@ def certificats(travail):
 
 def preparer(travail, ca, port_tls):
     projet = travail / "coque"
-    lancer(ATELIER / "creer.sh", "Moteur Android témoin", PAQUET, projet)
+    lancer(ATELIER / "creer.sh", "Moteur Android témoin", PAQUET, projet, delai=300)
     sources = projet / "interface/src/main" / INTERFACE_UI
     (sources / "ActivitePrincipale.kt").unlink()
     shutil.copy(ESSAI / "Temoin.kt", sources / "ActiviteRaccord.kt")
@@ -44,7 +44,13 @@ def preparer(travail, ca, port_tls):
     manifeste.write_text(manifeste.read_text().replace(
         ".ActivitePrincipale", ".ActiviteRaccord",
     ))
-    shutil.copy(ESSAI / "Sondes.kt", projet / "moteur-android/src/service/kotlin/atelier/mobile/android/")
+    sondes = projet / "moteur-android/sondes"
+    sondes.mkdir()
+    shutil.copy(ESSAI / "Sondes.kt", sondes)
+    with (projet / "moteur-android/build.gradle.kts").open("a") as script:
+        script.write(
+            '\nandroidComponents.onVariants { it.sources.kotlin?.addStaticSourceDirectory("sondes") }\n'
+        )
     port = ESSAI.parent / "moteur/port"
     contrat = json.loads((port / "contrats/port.json").read_text())
     contrat["services"][0]["base_urls"][0]["url"] = f"https://127.0.0.1:{port_tls}/"
@@ -81,6 +87,7 @@ def preparer(travail, ca, port_tls):
         '<base-config cleartextTrafficPermitted="false"><trust-anchors>'
         '<certificates src="@raw/temoin_ca" /></trust-anchors></base-config>',
     ))
+    lancer(ATELIER / "essais/livraison/preparer", projet, delai=300)
     return projet, session
 
 

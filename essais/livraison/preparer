@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+application=$1
+shift
+: "${ATELIER_DEPOT:?Indiquez le dépôt Ivy construit par publication/construire.}"
+if [[ ${MOTEUR_HORS_LIGNE:-0} == 1 || ${M3B_HORS_LIGNE:-0} == 1 ]]; then
+    set -- --offline "$@"
+fi
+"$application/actualiser-atelier" "" --max-workers=2 "$@"

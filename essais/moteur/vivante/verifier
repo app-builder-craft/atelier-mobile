@@ -7,6 +7,8 @@ trap 'rm -rf -- "$travail"' EXIT
 trap 'exit 1' HUP INT TERM
 "$essai/preparer" "$travail/coque" avec-etapes
 cd -- "$travail/coque"
+"$essai/../../livraison/preparer" "$PWD"
+cp -R "$essai/../../../publication/socle/src/service" moteur/src/
 
 compiler() {
     local options=()
@@ -27,10 +29,7 @@ for signature in Menu SessionActive; do
     grep -F "atelier.mobile.moteur.$signature#<init>" "$travail/echec.log" ||
         { cat "$travail/echec.log" >&2; exit 1; }
 done
-sed -i.bak '/#<init>/d' interface/frontiere-service.signatures
-compiler :interface:verifierFrontiereDebug
 rm interface/src/main/java/atelier/mobile/interfaceui/ProjectionFabriquee.java
-mv interface/frontiere-service.signatures.bak interface/frontiere-service.signatures
 
 cp moteur/contrats/studio.json "$travail/contrat.json"
 for couple in 'signal|signal_operation_id inconnu' '304|304 sans corps' 'statut|HTTP 200 doit être le seul succès' 'en-tete|sans arguments publics' 'sujet|projection de refresh incompatible avec le sujet' 'modele|collision des modèles' \

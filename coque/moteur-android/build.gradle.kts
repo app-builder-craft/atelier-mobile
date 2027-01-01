@@ -1,4 +1,4 @@
-import com.android.build.api.variant.BuildConfigField
+import atelier.fabrication.ProduireRaccord
 import java.net.URI
 
 plugins {
@@ -6,12 +6,16 @@ plugins {
 }
 
 val contrats = rootProject.fileTree("moteur/contrats") { include("*.json") }.files
+val avecPages = providers.gradleProperty("pagesA2ui").isPresent
+val divkit = providers.gradleProperty("pagesDivkit").orNull == "true"
+val groupe = "io.github.app-builder-craft"
+val versionAtelier = libs.versions.atelier.get()
 val adressesLocales = providers.gradlePropertiesPrefixedBy("adresseLocale.").get()
     .mapKeys { (cle, _) -> cle.removePrefix("adresseLocale.") }
 require(adressesLocales.keys.all { nom -> contrats.any { it.nameWithoutExtension == nom } }) {
     "adresseLocale : contrat inconnu"
 }
-val adresses = adressesLocales.map { (nom, adresse) ->
+val adressesValidees = adressesLocales.mapValues { (nom, adresse) ->
     val uri = URI(adresse)
     require(
         uri.scheme == "http" && uri.host == "127.0.0.1" &&
@@ -23,11 +27,11 @@ val adresses = adressesLocales.map { (nom, adresse) ->
     ) {
         "adresseLocale.$nom : HTTP local (127.0.0.1), port et chemin canonique"
     }
-    "$nom=${uri.toASCIIString().trimEnd('/')}"
+    uri.toASCIIString().trimEnd('/')
 }
 
 android {
-    namespace = "atelier.mobile.android"
+    namespace = "atelier.mobile.android.client"
     compileSdk {
         version = release(libs.versions.compileSdk.get().toInt()) {
             minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
@@ -37,36 +41,36 @@ android {
     defaultConfig {
         minSdk = libs.versions.minSdk.get().toInt()
     }
-    buildFeatures {
-        buildConfig = contrats.isNotEmpty()
-    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
 }
 
+androidComponents.finalizeDsl {
+    it.sourceSets.configureEach {
+        java.setSrcDirs(emptyList<String>())
+        kotlin.setSrcDirs(emptyList<String>())
+    }
+}
+
 androidComponents.onVariants { variante ->
     if (contrats.isNotEmpty()) {
-        variante.sources.kotlin?.addStaticSourceDirectory("src/service/kotlin")
-        variante.sources.manifests.addStaticManifestFile("src/service/AndroidManifest.xml")
-        requireNotNull(variante.buildConfigFields).put(
-            "PAGES_A2UI",
-            BuildConfigField("boolean", (findProject(":pages-a2ui") != null).toString(), null)
-        )
-        val locales = if (variante.buildType == "debug") adresses.joinToString(" ") else ""
-        requireNotNull(variante.buildConfigFields).put(
-            "ADRESSES_LOCALES",
-            BuildConfigField("String", "\"$locales\"", null)
-        )
+        val suffixe = variante.name.replaceFirstChar { it.uppercaseChar() }
+        val pont = tasks.register<ProduireRaccord>("fabriquerRaccord$suffixe") {
+            this.pages.set(avecPages)
+            this.adresses.set(if (variante.buildType == "debug") adressesValidees else emptyMap())
+            sortie.set(layout.buildDirectory.dir("generated/raccord/${variante.name}"))
+        }
+        variante.sources.kotlin?.addGeneratedSourceDirectory(pont, ProduireRaccord::sortie)
     }
 }
 
 dependencies {
     api(project(":moteur"))
-    findProject(":pages-a2ui")?.let { api(it) }
-    if (contrats.isNotEmpty()) {
-        implementation(libs.ktor.okhttp)
-        implementation(libs.lifecycle.process)
+    if (contrats.isNotEmpty()) api("$groupe:android:$versionAtelier")
+    if (avecPages) {
+        val lecteur = if (divkit) "pages-divkit" else "pages-a2ui"
+        api("$groupe:$lecteur:$versionAtelier")
     }
 }

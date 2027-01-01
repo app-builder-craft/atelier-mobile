@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+version=$(sed -n 's/^atelier = "\([^"]*\)"$/\1/p' coque/gradle/libs.versions.toml)
+[[ $version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
+    { echo 'Donnez un numéro X.Y.Z à atelier dans coque/gradle/libs.versions.toml.' >&2; exit 1; }
+
+tag="refs/tags/v$version"
+if git show-ref --verify --quiet "$tag" &&
+    ! git diff --quiet "$tag^{commit}" HEAD -- publication/ coque/gradle/libs.versions.toml; then
+    echo "L’étiquette v$version existe avec un autre contenu. Donnez un nouveau numéro dans coque/gradle/libs.versions.toml." >&2
+    exit 1
+fi
+printf '%s\n' "$version"

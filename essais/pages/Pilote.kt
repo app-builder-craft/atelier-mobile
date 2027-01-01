@@ -29,6 +29,31 @@ class PilotePages {
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
 
     @Test(timeout = 20_000)
+    fun typeDePageInsensibleALaCasse() = runBlocking {
+        val moteur = MockEngine { requete ->
+            if (requete.url.encodedPath == "/api/connexion") {
+                respond(donnees, headers = json)
+            } else {
+                respond(
+                    ByteReadChannel(doc),
+                    headers = headersOf(HttpHeaders.ContentType, "Application/A2UI+JSON; charset=UTF-8")
+                )
+            }
+        }
+        val service = Service.creer(moteur)
+        try {
+            assertTrue(service.entrer(Identifiants("Mina", "fictif")) is ResultatAppel.Succes)
+            val pages = service.pagesAtelier
+            val page = pages.lire("/atelier/contact", requireNotNull(pages.session.value))
+            assertTrue(page is ResultatAppel.Succes)
+            assertEquals(MEDIA_PAGE, (page as ResultatAppel.Succes).valeur.media)
+        } finally {
+            service.fermerTransport()
+            moteur.close()
+        }
+    }
+
+    @Test(timeout = 20_000)
     fun lectureEtGesteBornesAuContrat() = runBlocking {
         val recus = mutableListOf<HttpRequestData>()
         var corps = doc

@@ -13,7 +13,7 @@ atelier="$travail/Atelier témoin"
 racine="$travail/Projet commun"
 app="$racine/Appli Android"
 sortie="$travail/sortie"
-mkdir -p "$atelier/coque/moteur" "$atelier/coque/interface" "$racine/Web" "$racine/Backend"
+mkdir -p "$atelier/coque/gradle" "$atelier/coque/moteur" "$atelier/coque/interface" "$racine/Web" "$racine/Backend"
 git -C "$atelier" init -qb main
 git -C "$racine" init -qb main
 git_app() { git -C "$racine" "$@"; }
@@ -44,6 +44,7 @@ cp "$atelier_reel/mettre-a-jour" "$atelier_reel/proprietaires" "$atelier/"
 printf 'à renommer\n' > "$atelier/coque/moteur/ancien"
 printf 'à supprimer\n' > "$atelier/coque/moteur/supprime"
 printf 'mode=origine\n\nversion=1\n' > "$atelier/coque/interface/build.gradle.kts"
+printf 'atelier = "1.0.0"\n' > "$atelier/coque/gradle/libs.versions.toml"
 commiter "$atelier" 'Version origine'
 origine=$(git -C "$atelier" rev-parse HEAD)
 mkdir "$travail/sans-git"
@@ -88,6 +89,7 @@ mkdir "$atelier/coque/pages-a2ui"
 printf 'lecteur facultatif\n' > "$atelier/coque/pages-a2ui/build.gradle.kts"
 printf 'material=1.5\n' > "$atelier/coque/interface/gradle-pages-a2ui.lockfile"
 printf 'mode=origine\n\nversion=2\n' > "$atelier/coque/interface/build.gradle.kts"
+printf 'atelier = "1.1.0"\n' > "$atelier/coque/gradle/libs.versions.toml"
 commiter "$atelier" 'Évolution de la coque'
 cible=$(git -C "$atelier" rev-parse HEAD)
 
@@ -165,6 +167,7 @@ fi
 identique "$depart"
 
 lancer --appliquer
+grep -Fq './actualiser-atelier' "$sortie"
 test "$cible" = "$(cat "$app/.atelier-revision")"
 test "$depart" = "$(git_app rev-parse HEAD^)"
 grep -Fxq 'mode=application' "$app/interface/build.gradle.kts"

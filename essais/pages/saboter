@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Retire une borne à la fois dans une copie et exige le test rouge correspondant."""
 from pathlib import Path
+import os
 import re
 import subprocess
 import sys
@@ -8,18 +9,19 @@ import tempfile
 from xml.etree import ElementTree
 
 ESSAI = Path(__file__).resolve().parent
-LECTEUR = Path("pages-a2ui/src")
+PUBLICATION = ESSAI.parents[1] / "publication"
+LECTEUR = PUBLICATION / "pages/a2ui/src"
 PAQUET = Path("kotlin/atelier/mobile/pages")
 
 # Chaque source modifiée est compilée dans un paquet distinct. Un échec de compilation
 # ou une sélection vide de tests ne vaut jamais une borne éprouvée.
 MUTATIONS = [
-    ("ProfondeurJson", "profondeurJsonAvantParseur", ("require(profondeur <= 24)", "Unit")),
+    ("ProfondeurJson", "profondeurJsonAvantParseur", ("require(profondeur <= 24)", "")),
     ("Profondeur", "profondeurDuGraphe", ("profondeur <= 16 && ", "")),
-    ("Budget", "compteLesVuesDuGabarit", ("++vues <= 128 && ", "")),
+    ("Budget", "compteLesVuesDuGabarit", ("++vues <= 128 && ", ""), ("    var vues = 0\n", "")),
     ("List", "refuseListeImbriqueeEtCleLazyEnDouble",
-     ('require(composant.type != "List" || profondeur == 1)', "Unit")),
-    ("CleLazy", "refuseListeImbriqueeEtCleLazyEnDouble", ("require(fixes.distinct().size == fixes.size)", "Unit")),
+     ('require(composant.type != "List" || profondeur == 1)', "")),
+    ("CleLazy", "refuseListeImbriqueeEtCleLazyEnDouble", ("require(fixes.distinct().size == fixes.size)", "")),
 ]
 
 
@@ -41,8 +43,9 @@ TRANSPORT = [
 def verifier(projet, module, tache, attendus, options=()):
     arguments = [partie for classe, test in sorted(attendus)
                  for partie in ("--tests", f"{classe}.{test}")]
+    hors_ligne = ("--offline",) if os.getenv("MOTEUR_HORS_LIGNE") == "1" else ()
     retour = subprocess.run([
-        "./gradlew", f":{module}:{tache}", "--no-daemon", "--console=plain", *options, *arguments
+        "./gradlew", f":{module}:{tache}", "--no-daemon", "--console=plain", *hors_ligne, *options, *arguments
     ], cwd=projet, timeout=480)
     rapports = projet / module / "build/test-results" / tache
     executes, rouges = set(), set()
@@ -67,15 +70,17 @@ def transport(projet):
                    cwd=projet, timeout=240, check=True)
     moteur = projet / "moteur"
     with (moteur / "build.gradle.kts").open("a") as fichier:
+        fichier.write((ESSAI.parent / "moteur/amis.gradle.kts").read_text())
         fichier.write("\ndependencies { testImplementation(libs.ktor.mock) }\n")
-    racines = ["src/main/kotlin", "src/service/kotlin", "src/pages/kotlin", "build/generated/moteur"]
-    sources = {f.name: f.read_text() for racine in racines for f in (moteur / racine).rglob("*.kt")}
+    racines = [PUBLICATION / "socle/src", moteur / "build/generated/moteur"]
+    sources = {f.name: f.read_text() for racine in racines for f in racine.rglob("*.kt")
+               if "test" not in f.parts}
     sources["Pilote.kt"] = (ESSAI / "Pilote.kt").read_text()
     attendus = set()
     for nom, fichier, ancien, mutant, test in TRANSPORT:
         paquet = f"atelier.mobile.moteur.sabotage{nom}"
         dossier = moteur / "src/test/kotlin" / f"sabotage{nom}"
-        dossier.mkdir()
+        dossier.mkdir(parents=True)
         for cle, texte in sources.items():
             if cle == fichier:
                 assert ancien in texte, nom
@@ -86,9 +91,9 @@ def transport(projet):
 
 
 DIVKIT = [
-    ("Carte", "carteTropGrosse", "require(octets.size <= 16 * 1024)", "Unit"),
+    ("Carte", "carteTropGrosse", "require(octets.size <= 16 * 1024)", ""),
     ("Texte", "texteInvalide", "throwOnInvalidSequence = true", "throwOnInvalidSequence = false"),
-    ("Profondeur", "carteTropProfonde", "JsonReader(texte.reader()).use { bornerJson(it) }", "Unit"),
+    ("Profondeur", "carteTropProfonde", "JsonReader(texte.reader()).use { bornerJson(it) }", ""),
     ("Blocs", "tropDeBlocs", "require(++blocs <= 128)", "Unit"),
     ("Parseur", "composantIncomplet", "ParsingErrorLogger { erreur -> throw erreur }", "ParsingErrorLogger { }"),
     ("Image", "imageHorsService", "if (png.matches(url)) hote.image(url)?.let { decoderPng(it) } else null",
@@ -102,30 +107,33 @@ DIVKIT = [
 
 
 def divkit(projet):
-    module = projet / "pages-divkit/src"
+    module = PUBLICATION / "pages/divkit/src"
     base = "atelier.mobile.pages.divkit"
     paquet = Path("kotlin/atelier/mobile/pages/divkit")
     code = (module / "main" / paquet / "Divkit.kt").read_text()
-    tests = (module / "test" / paquet / "DivkitTest.kt").read_text()
+    tests = (ESSAI / "DivkitTest.kt").read_text()
     attendus = set()
     for nom, test, ancien, mutant in DIVKIT:
         assert code.count(ancien) == 1, nom
         variante = f"{base}.sabotage{nom}"
-        dossier = module / "test" / paquet / f"sabotage{nom}"
+        dossier = projet / "interface/src/testDebug/kotlin" / f"sabotage{nom}"
         dossier.mkdir()
         (dossier / "Divkit.kt").write_text(code.replace(ancien, mutant).replace(base, variante))
         (dossier / "DivkitTest.kt").write_text(tests.replace(base, variante))
         attendus.add((f"{variante}.DivkitTest", test))
-    verifier(projet, "pages-divkit", "testDebugUnitTest", attendus, ("-PpagesDivkit=true",))
+    verifier(projet, "interface", "testDebugUnitTest", attendus, ("-PpagesDivkit=true",))
 
 
 def main():
     with tempfile.TemporaryDirectory(prefix="pages-mutations-") as temporaire:
         projet = Path(temporaire) / "projet"
-        subprocess.run([ESSAI / "preparer", projet], check=True, timeout=30)
-        main = (projet / LECTEUR / "main" / PAQUET / "Document.kt").read_text()
-        tests = (projet / LECTEUR / "test" / PAQUET / "DocumentTest.kt").read_text()
-        borne = projet / "pages-communes/src/main/kotlin/atelier/mobile/pages/communes/JsonBorne.kt"
+        subprocess.run([ESSAI / "preparer", projet], check=True, timeout=300)
+        subprocess.run([ESSAI.parent / "livraison/preparer", projet], check=True, timeout=300)
+        with (projet / "interface/build.gradle.kts").open("a") as fichier:
+            fichier.write((ESSAI / "lecteurs.gradle.kts").read_text())
+        main = (LECTEUR / "main" / PAQUET / "Document.kt").read_text()
+        tests = (LECTEUR / "test" / PAQUET / "DocumentTest.kt").read_text()
+        borne = PUBLICATION / "pages/communes/src/main/kotlin/atelier/mobile/pages/communes/JsonBorne.kt"
         code_borne = borne.read_text().split("// Le parseur", 1)[1]
         attendus = set()
         for nom, test, *remplacements in MUTATIONS:
@@ -137,8 +145,8 @@ def main():
                 assert source.count(ancien) == 1, nom
                 source = source.replace(ancien, mutant)
             paquet = f"atelier.mobile.pages.sabotage{nom}"
-            dossier = projet / LECTEUR / "test" / PAQUET / f"sabotage{nom}"
-            dossier.mkdir()
+            dossier = projet / "interface/src/testDebug/kotlin" / f"sabotage{nom}"
+            dossier.mkdir(parents=True)
             source = re.sub(r"=\s*SurfaceDistante\(this, hote, modifier\)", "= Unit", source)
             (dossier / "Document.kt").write_text(
                 source.replace("package atelier.mobile.pages", f"package {paquet}")
@@ -147,7 +155,7 @@ def main():
                 tests.replace("package atelier.mobile.pages", f"package {paquet}")
             )
             attendus.add((f"{paquet}.DocumentTest", test))
-        verifier(projet, "pages-a2ui", "testDebugUnitTest", attendus)
+        verifier(projet, "interface", "testDebugUnitTest", attendus)
         transport(projet)
 
 

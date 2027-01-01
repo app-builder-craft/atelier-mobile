@@ -30,7 +30,10 @@ exiger_propre() {
     [[ ! $etat =~ (^|$'\n')[a-zS]\  ]] ||
         refuser 'Rétablissez les chemins masqués dans l’index Git (assume-unchanged ou skip-worktree).'
     etat=$(git_app status --porcelain --untracked-files=all --ignore-submodules=none)
-    [[ -z $etat ]] || refuser "Application avec du travail en cours. Commitez-le ou mettez-le de côté."
+    if [[ -n $etat ]]; then
+        printf '%s\n' "$etat" >&2
+        refuser "Application avec du travail en cours. Commitez-le ou mettez-le de côté."
+    fi
 }
 exiger_propre
 
@@ -162,4 +165,13 @@ if ! git_app -c merge.renames=false -c rerere.enabled=false cherry-pick --strate
         printf '%s\n' 'Mise à jour en cours dans Git. Résolvez les conflits, puis git add et git cherry-pick --continue, ou lancez git cherry-pick --abort.' >&2
     fi
     exit 1
+fi
+
+# Comparer les numéros de l’application avant et après la fusion.
+catalogue="${prefixe}gradle/libs.versions.toml"
+version_atelier() {
+    git_app show "$1:$catalogue" 2>/dev/null | sed -n 's/^atelier = "\([^"]*\)"$/\1/p' || true
+}
+if [[ $(version_atelier "$debut") != "$(version_atelier HEAD)" ]]; then
+    printf 'La version de l’atelier a changé. Lancez ./actualiser-atelier dans l’application.\n'
 fi

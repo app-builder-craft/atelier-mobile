@@ -577,7 +577,8 @@ def main():
         apk = args.apk
         if apk is None:
             projet = travail / "application"
-            subprocess.run([ESSAI / "preparer", projet], check=True, timeout=30)
+            subprocess.run([ESSAI / "preparer", projet], check=True, timeout=300)
+            subprocess.run([ESSAI.parent / "livraison/preparer", projet], check=True, timeout=300)
             cible = projet / "interface/src/main/java/atelier/mobile/interfaceui/ActivitePrincipale.kt"
             shutil.copy(ESSAI / "Temoin.kt", cible)
             subprocess.run([

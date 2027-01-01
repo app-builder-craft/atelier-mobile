@@ -3,7 +3,7 @@ plugins {
     alias(libs.plugins.android.library) apply false
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.compose) apply false
-    id("atelier.fabrication-moteur") apply false
+    alias(libs.plugins.atelier.fabrication) apply false
 }
 
 val ktlint = configurations.create("ktlint") {
@@ -27,8 +27,4 @@ tasks.register<JavaExec>("formater") {
     classpath = ktlint
     mainClass = "com.pinterest.ktlint.Main"
     args("--format", "**/*.kt", "**/*.kts", "!**/.gradle/**", "!**/build/**")
-}
-
-tasks.register("verifierPages") {
-    if (findProject(":pages-a2ui") != null) dependsOn(":pages-a2ui:testDebugUnitTest")
 }

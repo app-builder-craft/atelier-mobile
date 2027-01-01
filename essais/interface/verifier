@@ -27,11 +27,10 @@ done <<< "$liens"
 projet="$travail/coque Android"
 "$essai/preparer" "$projet"
 cd "$projet"
-./gradlew :interface:dependencies --write-locks --no-daemon --console=plain > "$travail/dependances.log" 2>&1 || {
-    tail -80 "$travail/dependances.log" >&2
-    exit 1
-}
-./gradlew :verifierFormat :interface:verifierAppels :interface:assembleRelease --no-daemon --console=plain
+"$essai/../livraison/preparer" "$PWD"
+# Les essais sur téléphone ont leurs propres bibliothèques : les lire ici les range aussi dans la copie gardée par la CI.
+./gradlew :verifierFormat :interface:verifierAppels :interface:assembleRelease \
+    :interface:checkDebugAndroidTestDuplicateClasses --no-daemon --console=plain
 
 # Jouer uniquement le témoin Compose. La déclaration et le scénario programmés
 # ne prouvent plus aucun envoi lorsque le test qui envoie réellement est écarté.

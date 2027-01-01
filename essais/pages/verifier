@@ -5,28 +5,33 @@ travail=$(mktemp -d)
 trap 'rm -rf -- "$travail"' EXIT
 "$essai/preparer" "$travail/projet"
 cd "$travail/projet"
+publication="$essai/../../publication"
+mkdir -p moteur/src/test/kotlin interface/src/testDebug/kotlin interface/src/testDebug/resources
 cp "$essai/Pilote.kt" moteur/src/test/kotlin/
 cp "$essai/FauxPagesTest.kt" interface/src/essais-jvm/kotlin/atelier/mobile/essai/
-cp "$essai/StudioTest.kt" pages-a2ui/src/test/kotlin/atelier/mobile/pages/
-mkdir -p pages-a2ui/src/test/resources
-cp "$essai"/studio-*-2026-12-31.json pages-a2ui/src/test/resources/
+cp "$essai/StudioTest.kt" "$publication/pages/a2ui/src/test/kotlin/atelier/mobile/pages/"*.kt \
+    interface/src/testDebug/kotlin/
+cp "$essai"/studio-*-2026-12-31.json interface/src/testDebug/resources/
+cat "$essai/lecteurs.gradle.kts" >> interface/build.gradle.kts
+cat "$essai/../moteur/amis.gradle.kts" >> moteur/build.gradle.kts
 cat >> moteur/build.gradle.kts <<'GRADLE'
 
 dependencies {
     testImplementation(libs.ktor.mock)
 }
-
-tasks.test {
-    testLogging { events("passed", "failed", "skipped") }
-}
 GRADLE
-./gradlew :pages-a2ui:testDebugUnitTest :moteur:test :interface:testDebugUnitTest \
-    :interface:verifierFrontiere --no-daemon --console=plain
+"$essai/../livraison/preparer" "$PWD"
+gradle() {
+    if [[ ${MOTEUR_HORS_LIGNE:-0} == 1 ]]; then set -- --offline "$@"; fi
+    ./gradlew --no-daemon --console=plain --max-workers=2 "$@"
+}
+
+gradle :moteur:test :interface:testDebugUnitTest :interface:verifierFrontiere
 
 for rapport in \
-    pages-a2ui/build/test-results/testDebugUnitTest/TEST-atelier.mobile.pages.DocumentTest.xml \
-    pages-a2ui/build/test-results/testDebugUnitTest/TEST-atelier.mobile.pages.StudioTest.xml \
-    pages-a2ui/build/test-results/testDebugUnitTest/TEST-atelier.mobile.pages.ActionTest.xml \
+    interface/build/test-results/testDebugUnitTest/TEST-atelier.mobile.pages.DocumentTest.xml \
+    interface/build/test-results/testDebugUnitTest/TEST-atelier.mobile.pages.StudioTest.xml \
+    interface/build/test-results/testDebugUnitTest/TEST-atelier.mobile.pages.ActionTest.xml \
     moteur/build/test-results/test/TEST-atelier.mobile.moteur.PilotePages.xml \
     interface/build/test-results/testDebugUnitTest/TEST-atelier.mobile.essai.FauxPagesTest.xml; do
     grep -m 1 -F '<testsuite ' "$rapport"
@@ -41,7 +46,7 @@ import atelier.mobile.moteur.Service
 fun contourner(service: Service) = service.pagesAtelier
 KOTLIN
 journal="$travail/frontiere.log"
-if ./gradlew :interface:verifierFrontiereDebug --no-daemon --console=plain >"$journal" 2>&1; then
+if gradle :interface:verifierFrontiereDebug >"$journal" 2>&1; then
     printf 'Le pont brut des pages est accessible depuis l’interface.\n' >&2
     exit 1
 fi
@@ -50,6 +55,8 @@ if ! grep -F 'atelier.mobile.moteur.Service#getPagesAtelier()' "$journal"; then
     exit 1
 fi
 rm "$source"
+# Le faux du contrat A2UI seul a déjà été exercé. Le contrat double change ses types.
+rm interface/src/essais-jvm/kotlin/atelier/mobile/essai/FauxPagesTest.kt
 
 contrat=moteur/contrats/lanterne.json
 jq '(.operations[] | select(.id == "lire-page") | .responses[] | select(.status == 200)) |=
@@ -57,7 +64,7 @@ jq '(.operations[] | select(.id == "lire-page") | .responses[] | select(.status 
     "$contrat" > "$contrat.tmp"
 mv "$contrat.tmp" "$contrat"
 journal="$travail/plusieurs-medias.log"
-if ./gradlew :moteur:fabriquerMoteur --no-daemon --console=plain >"$journal" 2>&1; then
+if gradle :moteur:fabriquerMoteur >"$journal" 2>&1; then
     printf 'Une carte DivKit sous forme de tableau a été acceptée.\n' >&2
     exit 1
 fi
@@ -75,11 +82,8 @@ jq '
       }] | del(.body))
 ' "$contrat" > "$contrat.tmp"
 mv "$contrat.tmp" "$contrat"
-dossier=pages-divkit/src/test/kotlin/atelier/mobile/pages/divkit
-mkdir -p "$dossier"
+dossier=interface/src/testDebug/kotlin
 cp "$essai/DivkitTest.kt" "$dossier/"
-cat "$essai/divkit.gradle.kts" >> pages-divkit/build.gradle.kts
-
 apk=interface/build/outputs/apk/debug/interface-debug.apk
 dex="$travail/dex.txt"
 symboles() {
@@ -87,14 +91,18 @@ symboles() {
 }
 divkit='Lcom/yandex/div/'
 coil='Lcoil3/'
-./gradlew -PpagesDivkit=true :interface:assembleDebug :pages-divkit:testDebugUnitTest --no-daemon --console=plain
+"$essai/../livraison/preparer" "$PWD" -PpagesDivkit=true
+gradle -PpagesDivkit=true :interface:assembleDebug :interface:testDebugUnitTest --tests '*.DivkitTest'
 grep -F 'setOf("application/a2ui+json", "application/json")' moteur/build/generated/moteur/Service.kt
 symboles
 grep -Fq "$divkit" "$dex"
 grep -Fq "$coil" "$dex"
 "$essai/saboter" --divkit "$PWD"
+rm "$dossier/DivkitTest.kt"
+rm -rf "$dossier"/sabotage*
 
-./gradlew :interface:assembleDebug --no-daemon --console=plain
+"$essai/../livraison/preparer" "$PWD"
+gradle :interface:assembleDebug
 if grep -F 'setOf("application/a2ui+json", "application/json")' moteur/build/generated/moteur/Service.kt; then
     printf 'Un téléphone sans DivKit annonce DivKit.\n' >&2
     exit 1

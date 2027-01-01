@@ -48,6 +48,7 @@ if [[ ${2:-} == avec-etapes ]]; then
     mv moteur/session.tmp moteur/session.json
     cp "$essai/RelectureTest.kt" moteur/src/test/kotlin/
 fi
+cat "$essai/../amis.gradle.kts" >> moteur/build.gradle.kts
 cat >> moteur/build.gradle.kts <<'GRADLE'
 
 dependencies {
