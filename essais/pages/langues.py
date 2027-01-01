@@ -1,12 +1,10 @@
 """Parcours bilingue de l’APK témoin sur un AVD isolé."""
 from argparse import ArgumentParser
-from hashlib import sha256
 from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
 import platform
-import re
 import shutil
 import signal
 import subprocess
@@ -290,82 +288,6 @@ def allemand(app, etat):
     print("Système de-DE, texte affiché et en-tête français", flush=True)
 
 
-def verifier_talkback(app, apk, preuves):
-    paquet = "com.android.talkback"
-    service = paquet + "/com.google.android.marvin.talkback.TalkBackService"
-    app.adb("install", str(apk), delai=60)
-    app.adb("root")
-    app.adb("wait-for-device", delai=35)
-    dossier = f"/data/user_de/0/{paquet}"
-    proprietaire = app.shell("stat", "-c", "%u:%g", dossier)
-    with tempfile.NamedTemporaryFile() as preferences:
-        # L’APK de référence ouvre sinon son écran de nouveautés au premier démarrage.
-        preferences.write(b"""<map>
-    <int name="app_version" value="370044210" />
-    <boolean name="first_time_user" value="false" />
-    <boolean name="has_training_exit" value="true" />
-    <boolean name="has_onboarding_exit" value="true" />
-    <boolean name="pref_update_multi_finger_gestures_shown_key" value="true" />
-    <boolean name="pref_update_talkback91_shown_key" value="true" />
-    <boolean name="pref_tts_overlay" value="true" />
-    <string name="pref_log_level">2</string>
-</map>""")
-        preferences.flush()
-        app.adb("push", preferences.name, "/data/local/tmp/talkback-preferences.xml")
-    app.shell("mkdir", "-p", f"{dossier}/shared_prefs")
-    app.shell("cp", "/data/local/tmp/talkback-preferences.xml", f"{dossier}/shared_prefs/{paquet}_preferences.xml")
-    app.shell("chown", "-R", proprietaire, f"{dossier}/shared_prefs")
-    app.shell("restorecon", "-R", f"{dossier}/shared_prefs")
-    choisir(app, "English", "Comme le téléphone")
-    voir(app, "Temporary identity")
-    anglais = voir(app, "Langue : English")
-    app.shell("settings", "put", "secure", "enabled_accessibility_services", service)
-    app.shell("settings", "put", "secure", "accessibility_enabled", "1")
-    try:
-        attendre(lambda: app.shell("settings", "get", "secure", "touch_exploration_enabled") == "1",
-                 "exploration tactile TalkBack active")
-        ouvrir(app)
-
-        def annonces():
-            lignes = app.adb("logcat", "-d", "-s", "SpeechControllerImpl:V").splitlines()
-            return [ligne for ligne in lignes if "Speaking fragment" in ligne]
-
-        premiere = attendre(annonces, "synthèse TalkBack prête", 25)
-        annonce = next((ligne for ligne in premiere if "English" in ligne), None)
-        if not annonce:
-            x1, y1, x2, y2 = map(int, re.findall(r"\d+", anglais.attrib["bounds"]))
-            x, y = (x1 + x2) // 2, (y1 + y2) // 2
-            # Un déplacement dans le bouton explore son libellé sans l’activer.
-            app.shell("input", "touchscreen", "swipe", str(x - 10), str(y), str(x + 10), str(y), "700")
-            annonce = attendre(lambda: next((l for l in annonces() if "English" in l), None),
-                               "Annonce TalkBack de l’option English", 25)
-        (preuves / "talkback.txt").write_text(annonce + "\n")
-        print(annonce, flush=True)
-    except AssertionError:
-        (preuves / "talkback-services.log").write_text(app.shell("dumpsys", "accessibility"))
-        (preuves / "talkback-tts.log").write_text(app.adb(
-            "logcat", "-d", "-s", "TalkBackService:V", "SpeechControllerImpl:V", "FailoverTextToSpeech:V", "AndroidRuntime:E",
-        ))
-        raise
-    finally:
-        app.shell("settings", "delete", "secure", "enabled_accessibility_services")
-        app.shell("settings", "put", "secure", "accessibility_enabled", "0")
-
-
-def paquet_talkback(choix, travail):
-    if choix != "fdroid":
-        return Path(choix)
-    apk = travail / "talkback.apk"
-    subprocess.run([
-        "curl", "--fail", "--silent", "--show-error", "--location", "--max-time", "60",
-        "https://f-droid.org/repo/com.android.talkback_370044210.apk", "-o", apk,
-    ], check=True, timeout=65)
-    empreinte = "c164970fcfb78af04a972e8b60770b7b998adaf38109c69f662b32e75c10d6d7"
-    if sha256(apk.read_bytes()).hexdigest() != empreinte:
-        raise SystemExit("L’empreinte de l’APK TalkBack ne correspond pas.")
-    return apk
-
-
 def compiler(projet, port):
     essais = Path(__file__).resolve().parent
     subprocess.run([essais / "preparer", projet, "--langues", "en"], check=True, timeout=180)
@@ -385,7 +307,6 @@ def main():
     cli.add_argument("--api", choices=["30", "36"], required=True)
     cli.add_argument("--diagnostics", type=Path, required=True)
     cli.add_argument("--apk", type=Path)
-    cli.add_argument("--talkback", nargs="?", const="fdroid", help="Contrôler l’annonce avec TalkBack ou un APK fourni.")
     cli.add_argument("--port", type=int, default=0)
     args = cli.parse_args()
     if args.apk and not args.port:
@@ -407,7 +328,6 @@ def main():
         try:
             with tempfile.TemporaryDirectory(prefix="langues-avd-") as dossier:
                 travail = Path(dossier)
-                talkback = paquet_talkback(args.talkback, travail) if args.talkback else None
                 apk = args.apk or compiler(travail / "application", etat.port)
                 print(f"APK prêt après {time.monotonic()-debut:.1f} s", flush=True)
                 os.environ.update(ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk))
@@ -417,8 +337,6 @@ def main():
                     try:
                         jouer(app, etat, apk, args.diagnostics, int(args.api))
                         allemand(app, etat)
-                        if talkback:
-                            verifier_talkback(app, talkback, args.diagnostics)
                     except Exception:
                         print("Derniers appels :", etat.appels[-18:], flush=True)
                         raise

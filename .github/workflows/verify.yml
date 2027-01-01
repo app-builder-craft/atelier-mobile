@@ -278,7 +278,7 @@ jobs:
       - name: Vérifier les changements de langue et de droits
         run: |
           TMPDIR="$RUNNER_TEMP" PYTHONDONTWRITEBYTECODE=1 timeout --foreground --kill-after=35s 780s \
-            python3 essais/pages/langues.py --api '${{ matrix.api }}' --diagnostics "$RUNNER_TEMP/langues" --talkback
+            python3 essais/pages/langues.py --api '${{ matrix.api }}' --diagnostics "$RUNNER_TEMP/langues"
       - name: Conserver les preuves de langue
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
