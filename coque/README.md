@@ -1,10 +1,29 @@
 # Coque Android
 
-Ouvrez ce dossier dans Android Studio. Le module `interface` porte l’application.
+Lancez `./actualiser-atelier` lors de la première création, puis ouvrez ce dossier dans Android Studio. Le module `interface` porte l’application.
 Lancez `./verifier` avec le JDK 21, la plateforme Android 37.2 et les outils
 37.0.0. Vous obtenez les résultats du format, de Lint, des essais JVM et de
 la frontière, puis l’APK release non signé sous `interface/build/outputs/apk/`.
 Pour corriger le format, lancez `./gradlew formater --no-daemon`.
+
+## Faire évoluer le moteur
+
+Lisez `atelier` dans `gradle/libs.versions.toml`. Dans cette
+[livraison de l’atelier](https://github.com/app-builder-craft/atelier-mobile/releases),
+ouvrez les JAR `*-sources.jar` et le client de votre application dans
+`moteur/build/generated/moteur/`. Comparez leurs empreintes à `SHA256SUMS`.
+Si vous trouvez un défaut, indiquez à l’atelier le numéro exact, le contrat
+minimal anonymisé, la commande pour reproduire, le résultat attendu et le
+résultat observé. Faites adopter la correction dans une nouvelle version.
+
+Lisez les notes entre les deux tags, puis lancez `./actualiser-atelier X.Y.Z`.
+La commande affiche l’écart du verrou et ramène le catalogue, le verrou et les
+empreintes à leur état précédent si la résolution échoue. Relisez et
+commitez ces trois fichiers avec le même tag dans le workflow GitHub.
+Après une modification des dépendances ou des réglages de pages, relancez
+`./actualiser-atelier` pour votre configuration. Les empreintes existantes
+sont réutilisées à numéro égal. Avec un cache complet,
+`./verifier --offline` reconstruit pendant une panne du dépôt.
 
 ## Suivre un service
 
@@ -89,7 +108,7 @@ bibliothèques qui partagent une version se mettent à jour ensemble.
 Si une bibliothèque exige un SDK de compilation plus récent, Gradle indique la version minimale dans le diagnostic de métadonnées AAR.
 
 Après une mise à jour qui touche le classpath de l’interface, régénérez le
-verrou si nécessaire avec `./gradlew :interface:dependencies --write-locks --no-daemon`,
+verrou avec `./actualiser-atelier`,
 puis lancez `./verifier` et ajoutez le verrou mis à jour au même changement.
 
 | Pour dessiner ou tester | Page officielle | Index de la rubrique |
@@ -110,8 +129,11 @@ PR d’essai pour que GitHub enregistre le contrôle. Une personne qui administr
 le dépôt ouvre ensuite **Settings → Branches**, ajoute une règle de
 protection pour la branche cible (par exemple `main`), exige les demandes de
 fusion et active **Require status checks to pass before merging**. Elle
-sélectionne `verify` de GitHub Actions et enregistre la règle. Gardez ce nom
-unique parmi les tâches du dépôt.
+sélectionne le contrôle du workflow `Vérifier l’application` et enregistre
+la règle. Activez aussi **Require review from Code Owners** et adaptez
+`.github/CODEOWNERS` au responsable du dépôt. Les protections de la branche
+et la revue des fichiers de construction empêchent une PR de remplacer son
+propre contrôle.
 
 Si le contrôle doit s’imposer aussi aux administrateurs, activez **Do not
 allow bypassing the above settings**. Vérifiez la règle avec une PR qui fait
@@ -134,7 +156,8 @@ Régénère le verrou facultatif avec `./gradlew :interface:dependencies --write
 Si le service publie aussi DivKit, ajoute `pagesDivkit=true` et vérifie que
 les deux opérations conservent dans `bodies` le tableau A2UI et l’objet
 `application/json` (DivKit). Le même appel `PageDecrite` affiche le format livré.
-Enlève `pagesDivkit` pour retirer le lecteur de l’APK.
+Enlève `pagesDivkit` pour retirer ce lecteur de l’APK. Relance `./actualiser-atelier` après un changement de réglage.
+Pour retirer aussi A2UI avec un contrat qui propose deux formats de page, utilise un contrat sans ces opérations.
 
 Donne la priorité à tes écrans natifs. Pour le reste du menu autorisé, appelle
 `service.PageDecrite(chemin, modifier, etat = { EtatEcran(it) }, ouvrir = { naviguer(it) })`
@@ -214,10 +237,8 @@ le tableau HTTP et écrit le message réseau. [Cycle de vie du ViewModel](https:
 1. Consulte les notes d’AndroidX et la version A2UI prise en charge. Mets à jour
    `material3A2ui` dans `gradle/libs.versions.toml` pour le moteur et le rendu
    Material. Vérifie aussi la version Material 3 requise par le nouvel alpha.
-2. Avec une coque avec pages, régénère `interface/gradle-pages-a2ui.lockfile`
-   avec `./gradlew :interface:dependencies --write-locks --no-daemon`.
-   Le verrou par défaut `interface/gradle.lockfile` reste celui de la coque sans pages.
-   Compare les APK sans réglage avant et après.
+2. Construis une livraison locale de l’atelier et essaie une application avec
+   `./essayer-atelier`. Compare les APK sans réglage avant et après.
 3. Rejoue `essais/pages/verifier`, `essais/pages/telephone.py` et le catalogue
    sur appareil. Le test du contexte nullable et le bouton dans un gabarit
    permettent de retirer les adaptations alpha03 quand AndroidX transmet les

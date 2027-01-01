@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+repo=app-builder-craft/atelier-mobile
+if [[ $# != 1 ]]; then
+    echo "Usage : $0 <slug de l’équipe dont le titulaire est l’unique membre>" >&2
+    exit 2
+fi
+api() { gh api -H "X-GitHub-Api-Version: 2026-03-10" "$@"; }
+route="repos/$repo"
+equipe=$(api "orgs/${repo%/*}/teams/$1" --jq .id)
+membres=$(api "orgs/${repo%/*}/teams/$1/members" --paginate --jq '.[].login')
+[[ $membres == ismaelkouda ]] || { echo 'L’équipe doit contenir uniquement ismaelkouda.' >&2; exit 1; }
+
+actions='{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}'
+branche=$(jq -n '{
+    name:"Atelier - main", target:"branch", enforcement:"active",
+    conditions:{ref_name:{include:["refs/heads/main"],exclude:[]}},
+    rules:[
+        {type:"deletion"},{type:"non_fast_forward"},
+        {type:"pull_request",parameters:{required_approving_review_count:0,
+            require_code_owner_review:true,dismiss_stale_reviews_on_push:true,
+            require_last_push_approval:false,required_review_thread_resolution:true,
+            allowed_merge_methods:["merge","squash","rebase"]}},
+        {type:"required_status_checks",parameters:{strict_required_status_checks_policy:true,
+            required_status_checks:[{context:"verify"}]}}
+    ]
+}')
+etiquettes=$(jq -n --argjson id "$equipe" '{
+    name:"Atelier - versions",target:"tag",enforcement:"active",
+    bypass_actors:[{actor_id:$id,actor_type:"Team",bypass_mode:"always"}],
+    conditions:{ref_name:{include:["refs/tags/v*"],exclude:[]}},
+    rules:[{type:"creation"},{type:"update"},{type:"deletion"}]
+}')
+
+regle_id() {
+    api "$route/rulesets?includes_parents=false" --paginate |
+        jq -sr --arg nom "$1" '[.[][]|select(.name==$nom)|.id] | if length > 1 then error("règles en double") else .[] end'
+}
+lire() {
+    local immutabilite
+    if immutabilite=$(api "$route/immutable-releases" 2>&1); then
+        printf '%s\n' "$immutabilite"
+    elif [[ $immutabilite == *'(HTTP 404)'* ]]; then
+        echo 'Immutabilité désactivée.'
+    else
+        printf '%s\n' "$immutabilite" >&2
+        return 1
+    fi
+    api "$route/actions/permissions"
+    api "$route/actions/permissions/workflow"
+    gh variable list --repo "$repo" --json name,value \
+        --jq '.[] | select(.name=="ATELIER_RELEASES_IMMUABLES")'
+    for nom in 'Atelier - main' 'Atelier - versions'; do
+        id=$(regle_id "$nom")
+        if [[ -n $id ]]; then api "$route/rulesets/$id"; else printf '%s : absente\n' "$nom"; fi
+    done
+}
+appliquer() {
+    local contenu=$1 nom id
+    nom=$(jq -r .name <<< "$contenu")
+    id=$(regle_id "$nom")
+    if [[ -n $id ]]; then
+        api -X PUT "$route/rulesets/$id" --input - <<< "$contenu"
+    else
+        api -X POST "$route/rulesets" --input - <<< "$contenu"
+    fi
+}
+
+echo 'État actuel'
+lire
+echo 'Plan de réglage des versions immuables, d’Actions et des règles Git'
+printf '%s\n' "$actions" "$branche" "$etiquettes"
+api -X PUT "$route/immutable-releases"
+api "$route/immutable-releases" --jq '.enabled' | grep -Fx true
+gh variable set ATELIER_RELEASES_IMMUABLES --repo "$repo" --body true
+if [[ $(api "$route/actions/permissions" --jq .enabled) != true ]]; then
+    api -X PUT "$route/actions/permissions" -F enabled=true
+fi
+api -X PUT "$route/actions/permissions/workflow" --input - <<< "$actions"
+appliquer "$branche"
+appliquer "$etiquettes"
+echo 'État relu'
+lire

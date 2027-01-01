@@ -14,8 +14,9 @@ my $series = "src/service/kotlin/atelier/mobile/moteur/Series.kt";
 my $connexion = "src/service/kotlin/atelier/mobile/moteur/Connexion.kt";
 my $types = "src/service/kotlin/atelier/mobile/moteur/ResultatAppel.kt";
 my $conservation = "src/service/kotlin/atelier/mobile/moteur/Conservation.kt";
-my $transport = "src/test/kotlin/banc/Transport.kt";
-my $contenus = "src/test/kotlin/banc/Contenus.kt";
+my $android = "$atelier/../../publication/android/src/main/kotlin/atelier/mobile/android";
+my $transport = "$android/Transport.kt";
+my $contenus = "$android/Contenus.kt";
 my %sources = map { $_ => lire($_) } (
     $serviceKt,
     glob("build/generated/moteur/*/*.kt"),

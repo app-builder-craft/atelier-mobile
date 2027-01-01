@@ -1,4 +1,5 @@
 [versions]
+atelier = "0.1.0"
 agp = "9.5.3"
 kotlin = "2.5.0"
 compileSdk = "37"
@@ -23,6 +24,7 @@ ktor = "3.6.3"
 coroutines = "1.11.0"
 
 [plugins]
+atelier-fabrication = { id = "io.github.app-builder-craft.fabrication", version.ref = "atelier" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
@@ -58,7 +60,6 @@ junit = { module = "junit:junit", version.ref = "junit" }
 ktlint = { module = "com.pinterest.ktlint:ktlint-cli", version.ref = "ktlint" }
 forbidden-apis = { module = "de.thetaphi:forbiddenapis", version.ref = "forbiddenApis" }
 lint-api = { module = "com.android.tools.lint:lint-api", version.ref = "lint" }
-lint-regles = { module = "atelier:regles-lint", version = "1" }
 ktor-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 ktor-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }

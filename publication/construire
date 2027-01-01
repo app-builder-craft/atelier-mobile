@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $# -lt 2 || ! $1 =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-essai\.[1-9][0-9]*)?$ ]]; then
+    printf 'Usage : %s X.Y.Z[-essai.N] <dépôt neuf ou existant> [options Gradle]\n' "$0" >&2
+    exit 2
+fi
+atelier=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+version=$1
+mkdir -p -- "$2"
+depot=$(cd -- "$2" && pwd -P)
+shift 2
+[[ ! -e $depot/v$version ]] || { echo "Livraison v$version déjà présente." >&2; exit 1; }
+travail=$(mktemp -d "$depot/.livraison.XXXXXX")
+trap 'rm -rf -- "$travail"' EXIT
+"$atelier/coque/gradlew" -p "$atelier/publication" --no-daemon --console=plain \
+    "-PatelierVersion=$version" "-PatelierPieces=$travail/pieces" \
+    publish :fabrication:generateDescriptorFileForMarqueurPublication "$@"
+python3 "$atelier/publication/livraison.py" "$version" "$travail/pieces" \
+    "$atelier/publication/fabrication/build/publications/marqueur/ivy.xml" "$travail/v$version"
+# mv -n laisse la première livraison en place lors de deux tentatives concurrentes.
+mv -n "$travail/v$version" "$depot/"
+[[ ! -d $travail/v$version ]] || { echo "Livraison v$version déjà présente." >&2; exit 1; }

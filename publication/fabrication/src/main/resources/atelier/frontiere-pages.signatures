@@ -1,0 +1,11 @@
+# L’interface utilise exclusivement Service.PageDecrite.
+atelier.mobile.moteur.Service#getPagesAtelier()
+atelier.mobile.moteur.PagesAtelier
+androidx.a2ui.**
+androidx.compose.material3.a2ui.**
+atelier.mobile.moteur.ReponsePage
+atelier.mobile.pages.communes.**
+atelier.mobile.pages.divkit.**
+com.yandex.div.**
+coil3.**
+atelier.mobile.moteur.SourcePages#getPagesAtelier()

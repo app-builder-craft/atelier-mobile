@@ -1,0 +1,27 @@
+name: Vérifier l’application
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Préparer le SDK du runner
+        run: |
+          outils="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$outils" --sdk_root="$ANDROID_HOME" --channel=0 \
+            --install 'platforms;android-37.2' 'build-tools;37.0.0'
+      - run: ./verifier

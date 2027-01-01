@@ -27,10 +27,7 @@ done <<< "$liens"
 projet="$travail/coque Android"
 "$essai/preparer" "$projet"
 cd "$projet"
-./gradlew :interface:dependencies --write-locks --no-daemon --console=plain > "$travail/dependances.log" 2>&1 || {
-    tail -80 "$travail/dependances.log" >&2
-    exit 1
-}
+"$essai/../livraison/preparer" "$PWD"
 ./gradlew :verifierFormat :interface:verifierAppels :interface:assembleRelease --no-daemon --console=plain
 
 # Jouer uniquement le témoin Compose. La déclaration et le scénario programmés

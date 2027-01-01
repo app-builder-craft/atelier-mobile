@@ -10,23 +10,6 @@ trap 'exit 1' HUP INT TERM
 ruby "$essais/ci.rb" "$atelier/.github/workflows/verify.yml"
 
 compiler() {
-    local etat
-    local limite=$((SECONDS + 60))
-    while :; do
-        etat=0
-        pgrep -f '[G]radleWrapperMain|[g]radle-wrapper.jar|[G]radleDaemon' >/dev/null || etat=$?
-        case "$etat" in
-            0)
-                if (( SECONDS >= limite )); then
-                    printf 'Gradle est encore occupé après 60 secondes.\n' >&2
-                    return 1
-                fi
-                sleep 2
-                ;;
-            1) break ;;
-            *) printf 'Impossible de contrôler les processus Gradle.\n' >&2; return "$etat" ;;
-        esac
-    done
     local options=()
     if [[ $1 != --no-build-cache ]]; then options+=(--build-cache); fi
     if [[ ${MOTEUR_HORS_LIGNE:-0} == 1 ]]; then options+=(--offline); fi
@@ -49,13 +32,20 @@ preparer() {
     cp -R "$essais/$service/contrats" moteur/
     cp "$essais/$service/session.json" moteur/
     mkdir -p moteur/src/test/kotlin/banc
+    cp -R "$atelier/publication/socle/src/service" moteur/src/
+    "$essais/../livraison/preparer" "$PWD"
     cp "$essais/Assertions.kt" "$essais/$service/"*.kt moteur/src/test/kotlin/banc/
+    if [[ $service == verger ]]; then
+        cp "$atelier/publication/socle/src/test/kotlin/atelier/mobile/moteur/StockageMoteurTest.kt" \
+            moteur/src/test/kotlin/
+    fi
     if [[ $service != verger ]]; then
         cp "$essais/Banc.kt" moteur/src/test/kotlin/banc/
     fi
+    cat "$essais/amis.gradle.kts" >> moteur/build.gradle.kts
     if [[ $service == port ]]; then
-        cp "$essais/android/"*.kt "$atelier/coque/moteur-android/src/service/kotlin/atelier/mobile/android/"{Contenus,Transport}.kt moteur/src/test/kotlin/banc/
-        printf '\ndependencies { testImplementation(libs.ktor.okhttp) }\n' >> moteur/build.gradle.kts
+        cp "$essais/android/"*.kt moteur/src/test/kotlin/banc/
+        cat "$essais/raccord.gradle.kts" >> moteur/build.gradle.kts
     fi
     cat >> moteur/build.gradle.kts <<'GRADLE'
 

@@ -7,6 +7,7 @@ travail=$(mktemp -d "${TMPDIR:-/tmp}/frontiere.XXXXXX")
 trap 'rm -rf -- "$travail"' EXIT
 
 "$atelier/creer.sh" 'Coque de frontière' example.frontiere.mobile "$travail/coque"
+"$atelier/essais/livraison/preparer" "$travail/coque"
 cd -- "$travail/coque"
 sources=interface/src/main/java/atelier/mobile/interfaceui
 journal="$travail/frontiere.log"

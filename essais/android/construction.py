@@ -44,7 +44,13 @@ def preparer(travail, ca, port_tls):
     manifeste.write_text(manifeste.read_text().replace(
         ".ActivitePrincipale", ".ActiviteRaccord",
     ))
-    shutil.copy(ESSAI / "Sondes.kt", projet / "moteur-android/src/service/kotlin/atelier/mobile/android/")
+    sondes = projet / "moteur-android/sondes"
+    sondes.mkdir()
+    shutil.copy(ESSAI / "Sondes.kt", sondes)
+    with (projet / "moteur-android/build.gradle.kts").open("a") as script:
+        script.write(
+            '\nandroidComponents.onVariants { it.sources.kotlin?.addStaticSourceDirectory("sondes") }\n'
+        )
     port = ESSAI.parent / "moteur/port"
     contrat = json.loads((port / "contrats/port.json").read_text())
     contrat["services"][0]["base_urls"][0]["url"] = f"https://127.0.0.1:{port_tls}/"
@@ -117,6 +123,9 @@ def compiler(travail, projet, session, port_http, sdk, avec_temoin_interface=Fal
         arguments.append("--offline")
     with journal.open("w") as log:
         try:
+            if not (projet / "gradle/verification-metadata.xml").exists():
+                lancer(ATELIER / "essais/livraison/preparer", projet, stdout=log, stderr=log,
+                       delai=300)
             lancer(projet / "gradlew", "--no-daemon", "--max-workers=2", "--console=plain",
                    "-Pkotlin.compiler.execution.strategy=in-process", "--build-cache",
                    f"-PadresseLocale.port=http://127.0.0.1:{port_http}", *arguments,

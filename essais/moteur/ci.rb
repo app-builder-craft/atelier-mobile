@@ -5,9 +5,15 @@ jobs = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true).fetch('jobs')
 verify = jobs.fetch('verify')
 obligatoires = jobs.keys - ['verify']
 raise 'Tâches attendues' unless (%w[coque moteur android dessiner] - obligatoires).empty?
-raise 'Tâches parallèles attendues' unless obligatoires.all? { |nom| !jobs.fetch(nom).key?('needs') }
-duree_essais = obligatoires.map { |nom| jobs.fetch(nom).fetch('timeout-minutes') }.max
-raise 'Vingt minutes pour les essais et verify' if duree_essais + verify.fetch('timeout-minutes') > 20
+consommateurs = obligatoires - %w[publication evolution]
+raise 'Dépôt Ivy obligatoire' unless consommateurs.all? do |nom|
+  jobs.fetch(nom).fetch('needs') == 'publication'
+end
+duree_essais = consommateurs.map { |nom| jobs.fetch(nom).fetch('timeout-minutes') }.max
+duree_publication = jobs.fetch('publication').fetch('timeout-minutes')
+if duree_publication + duree_essais + verify.fetch('timeout-minutes') > 30
+  raise 'Trente minutes pour la construction des pièces, les essais et verify'
+end
 raise 'Tâche verify obligatoire' unless verify.fetch('name') == 'verify' &&
   verify.fetch('needs').sort == obligatoires.sort && verify.fetch('if') == '${{ always() }}'
 etape = verify.fetch('steps').last
@@ -57,10 +63,14 @@ Dir.mktmpdir do |repertoire|
       exit "$STATUT"
     BASH
     File.chmod(0o755, 'essais/android/verifier')
-    controle = "timeout() { shift 3; \"$@\"; }\n" + essai.fetch('run')
+    controle = <<~BASH + essai.fetch('run')
+      date() { printf '%s\\n' "$HORLOGE_TEMOIN"; }
+      timeout() { shift 3; "$@"; }
+    BASH
     environnement = {
       'RUNNER_TEMP' => repertoire,
-      'FIN_PARCOURS_ANDROID' => (Time.now.to_i + 60).to_s,
+      'HORLOGE_TEMOIN' => '2000000000',
+      'FIN_PARCOURS_ANDROID' => '2000000060',
       'TEMOIN' => 'presente',
     }
     %w[0 1].each do |statut|

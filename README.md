@@ -29,25 +29,32 @@ et une vérification du type avant de rendre un `Fichier`.
 
 ## À jour dans l’atelier et dans chaque application
 
-Depuis `coque/` ou une application créée, `./versions` indique les mises à jour
-stables. Les informations de version restent en dehors de `./verifier`.
-Dans l’interface, Kotlin traite les avertissements en erreurs. Si une API
-dépréciée reste indispensable, utilisez un `@Suppress("DEPRECATION")` au plus
-près de l’appel avec un commentaire qui explique sa nécessité.
+La coque déclare la version de l’atelier dans `gradle/libs.versions.toml`.
+Gradle lit les pièces publiques de GitHub Releases en Ivy, avec un verrou
+strict et des empreintes SHA-256 pour les pièces de l’atelier.
+Après `./creer.sh`, lancez `./actualiser-atelier` dans l’application,
+puis `./verifier`. Utilisez un numéro déjà publié. Pour essayer les sources
+courantes de l’atelier dans une copie jetable d’une application migrée :
 
-Dependabot examine la coque et les workflows de l’atelier chaque semaine.
-Chaque application reçoit son propre réglage. GitHub sait lire le catalogue
-Gradle standard, renouveler les quatre fichiers du wrapper et mettre à jour
-`gradle.lockfile`. L’analyse suit les chemins littéraux d’`includeBuild`, et
-cherche les catalogues à la racine du projet analysé. Les deux constructions
-incluses de la coque lisent donc le même catalogue `gradle/libs.versions.toml`.
-[Écosystèmes pris en charge](https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories),
-[collecte des fichiers Gradle](https://github.com/dependabot/dependabot-core/blob/main/gradle/lib/dependabot/gradle/file_fetcher.rb).
+```bash
+./essayer-atelier /chemin/application
+```
 
-Vérifiez la PR avec `./verifier`. Si le verrou de l’interface est incomplet,
-régénérez-le avec `./gradlew :interface:dependencies --write-locks --no-daemon`
-depuis la coque ou l’application et ajoutez le résultat à la PR. Ce rattrapage
-couvre aussi le [cas signalé d’un catalogue dans un sous-répertoire](https://github.com/dependabot/dependabot-core/issues/15309).
+L’atelier livre le socle JVM, le raccord Android et un lecteur de pages parmi
+deux, selon les réglages. Les sources accompagnent les binaires. Le plugin et
+le JAR de règles Lint partagent le même numéro. Les contrats et le client fabriqué
+restent propres à l’application. Le socle et le client JVM compilent avec les
+API Java 11, et Android 11 est le minimum. Les API Gradle d’Android servent
+à raccorder le plugin aux variantes et à leurs classes. Elles restent sur le
+poste de construction.
+
+Dependabot Gradle suit le catalogue standard et les dépendances dont il sait
+interroger le dépôt. Les pièces Ivy à plat ne donnent pas d’index de versions
+à Dependabot Gradle. Dans la coque, Dependabot GitHub Actions peut repérer le
+nouveau tag par la référence au workflow réutilisable de l’atelier. Dans cette
+PR, alignez le catalogue avec le tag via `./actualiser-atelier X.Y.Z`,
+relisez le verrou et les empreintes, puis lancez `./verifier`.
+[Écosystèmes pris en charge](https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories).
 
 Chaque application reçoit le niveau d’essai dans
 `interface/src/essais-jvm/resources/robolectric.properties` et le SDK
@@ -69,7 +76,12 @@ propre. Résolvez un conflit avec `git cherry-pick --continue` après
 
 Pour une ancienne application, identifiez le commit exact de sa coque et
 commitez son SHA dans `.atelier-revision` à la racine de l’application.
-Lancez ensuite `./verifier` depuis l’application. Dans un dépôt commun,
+Lors du premier passage, un ajout ou une retouche dans le moteur bloque la
+migration avec les chemins concernés. Remontez les corrections utiles dans
+l’atelier, puis rétablissez les fichiers d’origine dans l’application.
+Après la fusion, lancez `./actualiser-atelier` et `./verifier` depuis
+l’application. Ajoutez le verrou, les empreintes et, au besoin, le même tag
+dans le workflow d’application. Dans un dépôt commun,
 installez le workflow d’application sous `.github/workflows/` à la racine
 du dépôt et faites lancer `./verifier` dans le dossier Android.
 
@@ -79,3 +91,28 @@ Depuis l’application, lancez `./suivre-service luth "/chemin/Nouveau contrat.j
 pour voir les changements. Relancez avec `--adopter` pour remplacer le seul
 contrat choisi. Adaptez les appels et les parcours concernés, puis lancez
 `./verifier`.
+
+## Publier
+
+Le titulaire donne un numéro neuf à la coque et au workflow d’application,
+fusionne sur `main`, puis pousse une étiquette annotée `vX.Y.Z` sur ce commit.
+Le workflow construit un dépôt Ivy, fait essayer les pièces par la CI et
+transfère ces mêmes octets dans un brouillon. Il publie avec le seul
+`GITHUB_TOKEN`. Un brouillon interrompu se relit sur GitHub avant de poursuivre.
+Une erreur dans une livraison publiée se corrige sous un nouveau numéro.
+
+Configuration du titulaire, depuis une session `gh` administrateur. Remplacez
+`equipe-du-titulaire` par le slug de l’équipe contenant seulement `ismaelkouda`.
+
+```bash
+./publication/reglages-github equipe-du-titulaire
+```
+
+La commande lit les réglages, montre le plan, active les Releases immuables,
+active Actions avec un jeton en lecture par défaut et protège `main` et `v*`.
+Autorisez les GitHub Actions utilisées dans la politique d’organisation.
+La variable `ATELIER_RELEASES_IMMUABLES` marque l’activation par le titulaire.
+Le jeton du workflow peut relire l’immutabilité de la livraison créée.
+La lecture du réglage d’administration reste réservée au titulaire.
+[Immutabilité des releases](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes),
+[permissions Actions du dépôt](https://docs.github.com/en/rest/actions/permissions#set-github-actions-permissions-for-a-repository).
