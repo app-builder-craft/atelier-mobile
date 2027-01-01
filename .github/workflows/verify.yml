@@ -196,7 +196,11 @@ jobs:
         timeout-minutes: 4
         run: |
           outils="$ANDROID_HOME/cmdline-tools/22.0/bin/sdkmanager"
-          "$outils" --sdk_root="$ANDROID_HOME" --channel=0 --install emulator "system-images;android-$VERSION_ANDROID;google_apis;x86_64"
+          # Google coupe parfois ce téléchargement.
+          for essai in 1 2 3; do
+            "$outils" --sdk_root="$ANDROID_HOME" --channel=0 --install emulator "system-images;android-$VERSION_ANDROID;google_apis;x86_64" && break
+            (( essai < 3 ))
+          done
           test -s "$ANDROID_HOME/$M3B_IMAGE/source.properties"
           "$ANDROID_HOME/emulator/emulator" -accel-check
       - name: Essayer le raccord Android et le parcours Compose
@@ -241,8 +245,12 @@ jobs:
         name: Installer l’image officielle
         timeout-minutes: 4
         run: |
-          "$ANDROID_HOME/cmdline-tools/22.0/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --channel=0 \
-            --install emulator 'system-images;android-${{ matrix.api }};google_apis;x86_64'
+          # Google coupe parfois ce téléchargement.
+          for essai in 1 2 3; do
+            "$ANDROID_HOME/cmdline-tools/22.0/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --channel=0 \
+              --install emulator 'system-images;android-${{ matrix.api }};google_apis;x86_64' && break
+            (( essai < 3 ))
+          done
           "$ANDROID_HOME/emulator/emulator" -accel-check
       - name: Publier une page et un geste avec un APK déjà installé
         run: |
