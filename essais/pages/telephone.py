@@ -428,6 +428,7 @@ def jouer(app, etat, apk, dossier):
     app.shell("input", "keyevent", "KEYCODE_BACK")
     clic(app, "Envoyer")
     voir(app, "Nom trop court", False)
+    assert trouver(app, "Corrige le champ indiqué.", False) is None
     assert trouver(app, "Ne pas montrer", False) is None
     assert etat.gestes[-1]["context"] == {"nom": "Mi"}
     capture(app, dossier, "refus")
@@ -457,6 +458,7 @@ def jouer(app, etat, apk, dossier):
     voir(app, "Mina")
     app.shell("input", "keyevent", "KEYCODE_BACK")
     etat.coupure = True
+    etat.lecture_coupee = True
     attendues = len(etat.lecture)
     clic(app, "Envoyer")
     attendre(lambda: len(etat.lecture) > attendues, "relecture après écriture interrompue")
@@ -465,10 +467,37 @@ def jouer(app, etat, apk, dossier):
         {"nom": "Mi"}, {"nom": "Mina"},
     ]
     etat.coupure = False
+    etat.lecture_coupee = False
+    etat.relis()
+    attendre(
+        lambda: trouver(
+            app, "Aucune réponse à ton envoi. Vérifie le résultat avant de réessayer.", False
+        ) is None,
+        "l’issue inconnue s’efface après la relecture",
+    )
     voir(app, "Mina", False)
     clic(app, "Envoyer")
     voir(app, "Nom enregistre")
     print("Écriture interrompue envoyée une fois, puis lecture et nouvelle tentative", flush=True)
+
+    # Sans route vers le service, le téléphone sait que le geste n’est pas parti.
+    rien = "Pas de connexion. Rien n’a été envoyé."
+    route = f"tcp:{etat.port}"
+    avant = len(etat.gestes)
+    app.adb("reverse", "--remove", route)
+    for _ in range(2):
+        clic(app, "Envoyer")
+        voir(app, rien)
+    voir(app, "Mina", False)
+    assert len(etat.gestes) == avant
+    app.adb("reverse", "--no-rebind", route, route)
+    etat.relis()
+    attendre(lambda: trouver(app, rien) is None, "le message s’efface au retour du service")
+    assert len(etat.gestes) == avant
+    clic(app, "Envoyer")
+    attendre(lambda: len(etat.gestes) == avant + 1, "nouvelle tentative envoyée une fois")
+    voir(app, "Nom enregistre")
+    print("Coupure avant l’envoi : deux appuis, zéro geste parti, puis une nouvelle tentative", flush=True)
 
     clic(app, "Visiter ardoise")
     voir(app, "Luciole deposee")

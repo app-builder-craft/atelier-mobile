@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import atelier.mobile.android.obtenirService
@@ -75,7 +76,9 @@ private fun Navigation(service: Service) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                         when (destination) {
                             null -> MenuLanterne(menu, ::ouvrir)
+
                             "/catalogue" -> Text("Ecran natif")
+
                             else -> service.PageDecrite(
                                 destination,
                                 etat = { Etat(it) },
@@ -101,24 +104,59 @@ private fun MenuLanterne(menu: List<Menu>, ouvrir: (String) -> Unit) {
 
 @Composable
 private fun Etat(etat: EtatPage) {
-    val texte = when (etat) {
-        is EtatPage.Chargement -> if (etat.pageVisible) "Mise à jour…" else "La page arrive…"
-        EtatPage.Affichee -> ""
-        is EtatPage.HorsLigne -> if (etat.pageVisible) {
-            "Pas de connexion. Ta saisie est gardée."
-        } else {
-            "Pas de connexion. La page ne peut pas encore s’ouvrir."
-        }
+    val texte =
+        when (etat) {
+            is EtatPage.Chargement -> {
+                if (etat.pageVisible) "Mise à jour…" else "La page arrive…"
+            }
 
-        EtatPage.Envoi -> "Envoi en cours…"
-        EtatPage.SansReponse -> "Aucune réponse à ton envoi. Vérifie le résultat avant de réessayer."
-        is EtatPage.Refus -> etat.message ?: if (etat.auChamp) {
-            "Corrige le champ indiqué."
-        } else {
-            "Le service a refusé la demande."
-        }
+            EtatPage.Affichee -> {
+                return
+            }
 
-        is EtatPage.Indisponible -> etat.message ?: "Cette page est indisponible."
-    }
-    Text(texte, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            is EtatPage.HorsLigne -> {
+                if (etat.pageVisible) {
+                    "Pas de connexion. Ta saisie est gardée."
+                } else {
+                    "Pas de connexion. La page ne peut pas encore s’ouvrir."
+                }
+            }
+
+            EtatPage.Envoi -> {
+                "Envoi en cours…"
+            }
+
+            is EtatPage.NonEnvoye -> {
+                "Pas de connexion. Rien n’a été envoyé."
+            }
+
+            EtatPage.SansReponse -> {
+                "Aucune réponse à ton envoi. Vérifie le résultat avant de réessayer."
+            }
+
+            is EtatPage.Refus -> {
+                if (etat.auChamp) return
+                etat.message ?: "Le service a refusé la demande."
+            }
+
+            is EtatPage.Indisponible -> {
+                etat.message ?: "Cette page est indisponible."
+            }
+        }
+    Text(
+        texte,
+        Modifier.semantics {
+            when (etat) {
+                is EtatPage.NonEnvoye -> {
+                    // Deux titres distincts et le même texte pour la synthèse.
+                    paneTitle = if (etat.tentative % 2 == 0) texte else "$texte\u200B"
+                }
+
+                EtatPage.SansReponse, is EtatPage.Refus,
+                is EtatPage.Indisponible -> paneTitle = texte
+
+                else -> liveRegion = LiveRegionMode.Polite
+            }
+        }
+    )
 }

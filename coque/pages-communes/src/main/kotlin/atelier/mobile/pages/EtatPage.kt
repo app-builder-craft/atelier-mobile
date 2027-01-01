@@ -6,6 +6,7 @@ sealed interface EtatPage {
     data object Affichee : EtatPage
     data class HorsLigne(val pageVisible: Boolean) : EtatPage
     data object Envoi : EtatPage
+    data class NonEnvoye(val tentative: Int) : EtatPage
     data object SansReponse : EtatPage
     data class Refus(val message: String?, val auChamp: Boolean = false) : EtatPage
     data class Indisponible(val message: String?) : EtatPage

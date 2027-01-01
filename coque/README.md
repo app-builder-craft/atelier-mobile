@@ -152,18 +152,25 @@ tout état ajouté. Le besoin ou le propriétaire choisit les mots et le dessin.
 | `Affichee` | Le contenu est affiché. Il peut suffire à lui seul. |
 | `HorsLigne` | Il n’y a pas de connexion. Indique si la page est encore affichée et sa saisie gardée, ou si la page attend sa première lecture. |
 | `Envoi` | Le geste est en cours. |
-| `SansReponse` | L’issue du geste est inconnue. La page est relue avant toute nouvelle tentative. |
-| `Refus` | Affiche la raison reçue. Si `auChamp` est vrai, le lecteur affiche la raison au champ. |
+| `NonEnvoye` | Le transport sait que l’envoi n’a pas commencé. Le message s’efface dès qu’une relecture reçoit une réponse au retour de la connexion. |
+| `SansReponse` | L’issue du geste est inconnue. Le message reste pendant la relecture et s’efface dès qu’une page à jour permet de vérifier le résultat, ou quand l’accès à la page prend fin. Une nouvelle tentative attend cette relecture. |
+| `Refus` | Affiche la raison reçue. Pour un refus au champ, le lecteur affiche et annonce la raison auprès du champ et n’appelle pas le contenu d’état. |
 | `Indisponible` | La page ne peut plus être affichée. Donne le message reçu quand il existe. |
 
-Garde un emplacement d’état accessible dans l’écran. Pour annoncer ses changements,
-utilise par exemple `Modifier.semantics { liveRegion = LiveRegionMode.Polite }`.
-Éprouve la coupure à l’ouverture et pendant un geste, un refus en laissant la
-saisie au champ, et un droit retiré. Vérifie que les états sont annoncés par TalkBack.
+Garde un emplacement d’état accessible. Une région dynamique (`liveRegion`) signale
+les changements de texte. Pour un panneau de résultat, `paneTitle` en annonce les
+apparitions. Le lecteur recrée le contenu d’état à chaque résultat de geste, même si
+son texte est identique. Dans le témoin, la tentative distingue les titres de panneau
+à voix identique, avec un espace sans chasse une fois sur deux. Éprouve deux échecs
+identiques de suite avec TalkBack, ainsi
+qu’un refus au champ et un droit retiré.
 [Propriétés d’accessibilité Compose](https://developer.android.com/develop/ui/compose/accessibility/semantics).
 
 Les pages lues et leur saisie restent en mémoire pendant la session. La réouverture
-hors ligne montre le dernier contenu reçu. Les gestes attendent une lecture réussie.
+hors ligne montre le dernier contenu reçu. La page se relit au retour du réseau
+Android, à la reprise de l’écran et au signal du service. Si seul le serveur est
+injoignable, le signal du service ou la reprise de l’écran permet une nouvelle lecture.
+Une action dont l’envoi n’a pas commencé peut être retentée sur la page ouverte.
 Un 403, 404 ou 409 de geste lance une relecture. Le lecteur conserve le refus et la
 saisie des champs encore permis. Un retrait de droit retire le contenu concerné.
 
@@ -173,7 +180,11 @@ Le catalogue officiel Basic fournit texte, icônes du catalogue, images, lignes,
 cartes, séparateurs, listes, onglets, fenêtres, boutons et champs. Les champs
 couvrent le texte, la case, le menu de choix, la date, l’heure et le curseur.
 Les contrôles A2UI `required`, `length`, `numeric` et `email` aident à corriger
-une saisie. Le service valide la saisie et le droit à chaque geste.
+une saisie. Le service valide la saisie et le droit à chaque geste. Les champs texte A2UI
+utilisent l’état d’erreur Material 3 et sa ligne de texte sous la saisie. Garde des rôles
+`error` contrastés sous les deux thèmes. Dans une carte DivKit, affiche la variable
+d’erreur sous le champ, avec `atelierErreur` et un autre indice comme une taille de texte
+distincte. Vérifie le contraste sur le fond du champ et la lisibilité à 200 %.
 
 Pour une image, publie un PNG sous `/pages/images/nom.png` sur le service du
 contrat avec un texte de remplacement. Le lecteur le demande avec le jeton de
