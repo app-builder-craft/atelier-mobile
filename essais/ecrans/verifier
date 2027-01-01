@@ -32,7 +32,12 @@ case "$mode" in
         refuser 'composable « Fiche ».*ActivitePrincipaleParcoursTest.kt' gradle :interface:assembleRelease
         mkdir -p "$suite"
         cp "$essai/NatifTest.kt" "$suite/"
-        printf '\ndependencies { implementation("androidx.compose.ui:ui-tooling-preview") }\n' >> interface/build.gradle.kts
+        catalogue=gradle/libs.versions.toml
+        sed '/^\[libraries\]$/a\
+compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
+' "$catalogue" > "$catalogue.tmp"
+        mv "$catalogue.tmp" "$catalogue"
+        printf '\ndependencies { implementation(libs.compose.ui.tooling.preview) }\n' >> interface/build.gradle.kts
         "$atelier/essais/livraison/preparer" "$PWD"
         sources=$(dirname -- "$activite")
         cp "$essai/Apercu.kt" "$sources/"
