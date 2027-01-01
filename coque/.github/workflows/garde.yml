@@ -1,0 +1,95 @@
+name: Garde
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  garde:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Vérifier les fichiers livrés par l’atelier mobile
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MOBILE: ''
+        run: |
+          ruby -EUTF-8 <<'RUBY'
+          # encoding: UTF-8
+          require 'base64'
+          require 'digest'
+          require 'json'
+
+          def gh(path, *options)
+            texte = IO.popen(['gh', 'api', *options, path], &:read)
+            abort "Lecture GitHub impossible : #{path}" unless $?.success?
+            texte
+          end
+
+          def api(path)
+            JSON.parse(gh(path))
+          end
+
+          def arbre(depot, revision, prefixe)
+            resultat = api("#{depot}/git/trees/#{revision}?recursive=1")
+            abort 'Arbre Git incomplet : faites contrôler cette PR avant de la fusionner.' if resultat.fetch('truncated')
+            resultat.fetch('tree').each_with_object({}) do |entree, fichiers|
+              chemin = entree.fetch('path')
+              next unless chemin.start_with?(prefixe) && entree.fetch('type') != 'tree'
+              fichiers[chemin.delete_prefix(prefixe)] = entree.values_at('mode', 'sha')
+            end
+          end
+
+          atelier = 'repos/app-builder-craft/atelier-mobile'
+          depot = "repos/#{ENV.fetch('GITHUB_REPOSITORY')}"
+          evenement = JSON.parse(File.read(ENV.fetch('GITHUB_EVENT_PATH')))
+          route = "#{depot}/pulls/#{evenement.fetch('number')}"
+          tete = evenement.dig('pull_request', 'head', 'sha')
+          prefixe = ENV.fetch('MOBILE')
+          base = fusion = nil
+          12.times do |tentative|
+            pr = api(route)
+            abort 'La tête de la PR a changé. Attendez le nouveau contrôle.' unless pr.dig('head', 'sha') == tete
+            abort 'Résolvez les conflits de la PR puis relancez la garde.' if pr['mergeable'] == false
+            if pr['mergeable'] && pr['state'] == 'open'
+              base = pr.dig('base', 'sha')
+              fusion = pr.fetch('merge_commit_sha')
+              # La fusion peut encore correspondre à une ancienne tête ou base.
+              parents = api("#{depot}/git/commits/#{fusion}").fetch('parents').map { |parent| parent.fetch('sha') }
+              break if parents == [base, tete]
+            end
+            fusion = nil
+            sleep 5 if tentative < 11
+          end
+          abort 'Fusion de test indisponible. Relancez la garde.' unless fusion
+
+          # Retrouver la révision par son marqueur Git, sans lire de fichier de la PR.
+          revisions = gh("#{atelier}/commits?sha=refs%2Fheads%2Fmain&per_page=100", '--paginate', '--jq', '.[].sha').split.to_h do |sha|
+            [ ['100644', Digest::SHA1.hexdigest("blob 41\0#{sha}\n")], sha ]
+          end
+          marqueur = '.atelier-revision'
+          candidats = arbre(depot, fusion, prefixe)
+          origine = revisions[arbre(depot, base, prefixe)[marqueur]]
+          revision = revisions[candidats[marqueur]]
+          unless origine && revision && (origine == revision ||
+              %w[ahead identical].include?(api("#{atelier}/compare/#{origine}...#{revision}?per_page=1").fetch('status')))
+            abort "#{prefixe}#{marqueur} : restaurez la révision de la branche de base, puis lancez ./mettre-a-jour depuis main d’atelier-mobile."
+          end
+
+          contenu = api("#{atelier}/contents/proprietaires?ref=#{revision}").fetch('content')
+          regles = Base64.decode64(contenu).lines.map do |ligne|
+            ligne.split unless ligne.strip.empty? || ligne.lstrip.start_with?('#')
+          end.compact
+          attendus = arbre(atelier, revision, 'coque/')
+          ecarts = (attendus.keys | candidats.keys).sort.map do |chemin|
+            role = regles.find { |_, motif| File.fnmatch?(motif, chemin, File::FNM_DOTMATCH) }&.first
+            next if attendus[chemin] == candidats[chemin] ||
+                    (role != 'atelier' && !%w[120000 160000].include?(candidats[chemin]&.first))
+            action = attendus.key?(chemin) ? 'rétablissez le fichier livré' : 'retirez le fichier en trop'
+            "#{(prefixe + chemin).inspect} : #{action}. Pour changer de révision, lancez ./mettre-a-jour."
+          end.compact
+          abort ecarts.join("\n") unless ecarts.empty?
+          puts 'Fichiers de l’atelier mobile vérifiés.'
+          RUBY
