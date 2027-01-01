@@ -104,7 +104,7 @@ if ($service eq "lucioles") {
     mutant("session absente", "session/absence",
         [$fil, 'if (avant == null) return ResultatAppel.SessionFermee', ''],
         [$fil, 'avant.etapes.firstOrNull()', 'avant?.etapes?.firstOrNull()'],
-        [$fil, 'if (!avant.vue.autorise(requis))', 'if (avant != null && !avant.vue.autorise(requis))']);
+        [$fil, '!avant.vue.autorise(requis)', '(avant != null && !avant.vue.autorise(requis))']);
     mutant("session conservée au départ", "session/deconnexion-en-panne", [$fil, 'if (fermer) remplacer(null)', '']);
     mutant("corps illisible", "session/reponse-illisible", [$fil, 'ResultatAppel.HorsContrat(code)', 'ResultatAppel.Injoignable']);
     mutant("redirection", "session/redirection", [$fil, 'followRedirects = false', 'followRedirects = true']);
@@ -129,7 +129,7 @@ if ($service eq "lucioles") {
     mutant("jeton exigé au refresh", "session/refresh",
         [$connexion, '?: requireNotNull(jetonEnvoye)', '?: error("Jeton exigé")']);
     mutant("appel perdu pendant le refresh", "session/refresh",
-        [$fil, 'action.actualisation && lue.ouverture?.jeton == connexion?.jeton',
+        [$fil, 'ouverture.jeton == connexion?.jeton',
             'false']);
     mutant("rotation du jeton ignorée", "session/refresh",
         [$connexion, 'valeur.pointeur(jeton)?.takeUnless { it == JsonNull }?.let(::texte)',
