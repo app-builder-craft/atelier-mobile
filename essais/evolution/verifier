@@ -4,6 +4,7 @@ set -euo pipefail
 atelier_reel=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 travail=$(mktemp -d)
 trap 'rm -rf -- "$travail"' EXIT
+python3 "$atelier_reel/essais/evolution/dependabot.py"
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 export GIT_AUTHOR_NAME='Témoin mobile' GIT_COMMITTER_NAME='Témoin mobile'
 export GIT_AUTHOR_EMAIL=temoin@example.invalid GIT_COMMITTER_EMAIL=temoin@example.invalid
