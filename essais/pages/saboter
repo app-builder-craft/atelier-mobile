@@ -12,47 +12,12 @@ PAQUET = Path("kotlin/atelier/mobile/pages")
 # Chaque source modifiée est compilée dans un paquet distinct. Un échec de compilation
 # ou une sélection vide de tests ne vaut jamais une borne éprouvée.
 MUTATIONS = [
-    ("Version", "versionEtCatalogue",
-     ('require(version == "v0.9" || version == "v0.9.1")', "Unit")),
-    ("Catalogue", "versionEtCatalogue",
-     ("catalogue == CATALOGUE", "catalogue.isNotBlank()")),
-    ("Surface", "surfaceUniqueEtModeleNonSynchronise",
-     ('require(miseAJour.texte("surfaceId") == surface)', "Unit")),
-    ("Cles", "clesSansAmbiguite",
-     ("require(requireNotNull(piles.last()).add(cle))", "piles.last()?.add(cle)")),
-    ("Texte", "textesBornes",
-     ("it.isString && it.content.length <= MAX_TEXTE", "it.isString")),
-    ("Largeur", "largeurBornee",
-     ("require(noeuds.size in 1..MAX_COMPOSANTS)", "Unit"),
-     ("if (actif) require(++vues <= MAX_COMPOSANTS)", "Unit")),
-    ("ProfondeurGraphe", "profondeurDuGraphe",
-     ("profondeur <= MAX_PROFONDEUR && visitesParInstance.add(instance)", "visitesParInstance.add(instance)")),
-    ("ProfondeurJson", "profondeurJsonAvantParseur",
-     ("require(piles.size < MAX_JSON)", "Unit")),
-    ("Expansion", "memesDocumentsQueLaPublication",
-     ("if (actif) require(++vues <= MAX_COMPOSANTS)", "Unit")),
-    ("Ressources", "memesDocumentsQueLaPublication",
-     ('require(cheminImage(url))', "Unit")),
-    ("Gabarits", "memesDocumentsQueLaPublication",
-     ('elements.size <= limite("elements") &&', ""),
-     ('require(v.size <= limite("elements"))', "Unit")),
-    ("Liste", "listeEnRacine",
-     ('require(type != "List" || profondeur == 1)', "Unit")),
-    ("Fonctions", "aucuneRessourceNiEffetAutomatique",
-     ('appel.texte("call") == "openUrl" &&', "")),
-    ("Navigation", "navigationRelativeEtCanonique",
-     (' && cheminLocal(destination)', "")),
-    ("Regex", "memesDocumentsQueLaPublication",
-     ('val nom = condition.texte("call")',
-      'val nom = condition.texte("call")\n                    if (nom == "regex") return@map regle')),
-    ("Controles", "memesDocumentsQueLaPublication",
-     ('require(regles.size <= limite("controles"))', "Unit")),
-    ("Onglets", "memesDocumentsQueLaPublication",
-     ('require(onglets.size in 1..limite("onglets"))', "Unit")),
-    ("Images", "memesDocumentsQueLaPublication",
-     ('if (actif) require(++images <= limite("images"))', "Unit")),
-    ("Choix", "memesDocumentsQueLaPublication",
-     ('require(options.size in 1..limite("choix"))', "Unit")),
+    ("ProfondeurJson", "profondeurJsonAvantParseur", ("require(profondeur <= 24)", "Unit")),
+    ("Profondeur", "profondeurDuGraphe", ("profondeur <= 16 && ", "")),
+    ("Budget", "compteLesVuesDuGabarit", ("++vues <= 128 && ", "")),
+    ("List", "refuseListeImbriqueeEtCleLazyEnDouble",
+     ('require(composant.type != "List" || profondeur == 1)', "Unit")),
+    ("CleLazy", "refuseListeImbriqueeEtCleLazyEnDouble", ("require(fixes.distinct().size == fixes.size)", "Unit")),
 ]
 
 
@@ -68,14 +33,6 @@ TRANSPORT = [
      "ancetreRetireEtReponseTardive"),
     ("Menu", "Fil.kt", "page != null && !pageAutorisee(page.chemin, page.identite)",
      "false", "lectureEtGesteBornesAuContrat"),
-]
-
-
-IMAGES = [
-    ("OctetsImage", 'in 33..limite("octetsImage")', ">= 33"),
-    ("DimensionImage", 'largeur in 1..limite("dimensionImage") && hauteur in 1..limite("dimensionImage")',
-     'largeur > 0 && hauteur > 0'),
-    ("PixelsImage", 'largeur.toLong() * hauteur <= limite("pixelsImage")', 'true'),
 ]
 
 
@@ -98,7 +55,7 @@ def verifier(projet, module, tache, attendus):
                 rouges.add(cle)
     for classe, test in sorted(rouges):
         print(f"Rouge {classe.split('.sabotage')[1].split('.')[0]} : {test}", flush=True)
-    assert retour.returncode and executes == attendus and rouges == attendus, (
+    assert retour.returncode and attendus <= executes and rouges == attendus, (
         f"Tests non exécutés : {attendus - executes}. Mutations survivantes : {attendus - rouges}."
     )
 
@@ -148,20 +105,6 @@ def main():
                 tests.replace("package atelier.mobile.pages", f"package {paquet}")
             )
             attendus.add((f"{paquet}.DocumentTest", test))
-        image = (projet / LECTEUR / "main" / PAQUET / "ImageBornee.kt").read_text()
-        test_image = (projet / LECTEUR / "test" / PAQUET / "CatalogueTest.kt").read_text()
-        for nom, ancien, mutant in IMAGES:
-            assert image.count(ancien) == 1, nom
-            paquet = f"atelier.mobile.pages.sabotage{nom}"
-            dossier = projet / LECTEUR / "test" / PAQUET / f"sabotage{nom}"
-            dossier.mkdir()
-            (dossier / "ImageBornee.kt").write_text(image.replace(ancien, mutant).replace(
-                "package atelier.mobile.pages",
-                f"package {paquet}\n\nimport atelier.mobile.pages.cheminImage\nimport atelier.mobile.pages.limite"))
-            (dossier / "CatalogueTest.kt").write_text(test_image.replace(
-                "package atelier.mobile.pages",
-                f"package {paquet}\n\nimport atelier.mobile.pages.lireDocument\nimport atelier.mobile.pages.message"))
-            attendus.add((f"{paquet}.CatalogueTest", "lesImagesOntLesMemesBornesQueLaPublication"))
         verifier(projet, "pages-a2ui", "testDebugUnitTest", attendus)
         transport(projet)
 

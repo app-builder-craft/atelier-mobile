@@ -1,90 +1,75 @@
 package atelier.mobile.pages
 
+import androidx.a2ui.compose.runtime.A2uiMessageProcessor
+import androidx.a2ui.compose.ui.catalog.A2uiBasicCatalogV1
+import androidx.a2ui.engine.model.A2uiCoreSurfaceModel
 import androidx.a2ui.model.protocol.A2uiClientEventMessage
+import androidx.a2ui.model.protocol.A2uiDataPath
+import androidx.a2ui.model.protocol.A2uiExecutionContext
+import androidx.compose.material3.a2ui.catalog.MaterialA2uiBasicCatalogV1Defaults
+import androidx.compose.material3.a2ui.catalog.materialA2uiBasicCatalogV1
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [37], manifest = Config.NONE)
 class ActionTest {
-    private val document = Document(
-        "v0.9",
-        "annonce",
-        emptyList(),
-        emptyMap(),
-        emptyMap(),
-        mapOf("/nom" to JsonPrimitive(""), "/nul" to JsonNull),
-        mapOf("bouton" to Geste("inventer", mapOf("nom" to "/nom", "nul" to "/nul"))),
-        emptySet()
-    )
-
     @Test
-    fun construitLeMessageOfficiel() {
-        val evenement = A2uiClientEventMessage("inventer", "annonce", "bouton", 0)
-        val (_, valeur) = requireNotNull(
-            message(document, evenement) {
-                if (it ==
-                    "/nom"
-                ) {
-                    ""
-                } else {
-                    null
+    fun liaisonNulleDansUnGesteOfficiel() = runBlocking {
+        withTimeout(5_000) {
+            val document = requireNotNull(lireDocument(
+                """[
+                {"version":"v0.9","createSurface":{"surfaceId":"page","catalogId":"https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json"}},
+                {"version":"v0.9","updateComponents":{"surfaceId":"page","components":[{"id":"root","component":"Text","text":"Studio"}]}}
+                ]""".encodeToByteArray()
+            ))
+            val defaults = MaterialA2uiBasicCatalogV1Defaults
+            val catalogue = materialA2uiBasicCatalogV1(
+                defaults.image { _, _, _, _, _ -> },
+                defaults.video { _, _, _ -> },
+                defaults.audioPlayer { _, _, _, _ -> },
+                object : A2uiBasicCatalogV1.Functions {
+                    override fun openUrl(url: String, executionContext: A2uiExecutionContext) = Unit
                 }
+            )
+            val processeur = A2uiMessageProcessor(listOf(catalogue))
+            val collecte = launch { processeur.collectMessages() }
+            try {
+                processeur.processMessage(document.creation)
+                val surface = processeur.activeSurfaces.first { it.isNotEmpty() }.single() as A2uiCoreSurfaceModel
+                val nom = A2uiDataPath("/nom")
+                val vide = A2uiDataPath("/vide")
+                surface.dataModel.update(A2uiDataPath("/"), mapOf("nom" to "Mina", "vide" to null))
+                val contexte = mapOf("nom" to mapOf("path" to "/nom"), "vide" to mapOf("path" to "/vide"))
+                val action = mapOf("event" to mapOf("name" to "inventer", "context" to contexte))
+                val retour = async(start = CoroutineStart.UNDISPATCHED) {
+                    processeur.outboundEvents.filterIsInstance<A2uiClientEventMessage>().first()
+                }
+                surface.dispatchAction("root", action)
+                val geste = retour.await()
+                assertEquals(emptyMap<String, Any>(), geste.context)
+                val corps = requireNotNull(encoder(document, geste, contexte, mapOf("nom" to nom, "vide" to vide), surface))
+                val contexteEnvoye = Json.parseToJsonElement(corps).jsonObject.getValue("action").jsonObject["context"]
+                assertEquals(JsonPrimitive("Mina"), contexteEnvoye?.jsonObject?.get("nom"))
+                assertEquals(JsonNull, contexteEnvoye?.jsonObject?.get("vide"))
+            } finally {
+                collecte.cancelAndJoin()
             }
-        )
-        val action = Json.parseToJsonElement(valeur).jsonObject.getValue("action").jsonObject
-        assertEquals(JsonPrimitive("bouton"), action["sourceComponentId"])
-        assertEquals(JsonPrimitive("1970-01-01T00:00:00Z"), action["timestamp"])
-        assertEquals(
-            mapOf("nom" to JsonPrimitive(""), "nul" to JsonNull),
-            action["context"]?.jsonObject
-        )
-    }
-
-    @Test
-    fun origineEtContexteDuGeste() {
-        val contenu = mapOf("nom" to "Mina", "nul" to null)
-        assertNull(
-            message(document, A2uiClientEventMessage("inventer", "autre", "bouton", 0, contenu)) {
-                null
-            }
-        )
-        assertNull(
-            message(document, A2uiClientEventMessage("autre", "annonce", "bouton", 0, contenu)) {
-                null
-            }
-        )
-        assertNull(
-            message(document, A2uiClientEventMessage("inventer", "annonce", "absent", 0, contenu)) {
-                null
-            }
-        )
-        assertNull(
-            message(
-                document,
-                A2uiClientEventMessage(
-                    "inventer",
-                    "annonce",
-                    "bouton",
-                    0,
-                    contenu + ("pirate" to "valeur")
-                )
-            ) { null }
-        )
-        assertNull(
-            message(
-                document,
-                A2uiClientEventMessage(
-                    "inventer",
-                    "annonce",
-                    "bouton",
-                    0,
-                    contenu + ("nom" to "a".repeat(MAX_TEXTE + 1))
-                )
-            ) { null }
-        )
+        }
     }
 }

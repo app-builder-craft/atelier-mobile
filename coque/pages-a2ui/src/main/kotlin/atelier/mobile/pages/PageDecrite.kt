@@ -1,14 +1,15 @@
 package atelier.mobile.pages
 
-import androidx.a2ui.compose.runtime.A2uiMessageParser
 import androidx.a2ui.compose.runtime.A2uiMessageProcessor
 import androidx.a2ui.compose.ui.catalog.A2uiBasicCatalogV1
 import androidx.a2ui.engine.model.A2uiCoreSurfaceModel
+import androidx.a2ui.model.processor.A2uiActionInterceptor
+import androidx.a2ui.model.protocol.A2uiClientErrorMessage
 import androidx.a2ui.model.protocol.A2uiClientEventMessage
 import androidx.a2ui.model.protocol.A2uiComponentPayload
 import androidx.a2ui.model.protocol.A2uiDataPath
 import androidx.a2ui.model.protocol.A2uiExecutionContext
-import androidx.a2ui.model.protocol.A2uiServerToClientMessage
+import androidx.a2ui.model.protocol.A2uiFunctionCallAction
 import androidx.a2ui.model.protocol.A2uiUpdateComponentsMessage
 import androidx.a2ui.model.protocol.A2uiUpdateDataModelMessage
 import androidx.compose.foundation.layout.heightIn
@@ -17,7 +18,6 @@ import androidx.compose.material3.a2ui.A2uiSurface
 import androidx.compose.material3.a2ui.catalog.MaterialA2uiBasicCatalogV1Defaults
 import androidx.compose.material3.a2ui.catalog.materialA2uiBasicCatalogV1
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,10 +29,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.UriHandler
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -44,7 +42,6 @@ import atelier.mobile.moteur.PagesAtelier
 import atelier.mobile.moteur.ResultatAppel
 import atelier.mobile.moteur.Service
 import java.time.Instant
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -53,16 +50,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** Affiche un chemin du menu sous le thème courant. [ouvrir] utilise le navigateur de l’application. */
+/** Affiche un chemin du menu sous le thème courant. */
 @Composable
 fun Service.PageDecrite(
     chemin: String,
@@ -75,70 +70,30 @@ fun Service.PageDecrite(
     val identite by pagesAtelier.session.collectAsState()
     val courant = identite
     val replier by rememberUpdatedState(indisponible)
-    if (courant == null || menu == null || obligation != null ||
-        !pagesAtelier.permet(chemin, courant)
-    ) {
+    if (courant == null || menu == null || obligation != null || !pagesAtelier.permet(chemin, courant)) {
         LaunchedEffect(chemin, courant) { replier() }
         return
     }
 
     key(this, chemin, courant) {
         val vue = LocalView.current
-        val brouillons = remember(vue) {
+        val memoire = remember(vue) {
             val proprietaire = requireNotNull(vue.findViewTreeViewModelStoreOwner())
             val fabrique = viewModelFactory { initializer { BrouillonsPages() } }
-            ViewModelProvider.create(proprietaire, fabrique)[BrouillonsPages::class]
-        }
-        val memoire = remember(brouillons) {
-            val brouillon = brouillons.obtenir(this, courant, chemin)
-            PageEnMemoire(pagesAtelier, chemin, courant, brouillon)
+            val brouillons = ViewModelProvider.create(proprietaire, fabrique)[BrouillonsPages::class]
+            PageEnMemoire(pagesAtelier, chemin, courant, brouillons.obtenir(this, courant, chemin))
         }
         val vie = LocalLifecycleOwner.current.lifecycle
-        val ouvrirCourant by rememberUpdatedState(ouvrir)
         LaunchedEffect(memoire, vie) {
             vie.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 pagesAtelier.signal.collect { memoire.relire() }
             }
         }
         if (memoire.retirer) LaunchedEffect(memoire) { replier() }
-
-        val version = memoire.page
-        if (version != null) {
-            key(version) {
-                SurfaceDistante(
-                    version,
-                    memoire,
-                    modifier,
-                    { vie.currentState.isAtLeast(Lifecycle.State.STARTED) },
-                    ouvrirCourant
-                )
+        memoire.page?.let { document ->
+            key(document) {
+                SurfaceDistante(document, memoire, modifier, { vie.currentState.isAtLeast(Lifecycle.State.STARTED) }, ouvrir)
             }
-        }
-    }
-}
-
-private class PagePreparee(
-    val document: Document,
-    val messages: List<A2uiServerToClientMessage>,
-    val composants: A2uiUpdateComponentsMessage
-)
-
-private suspend fun preparer(octets: ByteArray): PagePreparee? = withContext(Dispatchers.Default) {
-    withTimeoutOrNull(3_000) {
-        try {
-            val document = lireDocument(octets)
-            val parseur = A2uiMessageParser()
-            val messages = document.messages.map(parseur::parse)
-            require(messages.all { it.surfaceId == document.surface })
-            PagePreparee(
-                document,
-                messages.dropLast(1),
-                messages.last() as A2uiUpdateComponentsMessage
-            )
-        } catch (annulation: CancellationException) {
-            throw annulation
-        } catch (_: Exception) {
-            null
         }
     }
 }
@@ -147,128 +102,77 @@ private class PageEnMemoire(
     private val service: PagesAtelier,
     private val chemin: String,
     private val identite: Long,
-    private val saisieEnCours: BrouillonPage
+    val brouillon: BrouillonPage
 ) {
-    private val verrou = Mutex()
-    private val brouillon get() = saisieEnCours.valeurs
-    var page by mutableStateOf<PagePreparee?>(null)
+    private val verrou = brouillon.verrou
+    var page by mutableStateOf<Document?>(null)
         private set
-    var erreurs: Map<String, String>
-        get() = saisieEnCours.erreurs
-        private set(valeur) {
-            saisieEnCours.erreurs = valeur
-        }
     var retirer by mutableStateOf(false)
         private set
     private var pret = false
 
-    fun saisie(document: Document): Map<String, Any> = brouillon.filterKeys {
-        document.saisieValide(it, brouillon[it])
+    private fun autorisee(document: Document) = page === document && service.permet(chemin, identite)
+
+    suspend fun image(document: Document, url: String): ByteArray? {
+        if (!autorisee(document)) return null
+        val reponse = service.image(chemin, identite, url)
+        return (reponse as? ResultatAppel.Succes)?.valeur?.takeIf { autorisee(document) }
     }
 
-    fun saisir(version: PagePreparee, valeurs: Map<String, Any>) {
-        if (page !== version || !service.permet(chemin, identite)) return
-        valeurs.forEach { (champ, valeur) ->
-            if (!version.document.saisieValide(champ, valeur)) return@forEach
-            erreurs = erreurs - champ
-            if (scalaire(valeur) == version.document.donnees[champ]) {
-                brouillon.remove(champ)
-            } else {
-                brouillon[champ] = valeur
-            }
-        }
-    }
-
-    suspend fun image(version: PagePreparee, ressource: String): ByteArray? {
-        if (page !== version || !cheminImage(ressource)) return null
-        val reponse = service.image(chemin, identite, ressource, limite("octetsImage"))
-        return (reponse as? ResultatAppel.Succes)?.valeur?.takeIf {
-            page === version && service.permet(chemin, identite)
-        }
-    }
-
-    fun naviguer(version: PagePreparee, destination: String, ouvrir: (String) -> Unit) {
-        if (page === version && pret && !verrou.isLocked &&
-            destination in version.document.destinations && cheminLocal(destination) &&
-            service.permet(chemin, identite) && service.permet(destination, identite)
-        ) {
-            ouvrir(destination)
-        }
+    fun naviguer(document: Document, destination: String, ouvrir: (String) -> Unit) {
+        if (autorisee(document) && pret && !verrou.isLocked && service.permet(destination, identite)) ouvrir(destination)
     }
 
     suspend fun relire() = verrou.withLock { lire() }
 
     private suspend fun lire() {
         when (val resultat = service.lire(chemin, identite)) {
-            is ResultatAppel.Succes -> publier(preparer(resultat.valeur))
+            is ResultatAppel.Succes -> publier(resultat.valeur)
             ResultatAppel.Injoignable -> Unit
             else -> retirer(resultat)
         }
     }
 
-    suspend fun agir(
-        version: PagePreparee,
-        evenement: A2uiClientEventMessage,
-        valeurs: (String) -> Any?
-    ) {
-        if (page !== version || !pret || !service.permet(chemin, identite) ||
-            !verrou.tryLock()
-        ) {
-            return
-        }
+    suspend fun agir(document: Document, geste: A2uiClientEventMessage, surface: A2uiCoreSurfaceModel) {
+        if (!pret || !autorisee(document) || !verrou.tryLock()) return
         try {
-            val (geste, message) = message(version.document, evenement, valeurs) ?: return
-            val envoyees = geste.liaisons.values.associateWith(valeurs)
+            val champs = document.champs.values.toSet()
+            val source = document.parId[geste.componentId]?.properties?.get("action") as? Map<*, *> ?: return
+            val contexte = source.contexte()
+            val liaisons = contexte.mapNotNull { (cle, valeur) ->
+                val chemin = liaison(valeur)?.takeIf { it.startsWith("/") } ?: return@mapNotNull null
+                cle to A2uiDataPath(chemin)
+            }.toMap()
+            val envoyees = liaisons.values.filter { it in champs }.associateWith { surface.dataModel[it] }
+            val corps = encoder(document, geste, contexte, liaisons, surface) ?: return
             pret = false
-            when (val resultat = service.agir(chemin, identite, message)) {
+            when (val resultat = service.agir(chemin, identite, corps)) {
                 is ResultatAppel.Succes -> {
-                    envoyees.forEach { (champ, ancienne) ->
-                        val actuelle = valeurs(champ)
-                        if (actuelle == ancienne) {
-                            brouillon.remove(champ)
-                        } else if (actuelle != null &&
-                            version.document.saisieValide(champ, actuelle)
-                        ) {
-                            brouillon[champ] = actuelle
-                        }
+                    envoyees.forEach { (champ, envoye) ->
+                        val valeur = surface.dataModel[champ]
+                        if (valeur == envoye) brouillon.valeurs.remove(champ)
+                        else if (valeur != null) brouillon.valeurs[champ] = valeur
                     }
-                    erreurs = emptyMap()
-                    val suivante = preparer(resultat.valeur)
-                    if (suivante != null) publier(suivante) else lire()
+                    brouillon.erreurs = emptyMap()
+                    publier(resultat.valeur)
                 }
-
-                is ResultatAppel.Refus -> if (resultat.statut == 422) {
-                    if (!service.permet(chemin, identite)) return
-                    erreurs = resultat.champs.mapNotNull { erreur ->
-                        val pointeur = erreur.champ.removePrefix("#")
-                        val champ = if (pointeur.startsWith("/action/context/")) {
-                            geste.liaisons[pointeur.removePrefix("/action/context/")]
-                        } else {
-                            pointeur
-                        }
-                        if (champ in version.document.champs &&
-                            erreur.message.length <= MAX_TEXTE
-                        ) {
-                            requireNotNull(champ) to erreur.message
-                        } else {
-                            null
-                        }
-                    }.toMap()
-                    pret = true
-                } else if (resultat.statut >= 500) {
-                    lire()
-                } else {
-                    retirer(resultat)
+                is ResultatAppel.Refus -> when {
+                    resultat.statut == 422 && autorisee(document) -> {
+                        brouillon.erreurs = resultat.champs.mapNotNull { refus ->
+                            val pointeur = refus.champ.removePrefix("#")
+                            val champ = if (pointeur.startsWith("/action/context/")) {
+                                liaisons[pointeur.removePrefix("/action/context/")]
+                            } else A2uiDataPath(pointeur)
+                            champ?.takeIf { it in champs }?.let { it to refus.message }
+                        }.toMap()
+                        pret = true
+                    }
+                    resultat.statut >= 500 -> lire()
+                    else -> retirer(resultat)
                 }
-
                 ResultatAppel.Injoignable -> lire()
-
-                is ResultatAppel.HorsContrat -> if (resultat.statut in setOf(401, 403, 404, 406)) {
-                    retirer(resultat)
-                } else {
-                    lire()
-                }
-
+                ResultatAppel.RequeteInvalide -> pret = true
+                is ResultatAppel.HorsContrat -> if (resultat.statut in setOf(401, 403, 404, 406)) retirer(resultat) else lire()
                 else -> retirer(resultat)
             }
         } finally {
@@ -276,231 +180,172 @@ private class PageEnMemoire(
         }
     }
 
-    private suspend fun publier(suivante: PagePreparee?) {
-        if (suivante == null || !service.permet(chemin, identite)) {
+    private suspend fun publier(octets: ByteArray) {
+        val suivante = withContext(Dispatchers.Default) { lireDocument(octets) }
+        if (!service.permet(chemin, identite)) {
             retirer(ResultatAppel.DroitManquant)
             return
         }
-        brouillon.entries.removeAll { (cle, valeur) ->
-            !suivante.document.saisieValide(cle, valeur)
+        if (suivante == null) {
+            masquer()
+            return
         }
-        erreurs = erreurs.filterKeys { it in suivante.document.champs }
+        val champs = suivante.champs.values.toSet()
+        brouillon.valeurs.keys.retainAll(champs)
+        brouillon.erreurs = brouillon.erreurs.filterKeys { it in champs }
         page = suivante
         pret = true
         retirer = false
     }
 
-    private suspend fun retirer(resultat: ResultatAppel<*, *>) {
-        // Une page refusée ne réapparaît qu’après une nouvelle lecture autorisée.
+    fun refuser(document: Document) {
+        if (page === document) masquer()
+    }
+
+    private fun masquer() {
         pret = false
         page = null
-        erreurs = emptyMap()
-        brouillon.clear()
+        retirer = true
+    }
+
+    private suspend fun retirer(resultat: ResultatAppel<*, *>) {
+        masquer()
+        brouillon.effacer()
         val statut = when (resultat) {
             is ResultatAppel.Refus -> resultat.statut
             is ResultatAppel.HorsContrat -> resultat.statut
             else -> null
         }
         if (statut in setOf(403, 404, 406)) service.relireSession()
-        retirer = true
     }
 }
 
-private fun scalaire(valeur: Any?): JsonElement? = when (valeur) {
-    null -> JsonNull
-
-    is String -> valeur.takeIf { it.length <= MAX_TEXTE }?.let(::JsonPrimitive)
-
-    is Boolean -> JsonPrimitive(valeur)
-
-    is Number -> valeur.takeIf { it.toDouble().isFinite() }?.let(::JsonPrimitive)
-
-    is List<*> -> if (valeur.size <= limite("choix") &&
-        valeur.all { it is String && it.length <= MAX_TEXTE }
-    ) {
-        JsonArray(valeur.map { JsonPrimitive(it as String) })
-    } else {
-        null
-    }
-
-    else -> null
-}
-
-internal fun message(
+internal fun encoder(
     document: Document,
-    evenement: A2uiClientEventMessage,
-    valeurs: (String) -> Any?
-): Pair<Geste, String>? {
-    val geste = document.gestes[evenement.componentId] ?: return null
-    if (evenement.surfaceId != document.surface || evenement.type != geste.nom ||
-        evenement.clientDataModel != null ||
-        evenement.context.keys.any { it !in geste.liaisons && it !in geste.constantes }
-    ) {
-        return null
-    }
-
-    // Alpha03 renvoie un contexte vide si une liaison explicite vaut null.
-    // Le modèle validé distingue cette valeur d’une liaison absente.
-    val contexte = geste.constantes.toMutableMap<String, JsonElement>()
-    for ((cle, chemin) in geste.liaisons) {
-        val valeur = when {
-            evenement.context.containsKey(cle) -> evenement.context[cle]
-
-            document.donnees[chemin] == JsonNull -> valeurs(chemin)
-
-            evenement.context.isEmpty() &&
-                geste.liaisons.values.any { document.donnees[it] == JsonNull } ->
-                valeurs(chemin)
-
-            else -> return null
-        }
-        contexte[cle] = scalaire(valeur) ?: return null
-    }
-    return geste to buildJsonObject {
+    geste: A2uiClientEventMessage,
+    source: Map<*, *>,
+    liaisons: Map<Any?, A2uiDataPath>,
+    surface: A2uiCoreSurfaceModel
+): String? {
+    // Alpha03 vide tout le contexte lorsqu’une liaison vaut null.
+    val contexte = if (geste.context.isEmpty() && liaisons.values.any { surface.dataModel[it] == null }) {
+        source.map { (cle, valeur) -> cle as String to if (cle in liaisons) surface.dataModel[liaisons.getValue(cle)] else valeur }.toMap()
+    } else geste.context
+    if (contexte.keys != source.keys) return null
+    return buildJsonObject {
         put("version", document.version)
-        put(
-            "action",
-            buildJsonObject {
-                put("name", geste.nom)
-                put("surfaceId", document.surface)
-                put("sourceComponentId", geste.source ?: evenement.componentId)
-                put("timestamp", Instant.ofEpochMilli(evenement.timestamp).toString())
-                put("context", JsonObject(contexte))
-            }
-        )
+        put("action", buildJsonObject {
+            put("name", geste.type)
+            put("surfaceId", geste.surfaceId)
+            put("sourceComponentId", geste.componentId)
+            put("timestamp", Instant.ofEpochMilli(geste.timestamp).toString())
+            put("context", JsonObject(contexte.mapValues { jsonValeur(it.value) ?: return null }))
+        })
     }.toString()
+}
+
+private fun jsonValeur(valeur: Any?) = when (valeur) {
+    null -> JsonNull
+    is String -> JsonPrimitive(valeur)
+    is Boolean -> JsonPrimitive(valeur)
+    is Number -> valeur.takeIf { it.toDouble().isFinite() }?.let(::JsonPrimitive)
+    is List<*> -> if (valeur.all { it is String }) JsonArray(valeur.map { JsonPrimitive(it as String) }) else null
+    else -> null
 }
 
 @Composable
 private fun SurfaceDistante(
-    version: PagePreparee,
+    document: Document,
     memoire: PageEnMemoire,
     modifier: Modifier,
     auPremierPlan: () -> Boolean,
     ouvrir: (String) -> Unit
 ) {
-    val document = version.document
     val scope = rememberCoroutineScope()
     val ouvrirCourant by rememberUpdatedState(ouvrir)
+    val fabrique = MaterialA2uiBasicCatalogV1Defaults
     val catalogue = remember {
         val chargements = mutableMapOf<String, Deferred<ByteArray?>>()
         materialA2uiBasicCatalogV1(
-            image = MaterialA2uiBasicCatalogV1Defaults.image { url, description, fit, cadre, _ ->
+            image = fabrique.image { url, description, fit, cadre, _ ->
                 ImageBornee(url, description, fit, cadre) {
-                    val fichier = chargements.getOrPut(url) {
-                        scope.async { memoire.image(version, url) }
-                    }
-                    fichier.await()
+                    chargements.getOrPut(url) { scope.async { memoire.image(document, url) } }.await()
                 }
             },
-            video = MaterialA2uiBasicCatalogV1Defaults.video { _, _, _ -> },
-            audioPlayer = MaterialA2uiBasicCatalogV1Defaults.audioPlayer { _, _, _, _ -> },
+            video = fabrique.video { _, _, _ -> },
+            audioPlayer = fabrique.audioPlayer { _, _, _, _ -> },
             functions = object : A2uiBasicCatalogV1.Functions {
-                override fun email(value: String, executionContext: A2uiExecutionContext): Boolean =
-                    value.length <= 254 && super.email(value, executionContext)
-
-                override fun openUrl(url: String, executionContext: A2uiExecutionContext) {
-                    scope.launch {
-                        if (auPremierPlan()) memoire.naviguer(version, url, ouvrirCourant)
-                    }
-                }
+                override fun openUrl(url: String, executionContext: A2uiExecutionContext) = Unit
             },
-            textField = ChampTexteBorne
+            button = BoutonDansLaLigne
         )
     }
-    val moteur = remember(catalogue) { A2uiMessageProcessor(listOf(catalogue)) }
+    val moteur = remember(catalogue) {
+        val naviguer = A2uiActionInterceptor { action ->
+            if (action is A2uiFunctionCallAction) {
+                val destination = action.args["url"] as? String
+                if (action.functionName == "openUrl" && destination != null) {
+                    scope.launch {
+                        if (auPremierPlan()) memoire.naviguer(document, destination, ouvrirCourant)
+                    }
+                }
+                null
+            } else action
+        }
+        A2uiMessageProcessor(listOf(catalogue), listOf(naviguer))
+    }
     val surfaces by moteur.activeSurfaces.collectAsState()
     val surface = surfaces.singleOrNull() as? A2uiCoreSurfaceModel
-    val saisie = remember { memoire.saisie(document) }
+    val brouillon = memoire.brouillon
+    val saisie = remember { brouillon.valeurs.toMap() }
     LaunchedEffect(moteur) {
-        launch(Dispatchers.Default) { moteur.collectMessages() }
-        version.messages.forEach { message ->
-            if (message is A2uiUpdateDataModelMessage && saisie.isNotEmpty()) {
-                @Suppress("UNCHECKED_CAST")
-                var modele = message.value as Map<String, Any?>
-                saisie.forEach { (chemin, valeur) ->
-                    modele = remplacer(modele, chemin.removePrefix("/").split('/'), valeur)
-                }
-                moteur.processMessage(A2uiUpdateDataModelMessage(document.surface, "/", modele))
-            } else {
-                moteur.processMessage(message)
-            }
-        }
-        moteur.outboundEvents.collect { evenement ->
-            if (evenement is A2uiClientEventMessage && auPremierPlan()) {
-                val cours = moteur.activeSurfaces.value.singleOrNull() as? A2uiCoreSurfaceModel
-                if (cours != null) {
-                    launch(start = CoroutineStart.UNDISPATCHED) {
-                        memoire.agir(version, evenement) { cours.dataModel[A2uiDataPath(it)] }
+        launch(start = CoroutineStart.UNDISPATCHED) {
+            moteur.outboundEvents.collect { evenement ->
+                when (evenement) {
+                    is A2uiClientEventMessage -> if (auPremierPlan()) {
+                        val active = moteur.activeSurfaces.value.singleOrNull() as? A2uiCoreSurfaceModel
+                        if (active != null) launch(start = CoroutineStart.UNDISPATCHED) { memoire.agir(document, evenement, active) }
+                    }
+                    is A2uiClientErrorMessage -> if (evenement.code == "VALIDATION_FAILED") {
+                        memoire.refuser(document)
                     }
                 }
             }
         }
-    }
-    val erreurs = memoire.erreurs
-    LaunchedEffect(moteur, erreurs) {
-        val composants = version.composants.components.map { composant ->
-            val champ = document.champsParComposant[composant.id]
-            val message = erreurs[champ] ?: return@map composant
-            A2uiComponentPayload(
-                composant.id,
-                composant.type,
-                composant.properties +
-                    (
-                        "checks" to (
-                            listOf(mapOf("condition" to false, "message" to message)) +
-                                (composant.properties["checks"] as? List<*>).orEmpty()
-                            )
-                        )
-            )
+        launch(Dispatchers.Default) { moteur.collectMessages() }
+        moteur.processMessage(document.creation)
+        document.donnees?.let { moteur.processMessage(it) }
+        saisie.forEach { (champ, valeur) ->
+            moteur.processMessage(A2uiUpdateDataModelMessage(document.creation.surfaceId, champ.path, valeur))
         }
-        moteur.processMessage(A2uiUpdateComponentsMessage(document.surface, composants))
+        snapshotFlow { brouillon.erreurs }.collect { erreurs ->
+            val composants = document.dessin.components.map { c ->
+                val message = erreurs[document.champs[c.id]] ?: return@map c
+                val checks = listOf(mapOf("condition" to false, "message" to message)) +
+                    (c.properties["checks"] as? List<*>).orEmpty()
+                A2uiComponentPayload(c.id, c.type, c.properties + ("checks" to checks))
+            }
+            moteur.processMessage(A2uiUpdateComponentsMessage(document.creation.surfaceId, composants))
+        }
     }
     if (surface == null) return
 
     LaunchedEffect(surface) {
-        val precedentes = document.champs.keys.associateWith {
-            saisie[it]?.let(::scalaire) ?: document.donnees.getValue(it)
-        }.toMutableMap()
-        snapshotFlow {
-            document.champs.keys.mapNotNull { chemin ->
-                surface.dataModel[A2uiDataPath(chemin)]?.let { chemin to it }
-            }.toMap()
-        }.collect { actuelles ->
-            val modifications = actuelles.filter { (cle, valeur) ->
-                precedentes[cle] !=
-                    scalaire(valeur)
+        val champs = document.champs.values.toSet()
+        val valeurs = surface.dataModel
+        val initial = champs.associateWith { champ -> document.donnees?.value.valeur(champ) }
+        val precedentes = initial.toMutableMap().apply { putAll(saisie) }
+        snapshotFlow { champs.associateWith { valeurs[it] } }.collect { valeursLues ->
+            for ((champ, valeur) in valeursLues) {
+                if (valeur == null || valeur == precedentes[champ]) continue
+                precedentes[champ] = valeur
+                brouillon.erreurs = brouillon.erreurs - champ
+                if (valeur == initial[champ]) brouillon.valeurs.remove(champ)
+                else brouillon.valeurs[champ] = valeur
             }
-            modifications.forEach { (cle, valeur) ->
-                scalaire(valeur)?.let { precedentes[cle] = it }
-            }
-            memoire.saisir(version, modifications)
         }
     }
-    val cadre = if (document.listeEnRacine) {
-        val fenetre = LocalWindowInfo.current.containerDpSize
-        modifier.widthIn(max = fenetre.width).heightIn(max = fenetre.height)
-    } else {
-        modifier
-    }
-    CompositionLocalProvider(LocalUriHandler provides LiensFermes) {
-        A2uiSurface(surface, cadre, loadingContent = {
-        }, errorContent = {}, transitionSpec = null)
-    }
-}
-
-private fun remplacer(
-    modele: Map<String, Any?>,
-    segments: List<String>,
-    valeur: Any
-): Map<String, Any?> {
-    val cle = segments.first()
-    if (segments.size == 1) return modele + (cle to valeur)
-    @Suppress("UNCHECKED_CAST")
-    val enfant = modele.getValue(cle) as Map<String, Any?>
-    return modele + (cle to remplacer(enfant, segments.drop(1), valeur))
-}
-
-private object LiensFermes : UriHandler {
-    override fun openUri(uri: String) = Unit
+    val fenetre = LocalWindowInfo.current.containerDpSize
+    val cadre = modifier.widthIn(max = fenetre.width).heightIn(max = fenetre.height)
+    A2uiSurface(surface, cadre, loadingContent = {}, errorContent = {}, transitionSpec = null)
 }

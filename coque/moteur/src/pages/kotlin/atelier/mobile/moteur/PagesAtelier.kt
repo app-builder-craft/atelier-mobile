@@ -43,17 +43,16 @@ class PagesAtelier internal constructor(
     suspend fun image(
         chemin: String,
         session: Long,
-        ressource: String,
-        limite: Int
+        ressource: String
     ): ResultatAppel<ByteArray, Unit> {
         val prefixe = "/pages/images/"
         val nom = ressource.removePrefix(prefixe)
-        if (ressource != prefixe + nom || !nomImage.matches(nom) || limite !in 1..256 * 1024) {
+        if (ressource != prefixe + nom || !nomImage.matches(nom)) {
             return ResultatAppel.RequeteInvalide
         }
         return fil.appel(
             "image-page", "GET", { prefixe + nom }, emptySet(), false, Unit, { _, _ -> },
-            adresse, page = RequetePage(chemin, session, "image/png", limite),
+            adresse, page = RequetePage(chemin, session, "image/png", 256 * 1024),
             decoder = { it.page("image/png") }
         )
     }
