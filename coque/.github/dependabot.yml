@@ -4,6 +4,15 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    # Le moteur publié fixe ces versions : les changer ici ne change pas l’application.
+    # essais/evolution/dependabot.py vérifie cette liste dans l’atelier.
+    ignore:
+      - dependency-name: "androidx.a2ui:a2ui-engine"
+      - dependency-name: "androidx.compose.material3:material3"
+      - dependency-name: "androidx.compose.material3:material3-a2ui"
+      - dependency-name: "com.android.tools.lint:lint-api"
+      - dependency-name: "com.yandex.div:compose"
+      - dependency-name: "io.coil-kt.coil3:coil-core"
     groups:
       outils-android:
         patterns: ["com.android.*", "gradle-wrapper"]
