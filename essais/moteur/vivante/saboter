@@ -25,7 +25,7 @@ variantes = [
      "changementsEtReprises", "304 doit garder le même aperçu"),
     ("Signal", "SuiviSession.kt", 'if (evenement.event == "relis") {', 'if (false) {',
      "changementsEtReprises", "Le signal doit devancer le minuteur"),
-    ("Minuteur", "SuiviSession.kt", "demander()\n                        delay(intervalle)",
+    ("Minuteur", "SuiviSession.kt", "demander()\n                            delay(intervalle)",
      "delay(intervalle)",
      "changementsEtReprises", "Le minuteur doit relire avec un flux sain"),
     ("Refus", "Fil.kt", "if (statut == 403 && envoi != null && !action.actualisation && page == null) {", "if (false) {",
