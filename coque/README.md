@@ -173,6 +173,14 @@ fusion et active **Require status checks to pass before merging**. Elle
 sélectionne `verify` de GitHub Actions et enregistre la règle. Gardez ce nom
 unique parmi les tâches du dépôt.
 
+Exigez aussi `garde`. Elle compare les fichiers de l’atelier à la version que
+déclare `.atelier-revision` et refuse un contrôle modifié. Pour les changer,
+lancez `./mettre-a-jour` depuis l’atelier. GitHub la lit sur `main` et bloque son
+événement, `pull_request_target`, par défaut dans un dépôt public : autorisez-le
+pour le seul fichier `.github/workflows/garde.yml`. Dans un projet réuni,
+`protect:main --projet` d’atelier-web fait ces réglages.
+[Événement de la garde](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)
+
 Si le contrôle doit s’imposer aussi aux administrateurs, activez **Do not
 allow bypassing the above settings**. Vérifiez la règle avec une PR qui fait
 échouer `./verifier`, puis avec sa correction. Réservez la revue des

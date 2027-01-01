@@ -41,6 +41,8 @@ atelier README.md
 atelier .agents/skills/*
 atelier aides/*
 atelier .github/workflows/verify.yml
+atelier .github/workflows/garde.yml
+atelier .github/workflows/versions-atelier.yml
 atelier .github/dependabot.yml
 application .gitignore
 application .atelier-revision

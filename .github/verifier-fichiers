@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Un fichier lourd reste pour toujours dans l’historique Git. Un fichier trop long ne se relit plus.
+set -euo pipefail
+refus=0
+while IFS= read -r -d '' fichier; do
+    [[ -f $fichier && ! -L $fichier ]] || continue
+    if (( $(wc -c < "$fichier") > 1048576 )); then
+        echo "$fichier : plus de 1 Mo. Ne le mettez pas dans Git." >&2
+        refus=1
+    fi
+    if [[ $fichier =~ \.(kt|kts|py|rb|pl|sh)$ ]] && (( $(wc -l < "$fichier") > 800 )); then
+        echo "$fichier : plus de 800 lignes. Séparez ce qui peut se lire seul." >&2
+        refus=1
+    fi
+done < <(git ls-files -z)
+exit "$refus"
