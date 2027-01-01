@@ -137,26 +137,33 @@ internal class Fil<P, D>(
     private suspend fun remplacer(
         nouvelle: Connexion<P, D>?,
         attente: Defi? = null,
-        memeSession: Boolean = false
+        memeSession: Boolean = false,
+        projectionFraiche: Boolean = false
     ) {
         if (conservation == null) {
-            publier(nouvelle, attente, memeSession)
+            publier(nouvelle, attente, memeSession, projectionFraiche)
         } else {
             withContext(Dispatchers.IO + NonCancellable) {
                 conservation.enregistrer(nouvelle)
-                publier(nouvelle, attente, memeSession)
+                publier(nouvelle, attente, memeSession, projectionFraiche)
             }
         }
     }
 
-    private fun publier(nouvelle: Connexion<P, D>?, attente: Defi?, memeSession: Boolean) {
+    private fun publier(
+        nouvelle: Connexion<P, D>?,
+        attente: Defi?,
+        memeSession: Boolean,
+        projectionFraiche: Boolean
+    ) {
         connexion = nouvelle
-        if (nouvelle == null) langueARelire.value = false
+        val masque = nouvelle != null && !projectionFraiche && langueARelire.value
         defi = attente
         if (!memeSession) generation++
         progression.value =
             attente?.vue ?: nouvelle?.etapes?.firstOrNull()?.let(EtapeConnexion::Obligation)
-        vue.value = nouvelle?.vue?.takeUnless { langueARelire.value }
+        vue.value = nouvelle?.vue?.takeUnless { masque }
+        langueARelire.value = masque
         generationConnectee.value = generation.takeIf { nouvelle != null }
     }
 
@@ -362,7 +369,6 @@ internal class Fil<P, D>(
                 val ouverture = lue?.ouverture
                 when {
                     ouverture != null && action.actualisation -> {
-                        langueARelire.value = false
                         remplacer(
                             Connexion(
                                 ouverture.jeton,
@@ -375,7 +381,8 @@ internal class Fil<P, D>(
                                 etag,
                                 langueAuDepart.balise
                             ),
-                            memeSession = ouverture.jeton == connexion?.jeton
+                            memeSession = ouverture.jeton == connexion?.jeton,
+                            projectionFraiche = true
                         )
                     }
 

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" formatted="false">Coque mobile</string>
+    <!-- Message affiché sur l’écran d’accueil provisoire. -->
     <string name="accueil">Identité provisoire</string>
     <string name="langue_affichee">fr</string>
 </resources>

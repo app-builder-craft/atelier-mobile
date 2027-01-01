@@ -20,7 +20,7 @@ suspend fun Context.obtenirService(): Service = withContext(Dispatchers.IO) {
     val courant = (application as? FournisseurService)?.service ?: synchronized(verrou) {
         service ?: application.creerService(langue).also { cree ->
             service = cree
-            Raccord.suivre(application, Service.sessionRelisible,
+            Raccord.suivre(application, Service.sessionVivante, Service.sessionRelisible,
                 { cree.reprendreSession() }, { cree.suivreSession(it) })
         }
     }

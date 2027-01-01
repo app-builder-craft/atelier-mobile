@@ -3,7 +3,7 @@ set -euo pipefail
 essai=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 atelier=$(cd -- "$essai/../.." && pwd -P)
 projet=$1
-"$atelier/creer.sh" 'Pages de la lanterne' example.lanterne.mobile "$projet"
+"$atelier/creer.sh" 'Pages de la lanterne' example.lanterne.mobile "$projet" "${@:2}"
 mkdir -p "$projet/moteur/contrats"
 jq '
     .models += [

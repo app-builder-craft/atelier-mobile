@@ -52,13 +52,14 @@ object Raccord {
     fun suivre(
         contexte: Context,
         vivante: Boolean,
+        relisible: Boolean,
         reprendre: suspend () -> Unit,
         suivre: suspend (Flow<Boolean>) -> Unit
     ) {
         if (!vivante) {
             cycle.launch(Dispatchers.IO) { reprendre() }
-            return
         }
+        if (!relisible) return
         cycle.launch {
             val reseau = requireNotNull(contexte.getSystemService(ConnectivityManager::class.java))
             ProcessLifecycleOwner.get().repeatOnLifecycle(Lifecycle.State.STARTED) {

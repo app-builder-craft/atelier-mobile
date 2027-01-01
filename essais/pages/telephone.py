@@ -148,6 +148,8 @@ class Pages(Requete):
             etat.appels_externes += 1
             return self.repondre(404)
         assert self.headers["User-Agent"] == f"{PAQUET}/1", self.headers
+        langues = self.headers.get_all("Accept-Language")
+        assert langues and len(langues) == 1 and langues[0] in {"en", "fr"}, langues
         if (methode, chemin) == ("POST", "/connexion"):
             assert json.loads(self.lire()) == dict(identifiant="Mina", motDePasse="fictif")
             etat.connecte = True

@@ -396,12 +396,14 @@ private class PageEnMemoire(
     }
 
     private fun masquer(message: String? = null) {
+        if (langue != service.revisionLangue) return
         pret = false
         brouillon.invaliderPage()
         etat = brouillon.envoiARelire ?: EtatPage.Indisponible(message)
     }
 
     private fun retirer(message: String?) {
+        if (langue != service.revisionLangue) return
         brouillon.effacer()
         pret = false
         etat = EtatPage.Indisponible(message)

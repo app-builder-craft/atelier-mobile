@@ -10,6 +10,11 @@ destination = Path("build/mutants")
 assert (source / "Fil.kt").is_file() and (genere / "Service.kt").is_file(), "Moteur fabriqué requis"
 
 variantes = [
+    ("LangueEnTete", "Fil.kt", "header(HttpHeaders.AcceptLanguage, langueAuDepart.balise)", "Unit",
+     "RelectureTest.langueRelueSansValidateur", "La connexion doit annoncer le français une seule fois"),
+    ("LangueValidateur", "Fil.kt", "action.conditionnelle && !langueARelire.value", "action.conditionnelle",
+     "RelectureTest.langueRelueSansValidateur", "Chaque changement doit relire sans validateur"),
+
     ("Menu", "ResultatAppel.kt", "chemin in chemins && autorise(requis)", "autorise(requis)",
      "changementsEtReprises", "La page absente du menu doit être refusée"),
     ("PageDroits", "ResultatAppel.kt", "chemin in chemins && autorise(requis)", "chemin in chemins",
@@ -32,10 +37,10 @@ variantes = [
      "dixMinutesHorsLigne", "La projection et le droit doivent rester après dix minutes hors ligne"),
     ("Concurrence", "Fil.kt", "relecture.withLock { lire() }", "lire()",
      "relecturesSerialisees", "Une seule relecture doit partir à la fois"),
-    ("Identite", "Fil.kt", "ouverture != null -> remplacer(ouverture)",
-     "ouverture != null -> remplacer(Connexion(ouverture.jeton, ouverture.vue, ouverture.etapes, connexion?.etag))",
+    ("Identite", "Fil.kt", "remplacer(ouverture.dansLangue(langueAuDepart.balise))",
+     "remplacer(Connexion(ouverture.jeton, ouverture.vue, ouverture.etapes, connexion?.etag))",
      "cacheEtValidateurLiesAUneSession", "Une nouvelle ouverture doit repartir sans validateur"),
-    ("Reseau", "SuiviSession.kt", "id.takeIf { enLigne }", "id",
+    ("Reseau", "SuiviSession.kt", "id?.takeIf { enLigne }?.let { it to choix }", "id?.takeIf { enLigne || choix.revision >= 0 }?.let { it to choix }",
      "changementsEtReprises", "La perte du réseau doit fermer le flux"),
     ("LectureLente", "Fil.kt", "requestTimeoutMillis = DELAI_HTTP_MILLIS", "requestTimeoutMillis = 5_000",
      "relectureLenteEtSignauxFusionnes", "Une relecture de six secondes doit aboutir"),
@@ -51,8 +56,8 @@ variantes = [
      "false", "RelectureTest.refuseLesAutresSuccesHttp",
      "Un succès HTTP autre que 200 ou 304 doit laisser la session précédente"),
     ("ValidateurSurDisque", "Conservation.kt",
-     "apercu.droits.mapNotNull(droitsParCode::get).toSet()\n                )",
-     "apercu.droits.mapNotNull(droitsParCode::get).toSet()\n                ),\n"
+     "langue = apercu.langue",
+     "langue = apercu.langue,\n"
      "                etag = jsonMoteur.parseToJsonElement(it.decodeToString()).pointeur(\"/etag\").chaine()",
      "RelectureTest.apercuDuneAncienneVersion",
      "La première relecture doit ignorer le validateur enregistré par l’ancienne version"),

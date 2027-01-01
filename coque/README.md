@@ -265,7 +265,7 @@ le tableau HTTP et écrit le message réseau. [Cycle de vie du ViewModel](https:
 
 ## Langues
 
-Le français est la source. Ajoute ou retire un dossier `values-en/` ou `values-b+zh+Hant/` pour changer les langues livrées. Traduis toutes les chaînes et renseigne `langue_affichee` avec la balise BCP 47. Après relecture, reporte le commentaire `based_on` donné par `./verifier` dans la chaîne traduite. Un commentaire XML avant la chaîne source peut préciser son contexte. Android suit la langue du téléphone et propose un réglage par application dès Android 13. Le moteur annonce la langue affichée aux services déclarés.
+Le français est la source. Ajoute ou retire un dossier `values-en/` ou `values-b+zh+Hant/` pour changer les langues livrées. Traduis toutes les chaînes et renseigne `langue_affichee` avec la balise BCP 47. Après relecture, reporte le commentaire `based_on` donné par `./verifier` dans la chaîne traduite. Précise le contexte dans un commentaire XML avant la source et reprends le glossaire du projet. Pour une date ou un nombre, construis la locale de formatage à partir de `langue_affichee`. Android suit la langue du téléphone et propose un réglage par application dès Android 13. Le moteur annonce la langue affichée aux services déclarés.
 
 Pendant `service.actualisationLangue`, garde la destination et la saisie et affiche un état d’attente. Sans opération de relecture déclarée, invite la personne à se reconnecter. Les pages déclarées gèrent leur propre brouillon.
 

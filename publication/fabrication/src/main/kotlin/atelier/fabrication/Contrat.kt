@@ -275,7 +275,8 @@ internal fun service(session: Session?, clients: List<Contrat>, pages: Pages?): 
         ""
     }
     val suivi = if (relisible) {
-        "fil.suivre(reseaux, ${session?.adresseSignal ?: "null"}) { reprendreSession() }"
+        "fil.suivre(reseaux, ${session?.adresseSignal ?: "null"}) { " +
+            "if (sessionVivante || actualisationLangue.value) reprendreSession() }"
     } else {
         ""
     }
