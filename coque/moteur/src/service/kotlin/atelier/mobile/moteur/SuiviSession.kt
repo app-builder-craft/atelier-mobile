@@ -8,6 +8,7 @@ import io.ktor.client.request.bearerAuth
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -32,7 +33,8 @@ internal class SuiviSession(
     intervalleSecondes: Long,
     private val identite: StateFlow<Long?>,
     private val jetonPour: suspend (Long) -> String?,
-    private val invalider: suspend (Long) -> Unit
+    private val invalider: suspend (Long) -> Unit,
+    private val pagesARelire: () -> Unit = {}
 ) {
     private val demandes = Channel<Unit>(Channel.CONFLATED)
     private val intervalle = intervalleSecondes * 1_000
@@ -54,13 +56,18 @@ internal class SuiviSession(
                         delay(intervalle)
                     }
                 }
-                if (signal != null) launch { ecouter(signal, id) }
-                for (demande in demandes) lire()
+                val relis = AtomicBoolean()
+                if (signal != null) launch { ecouter(signal, id, relis) }
+                for (demande in demandes) {
+                    val signalRecu = relis.getAndSet(false)
+                    lire()
+                    if (signalRecu) pagesARelire()
+                }
             }
         }
     }
 
-    private suspend fun ecouter(adresse: String, id: Long) {
+    private suspend fun ecouter(adresse: String, id: Long, relis: AtomicBoolean) {
         var facteur = 1L
         while (true) {
             val jeton = jetonPour(id) ?: return
@@ -83,7 +90,10 @@ internal class SuiviSession(
                                 ) {
                                     facteur = 1
                                 }
-                                if (evenement.event == "relis") demander()
+                                if (evenement.event == "relis") {
+                                    relis.set(true)
+                                    demander()
+                                }
                             }
                         } finally {
                             evenements.cancel()

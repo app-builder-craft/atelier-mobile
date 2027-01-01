@@ -74,7 +74,7 @@ class ParcoursTemoinTest {
   requêtes reçues au transport. Chaque écriture appelée doit avoir une réponse
   HTTP acceptée et une refusée. Le faux service reste dans les sources d’essai.
 - Les parcours tournent en clair et en sombre à 200 %. `./verifier-telephone`
-  les joue dès Android 9. AndroidX contrôle les noms et les cibles des actions
+  les joue dès Android 11. AndroidX contrôle les noms et les cibles des actions
   à partir d’Android 14. La commande affiche un avis sur les versions antérieures.
 - Défilez avec le clavier ouvert à 200 %. Vérifiez le contraste sur le fond réel.
   Avec TalkBack, écoutez l’ordre de lecture et le motif d’une erreur de champ.
@@ -119,3 +119,43 @@ allow bypassing the above settings**. Vérifiez la règle avec une PR qui fait
 changements au workflow et aux contrôles à leurs responsables. Ces réglages
 se font dans le dépôt de l’application avec votre accord.
 [Configuration d’une règle de protection](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule).
+
+## Ouvrir une page A2UI
+
+Dans `gradle.properties`, ajoute `pagesA2ui=lanterne,lire-page,agir-page`.
+Le réglage nomme `moteur/contrats/lanterne.json`, le GET et le POST. Exporte les deux
+opérations avec accès Bearer pour toute session complète et contrôle du chemin côté service.
+Le GET et le POST déclarent HTTP 200 avec un tableau `application/a2ui+json`.
+Le POST reçoit le message d’action officiel sous ce même média ou sous `application/json`, selon le contrat. Pour les chemins imbriqués,
+les deux opérations peuvent prendre `chemin` en query sur `/pages` et `/pages/actions`.
+La version annoncée par l’application est son `versionCode` dans le `User-Agent`.
+Régénère le verrou facultatif avec `./gradlew :interface:dependencies --write-locks --no-daemon`.
+
+Donne la priorité à tes écrans natifs. Pour le reste du menu autorisé, appelle
+`service.PageDecrite(chemin, modifier, indisponible = { revenirAuMenu() }, ouvrir = { naviguer(it) })`
+(import `atelier.mobile.pages.PageDecrite`), sous ton `MaterialTheme`. Le navigateur de
+l’application vérifie la destination actuelle et gère le retour. Donne au lecteur l’espace dont
+il a besoin et, si la page ne contient pas de liste, le défilement approprié.
+
+Publie une surface Basic v0.9 ou v0.9.1 par réponse. Envoie `createSurface` en premier, puis
+`updateComponents` et, si nécessaire, `updateDataModel` à la racine, dans l’un ou l’autre ordre.
+Le profil de l’atelier accepte
+Row, Column, List en racine à enfants explicites, Card, Divider, Text, Icon, Button, TextField et CheckBox.
+Les liaisons ciblent des valeurs scalaires absolues. Un bouton émet un événement avec ses
+liaisons, ou appelle `openUrl` avec un chemin littéral du menu. L’enfant du bouton est un
+texte ou une icône. Garde en natif les pages avec une image ou une longue liste issue des données.
+Les médias, les gabarits de liste, les calculs et les expressions régulières sont exclus.
+Budgets par page de 128 Kio décompressés, 128 composants, 16 niveaux de vue et
+2 048 caractères par texte. Un 422 porte un `errors` avec des pointeurs vers le modèle
+ou vers `/action/context/<clé>`. Les messages de refus s’affichent auprès du champ lié.
+
+Le faux service fabriqué accepte un tableau JSON par opération, par exemple
+``faux.lanterne.`lire-page`(document)``, puis ``faux.lanterne.`agir-page`(ReponseFactice.Refus(…))``
+ou ``faux.lanterne.`agir-page`(documentMisAJour)``. Vérifie le chemin et le corps dans `appels`.
+Dans un parcours, teste un nouveau nom d’action en changeant exclusivement les réponses.
+
+[Material 3 A2UI](https://developer.android.com/jetpack/androidx/releases/compose-material3)
+fournit le catalogue Android et son rendu. A2UI Engine donne accès au modèle de saisie. Material 3 1.5.0 garantit les API utilisées par cet
+alpha. Lifecycle ViewModel conserve le brouillon en mémoire à la recréation de l’activité.
+Lifecycle Compose relit aux retours au premier plan. Kotlinx Serialization valide la forme
+bornée du document et écrit le message réseau. [Cycle de vie du ViewModel](https://developer.android.com/topic/libraries/architecture/viewmodel)

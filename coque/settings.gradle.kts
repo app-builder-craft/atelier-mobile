@@ -16,5 +16,8 @@ dependencyResolutionManagement {
 
 rootProject.name = "coque-mobile"
 include(":interface", ":moteur-android", ":moteur")
+if (providers.gradleProperty("pagesA2ui").isPresent) {
+    include(":pages-a2ui")
+}
 includeBuild("gradle/regles-lint")
 includeBuild("gradle/fabrication")

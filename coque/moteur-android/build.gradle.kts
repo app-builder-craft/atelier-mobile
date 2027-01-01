@@ -50,6 +50,10 @@ androidComponents.onVariants { variante ->
     if (contrats.isNotEmpty()) {
         variante.sources.kotlin?.addStaticSourceDirectory("src/service/kotlin")
         variante.sources.manifests.addStaticManifestFile("src/service/AndroidManifest.xml")
+        requireNotNull(variante.buildConfigFields).put(
+            "PAGES_A2UI",
+            BuildConfigField("boolean", (findProject(":pages-a2ui") != null).toString(), null)
+        )
         val locales = if (variante.buildType == "debug") adresses.joinToString(" ") else ""
         requireNotNull(variante.buildConfigFields).put(
             "ADRESSES_LOCALES",
@@ -60,6 +64,7 @@ androidComponents.onVariants { variante ->
 
 dependencies {
     api(project(":moteur"))
+    findProject(":pages-a2ui")?.let { api(it) }
     if (contrats.isNotEmpty()) {
         implementation(libs.ktor.okhttp)
         implementation(libs.lifecycle.process)

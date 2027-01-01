@@ -93,6 +93,15 @@ internal class Contrat(
         url.toASCIIString().trimEnd('/')
     }
     val operations = doc.liste("operations").let { liste ->
+        liste.forEach { operation ->
+            val reponse = operation.liste("responses").firstOrNull { "bodies" in it }
+                ?: return@forEach
+            val medias = reponse.liste("bodies").joinToString(", ") { it.txt("media_type") }
+            throw IllegalArgumentException(
+                "opération ${operation.txt("id")} — HTTP ${reponse.entier("status")} : " +
+                    "plusieurs types de réponse non pris en charge ($medias)"
+            )
+        }
         liste.associateBy { it.txt("id") }.also {
             require(it.size == liste.size) { "identifiants d’opération dupliqués" }
         }
@@ -147,9 +156,10 @@ internal class Contrat(
         contexte("modèle $id") { modele(modeles.getValue(id)) }
     }
 
-    fun rendre(): String {
+    fun rendre(pages: Pages?): String {
         val fonctions = operations.values.mapNotNull { op ->
             val id = op.txt("id")
+            if (pages?.contrat === this && id in pages.operations) return@mapNotNull null
             if (session?.permetOperation(this, op) == false) {
                 require(session?.role(this, id) == null) {
                     "opération de session absente de protected_operations : $id"
@@ -198,7 +208,7 @@ internal class Contrat(
         val constructeur = if (multiple) {
             "class Client internal constructor(private val fil: Fil<$sujetQualifie, Droit>, private val adresseService: String) {"
         } else {
-            service(session, listOf(this))
+            service(session, listOf(this), pages)
         }
         return enTete(paquet, multiple) + """
             |
@@ -240,7 +250,7 @@ internal fun cheminValide(chemin: String) =
         it.matches(Regex("[A-Za-z0-9._~-]+")) && it !in setOf(".", "..")
     } && "//" !in chemin
 
-internal fun service(session: Session?, clients: List<Contrat>): String {
+internal fun service(session: Session?, clients: List<Contrat>, pages: Pages?): String {
     val sujet = session?.let { "${it.proprietaire.paquet}.${it.sujet}" } ?: "Nothing"
     val adresses = clients.joinToString(", ") { "${q(it.identifiant)} to ${q(it.base)}" }
     val conservation = if (session?.surAppareil == true) {
@@ -295,7 +305,7 @@ internal fun service(session: Session?, clients: List<Contrat>): String {
         |    @Suppress("UNUSED_PARAMETER")
         |    suspend fun suivreSession(reseaux: Flow<Boolean>) { $suivi }
         |    @JvmSynthetic
-        |    internal fun fermerTransport() = fil.fermer()
+        |    internal fun fermerTransport() = fil.fermer()${pages?.source.orEmpty()}
     """.trimMargin()
 }
 

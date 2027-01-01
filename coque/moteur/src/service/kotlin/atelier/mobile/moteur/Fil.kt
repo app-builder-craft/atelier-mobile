@@ -16,6 +16,7 @@ import io.ktor.http.ParametersBuilder
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentType
 import io.ktor.util.AttributeKey
+import io.ktor.utils.io.readBuffer
 import io.ktor.utils.io.toByteArray
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -29,10 +30,17 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.io.readByteArray
 
 private const val DELAI_HTTP_MILLIS = 15_000L
 
 private val operationAtelier = AttributeKey<String>("atelier.operation")
+
+internal const val MEDIA_PAGE = "application/a2ui+json"
+internal const val LIMITE_PAGE = 128 * 1024
+internal const val LIMITE_REFUS_PAGE = 16 * 1024
+
+internal class RequetePage(val chemin: String, val identite: Long)
 
 internal class Fil<P, D>(
     moteur: HttpClientEngine,
@@ -53,8 +61,13 @@ internal class Fil<P, D>(
     private val vue = MutableStateFlow(connexion?.vue)
     private val generationConnectee = MutableStateFlow(if (connexion != null) 0L else null)
     private val relecture = Mutex()
+    private val signalPages = MutableStateFlow(0L)
+    val relirePages = signalPages.asStateFlow()
+    val identite = generationConnectee.asStateFlow()
     private val suivi = intervalle?.let {
-        SuiviSession(http, it, generationConnectee, ::jetonPour, ::invalider)
+        SuiviSession(http, it, generationConnectee, ::jetonPour, ::invalider) {
+            signalPages.value++
+        }
     }
     private val progression = MutableStateFlow<EtapeConnexion?>(null)
     val session = vue.asStateFlow()
@@ -69,6 +82,10 @@ internal class Fil<P, D>(
 
     fun permetPage(chemin: String, requis: Set<D>) = progression.value == null &&
         vue.value?.permetPage(chemin, requis) == true
+
+    fun pageAutorisee(chemin: String, identite: Long) =
+        chemin.length <= 256 && cheminMenu(chemin) && generationConnectee.value == identite &&
+            permetPage(chemin, emptySet()) && vue.value?.permetPageDecrite(chemin) == true
 
     suspend fun <T> actualiser(lire: suspend () -> T): T = relecture.withLock { lire() }
 
@@ -128,6 +145,7 @@ internal class Fil<P, D>(
         adresse: String,
         action: ActionSession = ActionSession(),
         corpsSucces: (Int) -> Boolean = { true },
+        page: RequetePage? = null,
         preparer: (
             String?
         ) -> Pair<ParametersBuilder.() -> Unit, OutgoingContent?> = { Pair({}, null) },
@@ -157,6 +175,9 @@ internal class Fil<P, D>(
                     return ResultatAppel.DroitManquant
                 }
             }
+            if (page != null && !pageAutorisee(page.chemin, page.identite)) {
+                return ResultatAppel.DroitManquant
+            }
             avant to generation
         }
         val lieSession = !fermer && (requis != null || action.ouverture || action.defi)
@@ -175,8 +196,11 @@ internal class Fil<P, D>(
                     attributes.put(operationAtelier, operation)
                     method = HttpMethod.parse(verbe)
                     envoi?.let { bearerAuth(it.jeton) }
+                    if (page != null) {
+                        header(HttpHeaders.Accept, "$MEDIA_PAGE, application/problem+json")
+                    }
                     if (validateur != null) header(HttpHeaders.IfNoneMatch, validateur)
-                    if (action.actualisation && intervalle != null) {
+                    if (page != null || (action.actualisation && intervalle != null)) {
                         timeout { requestTimeoutMillis = DELAI_HTTP_MILLIS }
                     }
                     url.encodedParameters.query()
@@ -202,10 +226,28 @@ internal class Fil<P, D>(
                         etag = rep.headers[HttpHeaders.ETag]?.takeIf { etagValide(it, envoi.jeton) }
                     }
                     val lireCorps = code in 400..599 || (code in 200..299 && corpsSucces(code))
-                    val octets = if (lireCorps) rep.bodyAsChannel().toByteArray() else byteArrayOf()
+                    val media = rep.contentType()?.withoutParameters()?.toString().takeIf {
+                        lireCorps
+                    }
+                    val octets = if (!lireCorps) {
+                        byteArrayOf()
+                    } else if (page == null) {
+                        rep.bodyAsChannel().toByteArray()
+                    } else {
+                        val attendu = if (code == 200) MEDIA_PAGE else "application/problem+json"
+                        val limite = if (code == 200) LIMITE_PAGE else LIMITE_REFUS_PAGE
+                        if (media != attendu) return@execute ResultatAppel.HorsContrat(code)
+                        val bornes = rep.bodyAsChannel().readBuffer(
+                            limite.toLong() + 1
+                        ).readByteArray()
+                        if (bornes.size > limite || (code != 200 && !profondeurProbleme(bornes))) {
+                            return@execute ResultatAppel.HorsContrat(code)
+                        }
+                        bornes
+                    }
                     val lue = Reponse<P, D>(
                         code,
-                        if (lireCorps) rep.contentType()?.withoutParameters()?.toString() else null,
+                        media,
                         octets,
                         rep.headers[HttpHeaders.ContentDisposition],
                         secrets,
@@ -256,7 +298,12 @@ internal class Fil<P, D>(
         if (!lieSession) return resultat
         return verrou.withLock {
             if (generation != attendu) return@withLock ResultatAppel.SessionFermee
-            if (statut == 403 && envoi != null && !action.actualisation) suivi?.demander()
+            if (statut == 403 && envoi != null && !action.actualisation && page == null) {
+                suivi?.demander()
+            }
+            if (page != null && !pageAutorisee(page.chemin, page.identite)) {
+                return@withLock ResultatAppel.DroitManquant
+            }
             if (resultat is ResultatAppel.Succes) {
                 val lue = reponse
                 val ouverture = lue?.ouverture
@@ -301,4 +348,32 @@ internal class Fil<P, D>(
     } else {
         ResultatAppel.Injoignable
     }
+}
+
+// Le décodeur de problèmes existant reçoit un document borné, y compris en profondeur.
+private fun profondeurProbleme(octets: ByteArray): Boolean {
+    var profondeur = 0
+    var chaine = false
+    var echappe = false
+    for (octet in octets) {
+        val c = octet.toInt().toChar()
+        if (chaine) {
+            if (echappe) {
+                echappe = false
+            } else if (c ==
+                '\\'
+            ) {
+                echappe = true
+            } else if (c == '"') {
+                chaine = false
+            }
+        } else {
+            when (c) {
+                '"' -> chaine = true
+                '{', '[' -> if (++profondeur > 16) return false
+                '}', ']' -> if (--profondeur < 0) return false
+            }
+        }
+    }
+    return profondeur == 0 && !chaine
 }

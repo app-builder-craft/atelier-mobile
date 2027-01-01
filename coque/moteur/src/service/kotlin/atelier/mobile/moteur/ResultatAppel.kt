@@ -55,6 +55,8 @@ class Menu internal constructor(
     actions: List<String>,
     enfants: List<Menu> = emptyList()
 ) {
+    @set:JvmSynthetic
+    internal var ancetreAdmis = true
     private val enfantsRecus = enfants.toList()
     val enfants: List<Menu> get() = enfantsRecus.toList()
     private val actionsRecues = actions.toList()
@@ -78,6 +80,13 @@ class SessionActive<out P, out D> internal constructor(
             }
         }
         ajouter(menuRecu)
+    }
+
+    internal fun permetPageDecrite(chemin: String): Boolean {
+        fun contient(entrees: List<Menu>): Boolean = entrees.any {
+            it.ancetreAdmis && (it.chemin == chemin || contient(it.enfants))
+        }
+        return contient(menuRecu)
     }
 
     /** Les chemins connus sont ceux pour lesquels l’application a un écran. */

@@ -17,6 +17,7 @@ kotlin {
 }
 
 val avecContrats = rootProject.fileTree("moteur/contrats") { include("*.json") }.files.isNotEmpty()
+val avecPages = findProject(":pages-a2ui") != null
 val avecAdressesLocales = providers.gradlePropertiesPrefixedBy("adresseLocale.").get().isNotEmpty()
 
 android {
@@ -66,6 +67,8 @@ android {
 
     lint {
         warningsAsErrors = true
+        // Juger aussi le raccord Android et le lecteur de pages sur la version minimum.
+        checkDependencies = true
         // Une version publiée ailleurs ne doit pas rendre rouge un projet qui n’a pas changé.
         disable += setOf(
             "AndroidGradlePluginVersion",
@@ -82,6 +85,7 @@ val forbiddenApis = configurations.create("forbiddenApis") {
 
 dependencyLocking {
     lockMode = LockMode.STRICT
+    if (avecPages) lockFile = file("gradle-pages-a2ui.lockfile")
 }
 
 dependencies {
@@ -117,6 +121,7 @@ val fabrication = if (avecContrats) {
 }
 val signatures = files("frontiere.signatures")
 if (avecContrats) signatures.from("frontiere-service.signatures")
+if (avecPages) signatures.from("frontiere-pages.signatures")
 val fichiersDePolitique = fileTree("src") {
     include("**/res/xml*/securite_reseau*.xml", "**/res/xml*/exclusions_sauvegarde.xml")
 }
@@ -129,6 +134,7 @@ androidComponents.onVariants { variante ->
     }
     val compilation = variante.compileConfiguration
     compilation.resolutionStrategy.activateDependencyLocking()
+    if (avecPages) variante.runtimeConfiguration.resolutionStrategy.activateDependencyLocking()
     compilation.incoming.beforeResolve {
         val dependances = compilation.allDependencies
         require(dependances.none { it is FileCollectionDependency }) {

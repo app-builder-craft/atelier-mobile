@@ -28,3 +28,7 @@ tasks.register<JavaExec>("formater") {
     mainClass = "com.pinterest.ktlint.Main"
     args("--format", "**/*.kt", "**/*.kts", "!**/.gradle/**", "!**/build/**")
 }
+
+tasks.register("verifierPages") {
+    if (findProject(":pages-a2ui") != null) dependsOn(":pages-a2ui:testDebugUnitTest")
+}

@@ -24,6 +24,8 @@ gradle.rootProject(
             }
         }
 
+        // La version alpha d’A2UI vient du catalogue, même si le lecteur est désactivé.
+        // Les mises à jour du lecteur se vérifient avec Material 3 et le profil de publication.
         afterEvaluate {
             val catalogues = extensions.findByType<VersionCatalogsExtension>()
             catalogues?.find("libs")?.ifPresent { catalogue ->

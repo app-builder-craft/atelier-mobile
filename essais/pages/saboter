@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Retire une borne à la fois dans une copie et exige le test rouge correspondant."""
+from pathlib import Path
+import subprocess
+import tempfile
+from xml.etree import ElementTree
+
+ESSAI = Path(__file__).resolve().parent
+LECTEUR = Path("pages-a2ui/src")
+PAQUET = Path("kotlin/atelier/mobile/pages")
+
+# Chaque source modifiée est compilée dans un paquet distinct. Un échec de compilation
+# ou une sélection vide de tests ne vaut jamais une borne éprouvée.
+MUTATIONS = [
+    ("Version", "versionEtCatalogue",
+     'require(version == "v0.9" || version == "v0.9.1")', "Unit"),
+    ("Catalogue", "versionEtCatalogue",
+     "catalogue == CATALOGUE", "catalogue.isNotBlank()"),
+    ("Surface", "surfaceUniqueEtModeleNonSynchronise",
+     'require(composants.texte("surfaceId") == surface)', "Unit"),
+    ("Cles", "clesSansAmbiguite",
+     "require(requireNotNull(piles.last()).add(cle))", "piles.last()?.add(cle)"),
+    ("Texte", "textesBornes",
+     "primitif.isString && primitif.content.length <= MAX_TEXTE", "primitif.isString"),
+    ("Largeur", "largeurBornee",
+     "noeuds.size in 1..MAX_COMPOSANTS", "noeuds.isNotEmpty()"),
+    ("ProfondeurGraphe", "profondeurDuGraphe",
+     "profondeur <= MAX_PROFONDEUR && visites.add(id)", "visites.add(id)"),
+    ("ProfondeurJson", "profondeurJsonAvantParseur",
+     "require(piles.size < MAX_JSON)", "Unit"),
+    ("Expansion", "pasDeCycleNiDeMultiplication",
+     "require(profondeur <= MAX_PROFONDEUR && visites.add(id))",
+     "require(profondeur <= MAX_PROFONDEUR); visites.add(id)"),
+    ("Ressources", "aucuneRessourceNiEffetAutomatique",
+     '"Icon" -> setOf("name")', '"Icon" -> setOf("name"); "Image" -> setOf("url")'),
+    ("Auto", "aucuneRessourceNiEffetAutomatique",
+     "require(noeud.keys.all { it in permises || it in propres })",
+     'require(noeud.keys.all { it in permises || it in propres || it == "onLoad" })'),
+    ("Gabarits", "pasDeGabarits", 'val enfants = noeud.getValue("children").tableau()',
+     'val contenu = noeud.getValue("children")\n'
+     '                val enfants = if (contenu is JsonObject) '
+     'JsonArray(listOf(contenu.getValue("componentId"))) else contenu.tableau()'),
+    ("Liste", "listeEnRacine",
+     'if (type == "List") require(profondeur == 1)', "Unit"),
+    ("Fonctions", "aucuneRessourceNiEffetAutomatique",
+     ' && appel.texte("call") == "openUrl"', ""),
+    ("Navigation", "navigationRelativeEtCanonique",
+     'args.keys == setOf("url") && cheminLocal(destination)', 'args.keys == setOf("url")'),
+    ("Calcul", "calculEtLiaisonsBornes",
+     '"TextField", "CheckBox" -> setOf("label", "value", "variant")',
+     '"TextField", "CheckBox" -> setOf("label", "value", "variant", "validationRegexp")'),
+]
+
+
+TRANSPORT = [
+    ("Flux", "Fil.kt", "limite.toLong() + 1", "Long.MAX_VALUE",
+     "arreteLaLectureSansAttendreLaFinDuFlux"),
+    ("Media", "Fil.kt", "if (media != attendu) return@execute ResultatAppel.HorsContrat(code)",
+     "Unit", "lectureEtGesteBornesAuContrat"),
+    ("Probleme", "Fil.kt", "&& !profondeurProbleme(bornes)", "&& false",
+     "lectureEtGesteBornesAuContrat"),
+    ("Corps", "Fil.kt", "bornes.size > limite ||", "false ||", "lectureEtGesteBornesAuContrat"),
+    ("Ancetre", "Fil.kt", "&& vue.value?.permetPageDecrite(chemin) == true", "",
+     "ancetreRetireEtReponseTardive"),
+    ("Menu", "Fil.kt", "page != null && !pageAutorisee(page.chemin, page.identite)",
+     "false", "lectureEtGesteBornesAuContrat"),
+]
+
+
+def verifier(projet, module, tache, nom_test, attendus):
+    arguments = [partie for classe, test in sorted(attendus)
+                 for partie in ("--tests", f"{classe}.{test}")]
+    retour = subprocess.run([
+        "./gradlew", f":{module}:{tache}", "--no-daemon", "--console=plain", *arguments
+    ], cwd=projet, timeout=480)
+    rapports = projet / module / "build/test-results" / tache
+    executes, rouges = set(), set()
+    for xml in rapports.glob(f"TEST-*.{nom_test}.xml"):
+        for cas in ElementTree.parse(xml).iter("testcase"):
+            cle = (cas.attrib["classname"], cas.attrib["name"])
+            executes.add(cle)
+            if cas.find("failure") is not None:
+                rouges.add(cle)
+    for classe, test in sorted(rouges):
+        print(f"Rouge {classe.split('.sabotage')[1].split('.')[0]} : {test}", flush=True)
+    assert retour.returncode and executes == attendus and rouges == attendus, (
+        f"Tests non exécutés : {attendus - executes}. Mutations survivantes : {attendus - rouges}."
+    )
+
+
+def transport(projet):
+    subprocess.run(["./gradlew", ":moteur:fabriquerMoteur", "--no-daemon", "--console=plain"],
+                   cwd=projet, timeout=240, check=True)
+    moteur = projet / "moteur"
+    with (moteur / "build.gradle.kts").open("a") as fichier:
+        fichier.write("\ndependencies { testImplementation(libs.ktor.mock) }\n")
+    racines = ["src/main/kotlin", "src/service/kotlin", "src/pages/kotlin", "build/generated/moteur"]
+    sources = {f.name: f.read_text() for racine in racines for f in (moteur / racine).rglob("*.kt")}
+    sources["Pilote.kt"] = (ESSAI / "Pilote.kt").read_text()
+    attendus = set()
+    for nom, fichier, ancien, mutant, test in TRANSPORT:
+        paquet = f"atelier.mobile.moteur.sabotage{nom}"
+        dossier = moteur / "src/test/kotlin" / f"sabotage{nom}"
+        dossier.mkdir()
+        for cle, texte in sources.items():
+            if cle == fichier:
+                assert ancien in texte, nom
+                texte = texte.replace(ancien, mutant)
+            (dossier / cle).write_text(texte.replace("atelier.mobile.moteur", paquet))
+        attendus.add((f"{paquet}.PilotePages", test))
+    verifier(projet, "moteur", "test", "PilotePages", attendus)
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="pages-mutations-") as temporaire:
+        projet = Path(temporaire) / "projet"
+        subprocess.run([ESSAI / "preparer", projet], check=True, timeout=30)
+        main = (projet / LECTEUR / "main" / PAQUET / "Document.kt").read_text()
+        tests = (projet / LECTEUR / "test" / PAQUET / "DocumentTest.kt").read_text()
+        attendus = set()
+        for nom, test, ancien, mutant in MUTATIONS:
+            assert main.count(ancien) == 1, nom
+            paquet = f"atelier.mobile.pages.sabotage{nom}"
+            dossier = projet / LECTEUR / "test" / PAQUET / f"sabotage{nom}"
+            dossier.mkdir()
+            (dossier / "Document.kt").write_text(
+                main.replace(ancien, mutant).replace("package atelier.mobile.pages", f"package {paquet}")
+            )
+            (dossier / "DocumentTest.kt").write_text(
+                tests.replace("package atelier.mobile.pages", f"package {paquet}")
+            )
+            attendus.add((f"{paquet}.DocumentTest", test))
+        verifier(projet, "pages-a2ui", "testDebugUnitTest", "DocumentTest", attendus)
+        transport(projet)
+
+
+if __name__ == "__main__":
+    main()

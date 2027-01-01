@@ -64,6 +64,11 @@ internal class Reponse<P, D>(
     private fun jsonBrut() =
         jsonMoteur.parseToJsonElement(corps.decodeToString(throwOnInvalidSequence = true))
 
+    fun page(): ByteArray {
+        require(statut == 200 && media == MEDIA_PAGE)
+        return corps
+    }
+
     fun fichier(type: String): Fichier {
         require(media == type)
         val nom = disposition?.let {

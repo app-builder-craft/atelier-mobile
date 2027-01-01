@@ -1,0 +1,1 @@
+[{"createSurface":{"surfaceId":"annonce","catalogId":"https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json"},"version":"v0.9"},{"updateComponents":{"surfaceId":"annonce","components":[{"id":"root","component":"Text","text":"Bienvenue au studio"}]},"version":"v0.9"}]

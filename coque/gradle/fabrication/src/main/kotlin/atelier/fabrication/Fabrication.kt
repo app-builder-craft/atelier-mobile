@@ -8,8 +8,11 @@ import org.gradle.api.Project
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
+import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
@@ -32,6 +35,10 @@ class Fabrication : Plugin<Project> {
 
 @CacheableTask
 abstract class Produire : DefaultTask() {
+    @get:Input
+    @get:Optional
+    abstract val pages: Property<String>
+
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val entrees: ConfigurableFileCollection
@@ -97,11 +104,12 @@ abstract class Produire : DefaultTask() {
             it.session = session
         }
 
+        val lecteur = pages.orNull?.let { configurerPages(it, contrats, clients, session) }
         val sources = clients.associate { client ->
             val chemin = if (multiple) "${client.identifiant}/Client.kt" else "Service.kt"
-            chemin to contexte(client.identifiant) { client.rendre() }
+            chemin to contexte(client.identifiant) { client.rendre(lecteur) }
         }.toMutableMap()
-        if (multiple) sources["Service.kt"] = entree(clients, session, droits)
+        if (multiple) sources["Service.kt"] = entree(clients, session, droits, lecteur)
         if (clients.size == 1) {
             sources["Service.kt"] = sources.getValue("Service.kt") + enumDroits(droits)
         }
@@ -131,12 +139,17 @@ abstract class Produire : DefaultTask() {
     }
 }
 
-private fun entree(clients: List<Contrat>, session: Session?, droits: Map<String, String>): String {
+private fun entree(
+    clients: List<Contrat>,
+    session: Session?,
+    droits: Map<String, String>,
+    pages: Pages?
+): String {
     val declarations = clients.joinToString("\n    ") {
         "val ${membre(
             it.identifiant
         )} = ${it.paquet}.Client(fil, adresses.getValue(${q(it.identifiant)}))"
     }
     return enTete("atelier.mobile.moteur") + enumDroits(droits) +
-        "\n${service(session, clients)}\n    $declarations\n}\n"
+        "\n${service(session, clients, pages)}\n    $declarations\n}\n"
 }

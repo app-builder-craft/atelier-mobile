@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+essai=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+atelier=$(cd -- "$essai/../.." && pwd -P)
+projet=$1
+"$atelier/creer.sh" 'Pages de la lanterne' example.lanterne.mobile "$projet"
+mkdir -p "$projet/moteur/contrats"
+jq '
+    .models += [
+        {id:"description-page", kind:"array", items:{kind:"model",model_id:"message-a2ui"}},
+        {id:"message-a2ui", kind:"object", fields:[]},
+        {id:"signal-page", kind:"scalar", type:{kind:"primitive",name:"string"}}
+    ] |
+    (.operations[] | select(.id == "profil")) |= (
+        .request.parameters = [{in:"header",name:"If-None-Match",required:false,
+            type:{kind:"primitive",name:"string"}}] |
+        .responses += [{status:304,outcome:"error"}] |
+        .session_refresh = {poll_interval_seconds:300,signal_operation_id:"ecouter"}
+    ) |
+    .operations += [
+        (.operations[] | select(.id == "profil") |
+            .id = "ecouter" | .path = "/signal" | del(.session_refresh) |
+            .request.parameters = [] |
+            .responses = [{status:200,outcome:"success",body:{media_type:"text/event-stream",
+                model_id:"signal-page",envelope:{kind:"none"}}}])
+    ] |
+    .operations += [
+        (.operations[] | select(.id == "chercher") |
+            .id = "lire-page" | .path = "/pages/{page}" |
+            .request.parameters = [{in:"path",name:"page",required:true,
+                type:{kind:"primitive",name:"string"}}] |
+            .responses = [{status:200,outcome:"success",body:{media_type:"application/a2ui+json",
+                model_id:"description-page",envelope:{kind:"none"}}}])
+    ] |
+    .operations += [
+        (.operations[] | select(.id == "lire-page") |
+            .id = "agir-page" | .method = "POST" | .path += "/actions" |
+            .request.body = {required:true,model_id:"message-a2ui",
+                media_types:["application/a2ui+json"]} |
+            .responses += [{status:422,outcome:"error",body:{media_type:"application/problem+json",
+                model_id:"probleme",envelope:{kind:"none"}}}])
+    ]
+' "$essai/../luth/contrats/luth.json" > "$projet/moteur/contrats/lanterne.json"
+jq 'del(.refresh)' "$essai/../luth/session.json" > "$projet/moteur/session.json"
+printf '\npagesA2ui=lanterne,lire-page,agir-page\n' >> "$projet/gradle.properties"

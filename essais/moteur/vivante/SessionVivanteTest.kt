@@ -136,6 +136,8 @@ class SessionVivanteTest {
                             service.session.first { it != null && Droit.STUDIO_RESERVER in it.droits }
                         }
 
+                        // Couper un flux ouvert : sinon le service peut le compter après la coupure.
+                        attendre { faux.flux.get() == 1 }
                         reseau.value = false
                         check(withTimeoutOrNull(3_000) {
                             attendre { faux.flux.get() == 0 }
