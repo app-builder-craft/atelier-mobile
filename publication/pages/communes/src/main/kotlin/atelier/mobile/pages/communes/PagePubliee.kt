@@ -1,17 +1,26 @@
 package atelier.mobile.pages.communes
 
+import android.net.ConnectivityManager
+import android.net.Network
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -26,6 +35,10 @@ import atelier.mobile.moteur.SourcePages
 import atelier.mobile.pages.EtatPage
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -67,10 +80,14 @@ fun SourcePages.PagePubliee(
         }
         val vie = LocalLifecycleOwner.current.lifecycle
         val actions = menu?.menu.orEmpty().actionsDe(chemin)
-        LaunchedEffect(memoire, vie, actions) {
+        val reseau = requireNotNull(
+            LocalContext.current.getSystemService(ConnectivityManager::class.java)
+        )
+        LaunchedEffect(memoire, vie, actions, reseau) {
             vie.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 try {
-                    pagesAtelier.signal.collect { memoire.relire() }
+                    merge(pagesAtelier.signal.map { Unit }, reseau.reseauDisponible())
+                        .collect { memoire.relire() }
                 } finally {
                     memoire.suspendre()
                 }
@@ -78,13 +95,23 @@ fun SourcePages.PagePubliee(
         }
         val envois = rememberCoroutineScope()
         val visible = pagesAtelier.permet(chemin, courant)
-        etat(
-            if (visible) {
-                memoire.etat
+        val courantEtat = if (visible) {
+            memoire.etat
+        } else {
+            memoire.etat as? EtatPage.Indisponible ?: EtatPage.Indisponible(null)
+        }
+        key(memoire.occurrence) {
+            if (courantEtat is EtatPage.Refus && courantEtat.auChamp) {
+                val raison = memoire.brouillon.erreurs.values.joinToString("\n")
+                Box(
+                    Modifier.size(1.dp).semantics {
+                        paneTitle = if (memoire.occurrence % 2 == 0) raison else "$raison\u200B"
+                    }
+                )
             } else {
-                memoire.etat as? EtatPage.Indisponible ?: EtatPage.Indisponible(null)
+                etat(courantEtat)
             }
-        )
+        }
         memoire.brouillon.page?.takeIf { visible }?.let { document ->
             key(document) {
                 val auPremierPlan = { vie.currentState.isAtLeast(Lifecycle.State.STARTED) }
@@ -116,6 +143,23 @@ fun SourcePages.PagePubliee(
     }
 }
 
+private fun ConnectivityManager.reseauDisponible() = callbackFlow {
+    val suivi = object : ConnectivityManager.NetworkCallback() {
+        private var courant = activeNetwork
+
+        override fun onAvailable(network: Network) {
+            if (courant != network) trySend(Unit)
+            courant = network
+        }
+
+        override fun onLost(network: Network) {
+            if (courant == network) courant = null
+        }
+    }
+    registerDefaultNetworkCallback(suivi)
+    awaitClose { unregisterNetworkCallback(suivi) }
+}
+
 private class PageEnMemoire(
     private val service: PagesAtelier,
     private val chemin: String,
@@ -124,7 +168,11 @@ private class PageEnMemoire(
     private val lecteurs: Map<String, LecteurPage>
 ) {
     private val verrou = brouillon.verrou
-    var etat by mutableStateOf<EtatPage>(EtatPage.Chargement(brouillon.page != null))
+    var etat by mutableStateOf(
+        brouillon.envoiARelire ?: EtatPage.Chargement(brouillon.page != null)
+    )
+        private set
+    var occurrence by mutableIntStateOf(0)
         private set
     private var pret = false
 
@@ -138,7 +186,7 @@ private class PageEnMemoire(
             brouillon.erreurs.isEmpty()
         ) {
             brouillon.dernierEnvoi = null
-            if (pret) etat = EtatPage.Affichee
+            if (etat is EtatPage.Refus) etat = EtatPage.Affichee
         }
     }
 
@@ -169,16 +217,22 @@ private class PageEnMemoire(
     private suspend fun lire(apresEnvoi: Boolean = false) {
         pret = false
         val revision = brouillon.revision
-        if (!apresEnvoi) etat = EtatPage.Chargement(brouillon.page != null)
+        if (!apresEnvoi && brouillon.dernierEnvoi == null) {
+            etat = EtatPage.Chargement(brouillon.page != null)
+        }
         val resultat = service.lire(chemin, identite)
         if (revision != brouillon.revision) return
+        if (brouillon.dernierEnvoi is EtatPage.NonEnvoye && resultat != ResultatAppel.Injoignable) {
+            brouillon.dernierEnvoi = null
+        }
         val raisonEnvoi = (brouillon.dernierEnvoi as? EtatPage.Refus)?.message.takeIf { apresEnvoi }
         when (resultat) {
             is ResultatAppel.Succes -> if (!publier(resultat.valeur, revision)) masquer()
 
             ResultatAppel.Injoignable -> {
-                etat = brouillon.dernierEnvoi?.takeIf { apresEnvoi || it == EtatPage.SansReponse }
+                etat = brouillon.dernierEnvoi?.takeIf { apresEnvoi } ?: brouillon.envoiARelire
                     ?: EtatPage.HorsLigne(brouillon.page != null)
+                pret = etat is EtatPage.NonEnvoye && brouillon.page != null
             }
 
             is ResultatAppel.Refus -> refuserLecture(
@@ -204,7 +258,8 @@ private class PageEnMemoire(
             etat = EtatPage.Envoi
             // Une fermeture de l’écran pendant l’envoi laisse aussi une issue inconnue.
             brouillon.dernierEnvoi = EtatPage.SansReponse
-            when (val resultat = service.agir(chemin, identite, geste.corps)) {
+            var nonEnvoye = false
+            when (val resultat = service.agir(chemin, identite, geste.corps) { nonEnvoye = true }) {
                 is ResultatAppel.Succes -> {
                     if (autorisee(document)) {
                         envoyees.forEach { (champ, envoye) ->
@@ -222,7 +277,9 @@ private class PageEnMemoire(
                     }
                 }
 
-                is ResultatAppel.Refus -> {
+                is ResultatAppel.Refus -> if (resultat.statut >= 500) {
+                    relireApresCoupure()
+                } else {
                     if (resultat.statut == 422 && autorisee(document)) {
                         brouillon.erreurs = resultat.champs.mapNotNull { refus ->
                             val pointeur = refus.champ.removePrefix("#")
@@ -235,14 +292,20 @@ private class PageEnMemoire(
                         }.toMap()
                     }
                     val auChamp = resultat.statut == 422 && brouillon.erreurs.isNotEmpty()
-                    refuserGeste(resultat.statut, resultat.message.takeUnless { auChamp }, auChamp)
+                    val message = resultat.message.takeUnless { auChamp }
+                    refuserGeste(resultat.statut, message, auChamp)
                 }
 
-                ResultatAppel.Injoignable -> relireApresCoupure()
+                ResultatAppel.Injoignable -> if (nonEnvoye) {
+                    signaler(EtatPage.NonEnvoye(occurrence + 1))
+                    pret = autorisee(document)
+                } else {
+                    relireApresCoupure()
+                }
 
                 ResultatAppel.RequeteInvalide -> refuserGeste(null, null)
 
-                is ResultatAppel.HorsContrat -> if (resultat.statut in 400..599) {
+                is ResultatAppel.HorsContrat -> if (resultat.statut in 400..499) {
                     refuserGeste(resultat.statut, null)
                 } else {
                     relireApresCoupure()
@@ -269,9 +332,8 @@ private class PageEnMemoire(
         signaler(refus)
         if (statut == 403) {
             service.relireSession()
-            signaler(refus)
         }
-        if (statut == 403 || statut == 404 || statut == 409 || (statut ?: 0) >= 500) {
+        if (statut == 403 || statut == 404 || statut == 409) {
             lire(apresEnvoi = true)
         } else {
             pret = brouillon.page != null && service.permet(chemin, identite)
@@ -281,6 +343,7 @@ private class PageEnMemoire(
     private fun signaler(issue: EtatPage) {
         brouillon.dernierEnvoi = issue
         etat = issue
+        occurrence++
     }
 
     private suspend fun publier(
@@ -297,7 +360,11 @@ private class PageEnMemoire(
         brouillon.erreurs = brouillon.erreurs.filterKeys { it in champs }
         val refusSansChamp = (brouillon.dernierEnvoi as? EtatPage.Refus)?.auChamp == true &&
             brouillon.erreurs.isEmpty()
-        if (apresSucces || refusSansChamp) brouillon.dernierEnvoi = null
+        if (apresSucces || refusSansChamp ||
+            brouillon.envoiARelire != null
+        ) {
+            brouillon.dernierEnvoi = null
+        }
         brouillon.images.clear()
         brouillon.page = suivante
         pret = true
@@ -312,7 +379,7 @@ private class PageEnMemoire(
     private fun masquer(message: String? = null) {
         pret = false
         brouillon.invaliderPage()
-        etat = EtatPage.Indisponible(message)
+        etat = brouillon.envoiARelire ?: EtatPage.Indisponible(message)
     }
 
     private fun retirer(message: String?) {

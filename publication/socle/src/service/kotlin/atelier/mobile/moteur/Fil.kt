@@ -18,6 +18,7 @@ import io.ktor.http.contentType
 import io.ktor.util.AttributeKey
 import io.ktor.utils.io.readBuffer
 import io.ktor.utils.io.toByteArray
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,11 +41,15 @@ internal const val MEDIA_PAGE = "application/a2ui+json"
 internal const val LIMITE_PAGE = 128 * 1024
 internal const val LIMITE_REFUS_PAGE = 16 * 1024
 
+/** Le transport a échoué avant toute tentative d’écriture de la requête. */
+class EnvoiNonCommence(cause: IOException) : IOException(cause)
+
 internal class RequetePage(
     val chemin: String,
     val identite: Long,
     val medias: Set<String> = setOf(MEDIA_PAGE),
-    val limite: Int = LIMITE_PAGE
+    val limite: Int = LIMITE_PAGE,
+    val nonEnvoye: () -> Unit = {}
 )
 
 internal class Fil<P, D>(
@@ -300,7 +305,12 @@ internal class Fil<P, D>(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                if (statut == null && page != null &&
+                    generateSequence<Throwable>(e) { it.cause }.any { it is EnvoiNonCommence }
+                ) {
+                    page.nonEnvoye()
+                }
                 indisponible(statut, sansMotif)
             }
         } catch (e: CancellationException) {
