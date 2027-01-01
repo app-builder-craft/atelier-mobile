@@ -4,7 +4,7 @@
   "contract": {
     "id": "studio-lucioles-api",
     "title": "Studio des lucioles",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "status": "reference",
     "description": "Service fictif pour une liste de créneaux de 30 minutes. Les débuts sont en UTC. Les paramètres de requête inconnus sont ignorés. Les corps JSON de requête sont fermés. Les créneaux et en-têtes protègent l’identité du titulaire d’une réservation et les données de l’autre client."
   },

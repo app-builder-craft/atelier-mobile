@@ -55,5 +55,15 @@ NOM_COQUE=$nom perl -i -pe '
 IDENTIFIANT_COQUE=$identifiant perl -i -pe 's/^identifiant=.*/identifiant=$ENV{IDENTIFIANT_COQUE}/' \
     "$destination/gradle.properties"
 
+cache=$(mktemp -d)
+trap 'rm -rf -- "$destination" "$cache"' EXIT
+if ! "$destination/actualiser-atelier" "${ATELIER_VERSION_ESSAI:-}" \
+    --project-cache-dir "$cache" --max-workers=2; then
+    printf 'Création impossible. Vérifiez que la version de l’atelier est disponible et que le dépôt Ivy est accessible.\n' >&2
+    exit 1
+fi
+rm -rf -- "$cache"
+rmdir "$destination/.gradle"
+
 trap - EXIT HUP INT TERM
 printf 'Coque créée dans %s\n' "$destination"

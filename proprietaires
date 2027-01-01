@@ -36,7 +36,6 @@ atelier README.md
 atelier .agents/skills/*
 atelier aides/*
 atelier .github/workflows/verify.yml
-atelier .github/CODEOWNERS
 atelier .github/dependabot.yml
 application .gitignore
 application .atelier-revision

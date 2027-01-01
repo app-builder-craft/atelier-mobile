@@ -44,11 +44,6 @@ cible=$(git_atelier rev-parse HEAD)
     git_atelier cat-file -e "$origine^{commit}" 2>/dev/null &&
     git_atelier merge-base --is-ancestor "$origine" "$cible" ||
     refuser "Révision d’origine inconnue ou hors de l’historique de l’atelier : $origine."
-migration=0
-if git_atelier cat-file -e "$cible:coque/actualiser-atelier" 2>/dev/null &&
-    ! git_atelier cat-file -e "$origine:coque/actualiser-atelier" 2>/dev/null; then
-    migration=1
-fi
 liste=$(git_atelier show "$cible:proprietaires")
 motifs=() roles=()
 while read -r role motif; do
@@ -96,9 +91,6 @@ arbre() {
         while IFS= read -r -d '' entree; do
             chemin=${entree#*$'\t'}
             possesseur "$chemin"
-            if [[ $migration == 1 && $chemin == interface/gradle*.lockfile ]]; then
-                continue
-            fi
             [[ $role == application ]] ||
                 printf '%s\t%s%s\0' "${entree%%$'\t'*}" "$prefixe" "$chemin"
         done < "$travail/chemins"
@@ -131,20 +123,6 @@ while IFS= read -r -d '' chemin; do
             ;;
     esac
 done < "$travail/ecarts"
-if [[ $migration == 1 ]]; then
-    # Les chemins ajoutés au moteur ne font pas partie de l’arbre d’origine.
-    bac diff --name-only --no-renames --diff-filter=A -z "$avant" "$debut" -- \
-        "${prefixe}moteur/" "${prefixe}moteur-android/" "${prefixe}pages-a2ui/" \
-        "${prefixe}pages-communes/" "${prefixe}pages-divkit/" \
-        "${prefixe}gradle/fabrication/" "${prefixe}gradle/regles-lint/" > "$travail/ajouts"
-    while IFS= read -r -d '' chemin; do
-        possesseur "${chemin#"$prefixe"}"
-        if [[ $role == atelier ]]; then
-            printf 'Fichier ajouté au moteur dans l’application : %q\n' "$chemin" >&2
-            blocage=1
-        fi
-    done < "$travail/ajouts"
-fi
 [[ $blocage == 0 ]] || refuser 'Rétablissez ces fichiers depuis la révision d’origine après avoir sauvegardé vos retouches.'
 if [[ $origine == "$cible" ]]; then
     printf 'Application déjà à jour (%s).\n' "$cible"
@@ -189,6 +167,11 @@ if ! git_app -c merge.renames=false -c rerere.enabled=false cherry-pick --strate
     exit 1
 fi
 
-if [[ $migration == 1 ]]; then
-    printf 'Migration de la coque appliquée. Lancez ./actualiser-atelier dans l’application pour vérifier la livraison et régénérer le verrou.\n'
+# Comparer les numéros de l’application avant et après la fusion.
+catalogue="${prefixe}gradle/libs.versions.toml"
+version_atelier() {
+    git_app show "$1:$catalogue" 2>/dev/null | sed -n 's/^atelier = "\([^"]*\)"$/\1/p' || true
+}
+if [[ $(version_atelier "$debut") != "$(version_atelier HEAD)" ]]; then
+    printf 'La version de l’atelier a changé. Lancez ./actualiser-atelier dans l’application.\n'
 fi

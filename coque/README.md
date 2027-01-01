@@ -1,6 +1,6 @@
 # Coque Android
 
-Lancez `./actualiser-atelier` lors de la première création, puis ouvrez ce dossier dans Android Studio. Le module `interface` porte l’application.
+Ouvrez ce dossier dans Android Studio. Le module `interface` porte l’application.
 Lancez `./verifier` avec le JDK 21, la plateforme Android 37.2 et les outils
 37.0.0. Vous obtenez les résultats du format, de Lint, des essais JVM et de
 la frontière, puis l’APK release non signé sous `interface/build/outputs/apk/`.
@@ -19,7 +19,7 @@ résultat observé. Faites adopter la correction dans une nouvelle version.
 Lisez les notes entre les deux tags, puis lancez `./actualiser-atelier X.Y.Z`.
 La commande affiche l’écart du verrou et ramène le catalogue, le verrou et les
 empreintes à leur état précédent si la résolution échoue. Relisez et
-commitez ces trois fichiers avec le même tag dans le workflow GitHub.
+commitez ces trois fichiers, puis lancez `./verifier`.
 Après une modification des dépendances ou des réglages de pages, relancez
 `./actualiser-atelier` pour votre configuration. Les empreintes existantes
 sont réutilisées à numéro égal. Avec un cache complet,
@@ -100,6 +100,10 @@ class ParcoursTemoinTest {
 
 ## Versions et documentation officielle
 
+Dans l’interface, Kotlin traite les avertissements en erreurs. Si une API
+dépréciée reste indispensable, utilisez un `@Suppress("DEPRECATION")` au plus
+près de l’appel avec un commentaire qui explique sa nécessité.
+
 Lancez `./versions` pour comparer le wrapper et les dépendances Gradle déclarées
 aux versions stables. Gradle Versions Plugin consulte les dépôts sans modifier
 le projet. Il intervient uniquement dans cette commande. Le BOM Compose et les
@@ -129,11 +133,8 @@ PR d’essai pour que GitHub enregistre le contrôle. Une personne qui administr
 le dépôt ouvre ensuite **Settings → Branches**, ajoute une règle de
 protection pour la branche cible (par exemple `main`), exige les demandes de
 fusion et active **Require status checks to pass before merging**. Elle
-sélectionne le contrôle du workflow `Vérifier l’application` et enregistre
-la règle. Activez aussi **Require review from Code Owners** et adaptez
-`.github/CODEOWNERS` au responsable du dépôt. Les protections de la branche
-et la revue des fichiers de construction empêchent une PR de remplacer son
-propre contrôle.
+sélectionne `verify` de GitHub Actions et enregistre la règle. Gardez ce nom
+unique parmi les tâches du dépôt.
 
 Si le contrôle doit s’imposer aussi aux administrateurs, activez **Do not
 allow bypassing the above settings**. Vérifiez la règle avec une PR qui fait

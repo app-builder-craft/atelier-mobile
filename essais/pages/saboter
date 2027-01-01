@@ -127,7 +127,7 @@ def divkit(projet):
 def main():
     with tempfile.TemporaryDirectory(prefix="pages-mutations-") as temporaire:
         projet = Path(temporaire) / "projet"
-        subprocess.run([ESSAI / "preparer", projet], check=True, timeout=30)
+        subprocess.run([ESSAI / "preparer", projet], check=True, timeout=300)
         subprocess.run([ESSAI.parent / "livraison/preparer", projet], check=True, timeout=300)
         with (projet / "interface/build.gradle.kts").open("a") as fichier:
             fichier.write((ESSAI / "lecteurs.gradle.kts").read_text())

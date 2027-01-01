@@ -19,7 +19,3 @@ updates:
         patterns: ["androidx.navigation3:*", "androidx.lifecycle:*", "androidx.compose.material3.adaptive:*"]
       essais-android:
         patterns: ["org.robolectric:*", "androidx.test:*", "androidx.test.ext:*"]
-  - package-ecosystem: github-actions
-    directory: "/"
-    schedule:
-      interval: weekly

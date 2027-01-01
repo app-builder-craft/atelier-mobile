@@ -3,8 +3,7 @@ set -euo pipefail
 application=$1
 shift
 : "${ATELIER_DEPOT:?Indiquez le dépôt Ivy construit par publication/construire.}"
-version=${ATELIER_VERSION_ESSAI:-0.1.0}
 if [[ ${MOTEUR_HORS_LIGNE:-0} == 1 || ${M3B_HORS_LIGNE:-0} == 1 ]]; then
     set -- --offline "$@"
 fi
-"$application/actualiser-atelier" "$version" --max-workers=2 "$@"
+"$application/actualiser-atelier" "" --max-workers=2 "$@"

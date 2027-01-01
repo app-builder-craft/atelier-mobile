@@ -87,6 +87,7 @@ def preparer(travail, ca, port_tls):
         '<base-config cleartextTrafficPermitted="false"><trust-anchors>'
         '<certificates src="@raw/temoin_ca" /></trust-anchors></base-config>',
     ))
+    lancer(ATELIER / "essais/livraison/preparer", projet, delai=300)
     return projet, session
 
 
@@ -123,9 +124,6 @@ def compiler(travail, projet, session, port_http, sdk, avec_temoin_interface=Fal
         arguments.append("--offline")
     with journal.open("w") as log:
         try:
-            if not (projet / "gradle/verification-metadata.xml").exists():
-                lancer(ATELIER / "essais/livraison/preparer", projet, stdout=log, stderr=log,
-                       delai=300)
             lancer(projet / "gradlew", "--no-daemon", "--max-workers=2", "--console=plain",
                    "-Pkotlin.compiler.execution.strategy=in-process", "--build-cache",
                    f"-PadresseLocale.port=http://127.0.0.1:{port_http}", *arguments,

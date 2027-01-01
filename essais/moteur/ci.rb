@@ -3,9 +3,9 @@ require 'yaml'
 
 jobs = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true).fetch('jobs')
 verify = jobs.fetch('verify')
-obligatoires = jobs.keys - ['verify']
+obligatoires = jobs.keys - %w[verify livrer]
 raise 'Tâches attendues' unless (%w[coque moteur android dessiner] - obligatoires).empty?
-consommateurs = obligatoires - %w[publication evolution]
+consommateurs = obligatoires - ['publication']
 raise 'Dépôt Ivy obligatoire' unless consommateurs.all? do |nom|
   jobs.fetch(nom).fetch('needs') == 'publication'
 end
