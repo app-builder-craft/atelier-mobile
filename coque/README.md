@@ -269,5 +269,20 @@ Le français est la source. Ajoute ou retire un dossier `values-en/` ou `values-
 
 Pendant `service.actualisationLangue`, garde la destination et la saisie et affiche un état d’attente. Sans opération de relecture déclarée, invite la personne à se reconnecter. Les pages déclarées gèrent leur propre brouillon.
 
-Pour un futur sélecteur sous Android 11 ou 12, adopter `AppCompatActivity` et un thème compatible.
-Appeler `AppCompatDelegate.setApplicationLocales` et activer `autoStoreLocales` pour conserver le choix.
+Pour proposer un choix dès Android 11, ajoute `implementation(libs.appcompat)` à
+`interface/build.gradle.kts` et exécute `./actualiser-atelier` pour régénérer le
+verrou. Fais hériter l’activité d’`AppCompatActivity` et `Theme.Coque` de
+`Theme.AppCompat.Light.NoActionBar`. Garde `Theme.Coque.Demarrage`, son
+`postSplashScreenTheme` et l’appel à `installSplashScreen()` avant `super.onCreate()`.
+Déclare dans `<application>` le service de persistance d’AppCompat.
+
+```xml
+<service android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+    android:enabled="false" android:exported="false">
+    <meta-data android:name="autoStoreLocales" android:value="true" />
+</service>
+```
+
+`BuildConfig.LANGUES_LIVREES` suit les dossiers de ressources. Dessine le choix
+selon le besoin et applique-le avec AppCompat, qui dialogue avec les réglages
+Android à partir d’Android 13. [Documentation Android](https://developer.android.com/guide/topics/resources/app-languages)

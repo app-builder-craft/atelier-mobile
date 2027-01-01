@@ -6,10 +6,9 @@ sur le studio Go d’atelier-backend à la révision `3875ba5`, après publicati
 La session de Nora reçoit `GET /pages/annonce` et `GET /pages/reservation` en version 18.
 `./essais/pages/verifier` soumet ces corps au même lecteur que l’application.
 
-Le parcours `langues.py` utilise le contrat de `preparer` et un service local
-bilingue. Crée le témoin avec `preparer <projet> --langues en`, puis prépare
-l’atelier avec `essais/livraison/preparer`. Depuis cet atelier, applique
-`langues.preparer(Path("<projet>"))` avec `PYTHONPATH=essais/pages` avant de
-compiler `:interface:assembleDebug -PadresseLocale.lanterne=http://127.0.0.1:18749`.
-Lance `python3 essais/pages/langues.py <apk> <preuves> --port 18749 --allemand`
-avec un AVD API 36 Google APIs. Les captures accompagnent le parcours.
+Depuis la racine, avec le dépôt Ivy local dans `ATELIER_DEPOT` et l’image
+Google APIs correspondante, lance
+`python3 essais/pages/langues.py --api 36 --diagnostics /tmp/preuves-langues`
+ou remplace `36` par `30`. Le pilote prépare une coque bilingue, ajoute le
+choix AppCompat du témoin, compile et démarre son propre AVD et son service.
+Les captures et diagnostics accompagnent le parcours.

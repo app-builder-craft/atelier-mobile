@@ -16,6 +16,14 @@ L’atelier et le backend évoluent aussi. La commande `mettre-a-jour` de l’at
 4. Dessine dans `interface/src/main/java/atelier/mobile/interfaceui/`, connexion comprise. Remplace l’écran provisoire. Travaille avec des données fictives et des actions déléguées. Place les textes et descriptions dans `res/values/strings.xml` et lis-les avec `stringResource`. Le français est la source. Livre les langues choisies dans `BESOIN.md` et indique leur balise dans `langue_affichee`. Relis les traductions signalées par `./verifier` avant d’actualiser leur commentaire `based_on`.
 5. Avant de dessiner, discute du style avec le propriétaire. Propose-lui trois directions vraiment différentes et suis son choix. L’apparence lui appartient, l’atelier ne la juge pas. Emploie Material 3. Place couleurs, formes et polices dans `IdentiteProvisoire.kt` et les ressources de couleur claires et sombres qu’il lit. Remplace l’icône adaptative `res/mipmap-anydpi/icone_provisoire.xml` et son signe et actualise le démarrage natif dans `res/values/themes.xml`.
 
+### Choisir la langue dans l’application
+
+- Si le besoin prévoit un choix, active AppCompat et sa persistance comme dans le README. Intègre le contrôle à l’endroit prévu par le besoin.
+- Parcours `BuildConfig.LANGUES_LIVREES.split(",")`. Pour chaque balise, utilise `val locale = Locale.forLanguageTag(balise)` puis `locale.getDisplayName(locale)`.
+- Lis `AppCompatDelegate.getApplicationLocales()[0]?.toLanguageTag()`. Retrouve la langue livrée avec `Locale.lookupTag(Locale.LanguageRange.parse(choix), langues)` si le choix existe.
+- Sur le fil principal, appelle `AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(balise))`. Passe `""` pour « comme le téléphone ».
+- Utilise `selectableGroup()` et `selectable(active, role = Role.RadioButton)` sur les lignes. Indique la langue du texte par `TextStyle(localeList = LocaleList(balise))` et vérifie le libellé et l’état sélectionné avec TalkBack.
+
 ### Choisir le rendu d’une page
 
 Le natif Compose est le choix par défaut. Un écran natif nourri par le service change déjà sans nouvelle version : données, textes reçus, ordre, menu, droits, fonction présente que l’on montre ou que l’on cache. Passe à la suite seulement si c’est la **forme** de la page qui doit changer.

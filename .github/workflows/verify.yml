@@ -156,7 +156,8 @@ jobs:
       - *depots
       - *pieces
       - *depot_ivy
-      - name: Activer KVM
+      - &kvm
+        name: Activer KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
@@ -207,14 +208,9 @@ jobs:
       - *depots
       - *pieces
       - *depot_ivy
-      - name: Activer KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          sudo udevadm settle
-          test -r /dev/kvm && test -w /dev/kvm
-      - name: Installer l’image officielle
+      - *kvm
+      - &image_pages
+        name: Installer l’image officielle
         timeout-minutes: 4
         run: |
           "$ANDROID_HOME/cmdline-tools/22.0/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --channel=0 \
@@ -231,6 +227,36 @@ jobs:
         with:
           name: pages-a2ui-${{ matrix.api }}
           path: ${{ runner.temp }}/pages/
+          retention-days: 7
+
+  langues:
+    name: Langues sur Android ${{ matrix.api }}
+    needs: publication
+    runs-on: ubuntu-latest
+    timeout-minutes: 17
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ['30', '36']
+    steps:
+      - *checkout
+      - *java
+      - *sdk
+      - *depots
+      - *pieces
+      - *depot_ivy
+      - *kvm
+      - *image_pages
+      - name: Vérifier les changements de langue et de droits
+        run: |
+          TMPDIR="$RUNNER_TEMP" PYTHONDONTWRITEBYTECODE=1 timeout --foreground --kill-after=35s 660s \
+            python3 essais/pages/langues.py --api '${{ matrix.api }}' --diagnostics "$RUNNER_TEMP/langues"
+      - name: Conserver les preuves de langue
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: langues-android-${{ matrix.api }}
+          path: ${{ runner.temp }}/langues/
           retention-days: 7
 
   dessiner:
@@ -271,10 +297,11 @@ jobs:
       - *depot_ivy
       - run: ./essais/evolution/verifier
       - run: ./essais/luth/verifier
+      - run: ./essais/langues/verifier-k7
 
   verify:
     name: verify
-    needs: [publication, coque, moteur, vivante, android, pages, dessiner, evolution]
+    needs: [publication, coque, moteur, vivante, android, pages, langues, dessiner, evolution]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 1
@@ -287,11 +314,12 @@ jobs:
           VIVANTE: ${{ needs.vivante.result }}
           ANDROID: ${{ needs.android.result }}
           PAGES: ${{ needs.pages.result }}
+          LANGUES: ${{ needs.langues.result }}
           DESSINER: ${{ needs.dessiner.result }}
           EVOLUTION: ${{ needs.evolution.result }}
         run: |
-          printf 'Coque et frontière : %s\nMoteur : %s\nSession vivante : %s\nAndroid : %s\nPages A2UI : %s\nDessiner : %s\nÉvolution : %s\n' "$COQUE" "$MOTEUR" "$VIVANTE" "$ANDROID" "$PAGES" "$DESSINER" "$EVOLUTION"
-          [[ "$PUBLICATION" == success && "$COQUE" == success && "$MOTEUR" == success && "$VIVANTE" == success && "$ANDROID" == success && "$PAGES" == success && "$DESSINER" == success && "$EVOLUTION" == success ]]
+          printf 'Coque et frontière : %s\nMoteur : %s\nSession vivante : %s\nAndroid : %s\nPages A2UI : %s\nLangues : %s\nDessiner : %s\nÉvolution : %s\n' "$COQUE" "$MOTEUR" "$VIVANTE" "$ANDROID" "$PAGES" "$LANGUES" "$DESSINER" "$EVOLUTION"
+          [[ "$PUBLICATION" == success && "$COQUE" == success && "$MOTEUR" == success && "$VIVANTE" == success && "$ANDROID" == success && "$PAGES" == success && "$LANGUES" == success && "$DESSINER" == success && "$EVOLUTION" == success ]]
 
   livrer:
     name: Publier les pièces vérifiées

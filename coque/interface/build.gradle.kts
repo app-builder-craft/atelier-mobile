@@ -18,6 +18,15 @@ kotlin {
 
 val avecContrats = rootProject.fileTree("moteur/contrats") { include("*.json") }.files.isNotEmpty()
 val avecAdressesLocales = providers.gradlePropertiesPrefixedBy("adresseLocale.").get().isNotEmpty()
+val languesLivrees = sortedSetOf("fr") + file("src/main/res").listFiles().orEmpty()
+    .filter { it.isDirectory && it.resolve("strings.xml").isFile }
+    .mapNotNull { dossier ->
+        val suffixe = dossier.name.removePrefix("values-")
+        suffixe.takeIf {
+            it.matches(Regex("b[+][a-z]{2,3}([+][A-Z][a-z]{3})?([+]([A-Z]{2}|[0-9]{3}))?")) ||
+                it.matches(Regex("[a-z]{2}(-r[A-Z]{2})?"))
+        }
+    }.sorted()
 
 android {
     namespace = "atelier.mobile.interfaceui"
@@ -35,6 +44,10 @@ android {
         versionCode = 1
         versionName = "1.0"
         manifestPlaceholders["reseau"] = "@xml/securite_reseau"
+        val balises = languesLivrees.joinToString(",") {
+            it.removePrefix("b+").replace('+', '-').replace(Regex("-r(?=[A-Z]{2}$)"), "-")
+        }
+        buildConfigField("String", "LANGUES_LIVREES", "\"$balises\"")
     }
 
     if (avecContrats) {
@@ -46,18 +59,12 @@ android {
     androidResources {
         generateLocaleConfig = true
         // Les langues des bibliothèques ne sont pas des langues de l’application.
-        localeFilters += setOf("fr") + file("src/main/res").listFiles().orEmpty()
-            .filter { it.isDirectory && it.resolve("strings.xml").isFile }
-            .mapNotNull { dossier ->
-                val suffixe = dossier.name.removePrefix("values-")
-                suffixe.takeIf {
-                    it.startsWith("b+") || it.matches(Regex("[a-z]{2}(-r[A-Z]{2})?"))
-                }
-            }
+        localeFilters += languesLivrees
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {

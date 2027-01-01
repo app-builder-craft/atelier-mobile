@@ -5,8 +5,12 @@ import json
 import os
 from pathlib import Path
 import platform
+import shutil
+import signal
+import subprocess
 import tempfile
 import threading
+import time
 from urllib.parse import unquote, urlsplit
 
 from telephone import (
@@ -63,7 +67,29 @@ class Bilingue(Pages):
 
 
 def preparer(projet):
-    temoin = Path(__file__).with_name("Temoin.kt").read_text()
+    essais = Path(__file__).resolve().parent
+    interface = projet / "interface"
+    gradle = interface / "build.gradle.kts"
+    gradle.write_text(gradle.read_text().replace(
+        "    implementation(libs.activity.compose)", "    implementation(libs.activity.compose)\n"
+        "    implementation(libs.appcompat)",
+    ))
+    themes = interface / "src/main/res/values/themes.xml"
+    themes.write_text(themes.read_text().replace(
+        "android:style/Theme.Material.Light.NoActionBar", "Theme.AppCompat.Light.NoActionBar",
+    ))
+    manifeste = interface / "src/main/AndroidManifest.xml"
+    manifeste.write_text(manifeste.read_text().replace("        <activity", """        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data android:name="autoStoreLocales" android:value="true" />
+        </service>
+
+        <activity""", 1))
+    temoin = (essais / "Temoin.kt").read_text().replace(
+        "androidx.activity.ComponentActivity", "androidx.appcompat.app.AppCompatActivity",
+    ).replace(": ComponentActivity()", ": AppCompatActivity()")
     temoin = temoin.replace(
         "import androidx.compose.ui.Modifier",
         "import androidx.compose.ui.res.stringResource\n"
@@ -76,7 +102,8 @@ def preparer(projet):
     val locale = java.util.Locale.forLanguageTag(stringResource(R.string.langue_affichee))""",
     ).replace(
         "            val menu = session?.menu",
-        """            Text(stringResource(R.string.accueil))
+        """            selecteurLangue()
+            Text(stringResource(R.string.accueil))
             val date = java.time.LocalDate.of(2027, 1, 15)
             Text(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", locale).format(date))
             Text(java.text.NumberFormat.getNumberInstance(locale).format(1234.5))
@@ -87,24 +114,40 @@ def preparer(projet):
 
                 menu == null && !actualisation -> Button""",
     ).replace("MenuLanterne(menu, ::ouvrir)", "MenuLanterne(menu.orEmpty(), ::ouvrir)")
-    cible = projet / "interface/src/main/java/atelier/mobile/interfaceui/ActivitePrincipale.kt"
-    cible.write_text(temoin)
+    cible = interface / "src/main/java/atelier/mobile/interfaceui"
+    (cible / "ActivitePrincipale.kt").write_text(temoin)
+    shutil.copyfile(essais / "SelecteurLangue.kt", cible / "SelecteurLangue.kt")
 
 
-def regler(app, langue):
-    choix = ("--locales", langue) if langue else ()
-    resultat = app.shell("cmd", "locale", "set-app-locales", PAQUET, "--user", "0", *choix)
-    assert "Error" not in resultat, resultat
+def locale_android(app, balise):
+    attendre(lambda: f"[{balise}]" in app.shell("cmd", "locale", "get-app-locales", PAQUET),
+             f"langue Android {balise}")
 
 
-def jouer(app, etat, apk, preuves):
-    app.adb("install", str(apk), delai=60)
-    app.shell("am", "start", "-W", "-n",
+def choisir(app, langue, selection):
+    clic(app, "Langue")
+    voir(app, "Langue de l’application")
+    options = [n for n in app.ecran() if n.get("class") == "android.widget.RadioButton"]
+    assert {n.get("text") for n in options} == {"français", "English", "Comme le téléphone"}, options
+    coches = [n.get("text") for n in options if "true" in (n.get("selected"), n.get("checked"))]
+    assert coches == [selection], options
+    clic(app, langue)
+
+
+def ouvrir(app):
+    app.shell("am", "start", "-W", "--activity-reorder-to-front", "-n",
               f"{PAQUET}/atelier.mobile.interfaceui.ActivitePrincipale", delai=75)
+
+
+def jouer(app, etat, apk, preuves, api):
+    app.adb("install", str(apk), delai=60)
+    ouvrir(app)
     voir(app, "Temporary identity")
     voir(app, "15 January 2027")
     voir(app, "1,234.5")
-    regler(app, "fr")
+    choisir(app, "français", "Comme le téléphone")
+    if api >= 33:
+        locale_android(app, "fr")
     voir(app, "Identité provisoire")
     voir(app, "15 janvier 2027")
     voir(app, "1\u202f234,5")
@@ -119,15 +162,14 @@ def jouer(app, etat, apk, preuves):
     saisie = voir(app, "Mi", False).get("text")
     (preuves / "francais.png").write_bytes(image_ecran(app))
 
-    app.shell("am", "start", "-a", "android.settings.APP_LOCALE_SETTINGS", "-d", f"package:{PAQUET}", delai=60)
-    clic(app, "English")
-    clic(app, "United Kingdom")
-    attendre(
-        lambda: "[en-GB]" in app.shell("cmd", "locale", "get-app-locales", PAQUET),
-        "langue appliquée par les réglages",
-    )
-    app.shell("am", "start", "-W", "--activity-reorder-to-front", "-n",
-              f"{PAQUET}/atelier.mobile.interfaceui.ActivitePrincipale", delai=75)
+    if api >= 33:
+        app.shell("am", "start", "-a", "android.settings.APP_LOCALE_SETTINGS", "-d", f"package:{PAQUET}", delai=60)
+        clic(app, "English")
+        clic(app, "United Kingdom")
+        locale_android(app, "en-GB")
+        ouvrir(app)
+    else:
+        choisir(app, "English", "français")
     voir(app, "Temporary identity")
     attendre(lambda: ("GET", "/pages/contact", "en", None) in etat.appels, "page anglaise demandée")
     try:
@@ -142,6 +184,8 @@ def jouer(app, etat, apk, preuves):
     voir(app, "Name too short")
     (preuves / "anglais.png").write_bytes(image_ecran(app))
     app.shell("input", "keyevent", "KEYCODE_BACK", delai=35)
+    if trouver(app, "Open contact") is None:
+        app.shell("input", "keyevent", "KEYCODE_BACK", delai=35)
     clic(app, "Open contact")
     voir(app, "Contact form")
     etat.page_anglaise.clear()
@@ -151,7 +195,7 @@ def jouer(app, etat, apk, preuves):
     etat.droit = False
     route = f"tcp:{etat.port}"
     app.adb("reverse", "--remove", route)
-    regler(app, "fr")
+    choisir(app, "français", "English")
     voir(app, "Identité provisoire")
     voir(app, "Aucune réponse à ton envoi", False)
     assert trouver(app, "Contact form") is None
@@ -173,10 +217,20 @@ def jouer(app, etat, apk, preuves):
     assert ("GET", "/session", "en", None) in etat.appels
     assert ("GET", "/session", "fr", None) in etat.appels
     print(etat.appels, flush=True)
+    choisir(app, "English", "français")
+    if api >= 33:
+        locale_android(app, "en")
+    voir(app, "Temporary identity")
+    app.shell("am", "force-stop", PAQUET)
+    ouvrir(app)
+    voir(app, "Temporary identity")
+    choisir(app, "Comme le téléphone", "English")
+    if api >= 33:
+        locale_android(app, "")
+    print("Langue retrouvée après fermeture, choix système rétabli", flush=True)
 
 
 def allemand(app, etat):
-    regler(app, "")
     redemarrage = app.adb("root")
     assert "cannot run as root" not in redemarrage, redemarrage
     app.adb("wait-for-device", delai=30)
@@ -195,8 +249,7 @@ def allemand(app, etat):
     app.shell("wm", "dismiss-keyguard")
     route = f"tcp:{etat.port}"
     app.adb("reverse", route, route)
-    app.shell("am", "start", "-W", "-n",
-              f"{PAQUET}/atelier.mobile.interfaceui.ActivitePrincipale", delai=75)
+    ouvrir(app)
     voir(app, "Identité provisoire")
     avant = len(etat.appels)
     clic(app, "Entrer")
@@ -204,16 +257,34 @@ def allemand(app, etat):
     print("Système de-DE, texte affiché et en-tête français", flush=True)
 
 
+def compiler(projet, port):
+    essais = Path(__file__).resolve().parent
+    subprocess.run([essais / "preparer", projet, "--langues", "en"], check=True, timeout=180)
+    preparer(projet)
+    subprocess.run([essais.parent / "livraison/preparer", projet], check=True, timeout=180)
+    subprocess.run([
+        "./gradlew", "--no-daemon", "--console=plain", "--max-workers=2", ":interface:assembleDebug",
+        f"-PadresseLocale.lanterne=http://127.0.0.1:{port}",
+    ], cwd=projet, check=True, timeout=300)
+    return projet / "interface/build/outputs/apk/debug/interface-debug.apk"
+
+
 def main():
+    debut = time.monotonic()
     cli = ArgumentParser(description=__doc__)
-    cli.add_argument("apk", type=Path)
-    cli.add_argument("preuves", type=Path)
-    cli.add_argument("--port", type=int, required=True)
-    cli.add_argument("--allemand", action="store_true")
+    cli.add_argument("--api", choices=["30", "36"], required=True)
+    cli.add_argument("--diagnostics", type=Path, required=True)
+    cli.add_argument("--apk", type=Path)
+    cli.add_argument("--port", type=int, default=0)
     args = cli.parse_args()
-    sdk = Path(os.environ["ANDROID_HOME"])
+    if args.apk and not args.port:
+        cli.error("--apk nécessite le --port fourni à Gradle")
+    sdk = Path(os.environ.get("ATELIER_SDK_AVD", os.environ["ANDROID_HOME"]))
     abi = "arm64-v8a" if platform.machine() == "arm64" else "x86_64"
-    image = sdk / f"system-images/android-36/google_apis/{abi}"
+    image = sdk / f"system-images/android-{args.api}/google_apis/{abi}"
+    if not (image / "source.properties").is_file():
+        cli.error(f"image absente : {image}")
+    args.diagnostics.mkdir(parents=True, exist_ok=True)
     etat = Etat()
     etat.appels = []
     etat.page_anglaise = threading.Event()
@@ -224,18 +295,29 @@ def main():
         fil.start()
         try:
             with tempfile.TemporaryDirectory(prefix="langues-avd-") as dossier:
-                with demarrer(Path(dossier), sdk, image, None, args.preuves) as app:
+                travail = Path(dossier)
+                apk = args.apk or compiler(travail / "application", etat.port)
+                print(f"APK prêt après {time.monotonic()-debut:.1f} s", flush=True)
+                with demarrer(travail / "avd", sdk, image, None, args.diagnostics) as app:
                     route = f"tcp:{etat.port}"
                     app.adb("reverse", route, route)
-                    jouer(app, etat, args.apk, args.preuves)
-                    if args.allemand:
+                    try:
+                        jouer(app, etat, apk, args.diagnostics, int(args.api))
                         allemand(app, etat)
+                    finally:
+                        app.adb("reverse", "--remove", route, check=False)
         finally:
             etat.page_anglaise.set()
             etat.sortie.set()
             serveur.shutdown()
             fil.join(timeout=5)
+    print(f"Parcours API {args.api} : {time.monotonic()-debut:.1f} s", flush=True)
+
+
+def interrompre(_signal, _cadre):
+    raise KeyboardInterrupt
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, interrompre)
     main()
