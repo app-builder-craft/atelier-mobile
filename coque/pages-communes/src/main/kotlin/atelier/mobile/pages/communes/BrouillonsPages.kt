@@ -19,6 +19,9 @@ internal class BrouillonPage(var actions: List<String>) {
     var revision = 0L
         private set
     var dernierEnvoi: EtatPage? = null
+    val envoiARelire get() = dernierEnvoi.takeIf {
+        it is EtatPage.NonEnvoye || it == EtatPage.SansReponse
+    }
     val images = mutableMapOf<String, ByteArray>()
     val valeurs = mutableMapOf<String, Any>()
     var erreurs by mutableStateOf<Map<String, String>>(emptyMap())

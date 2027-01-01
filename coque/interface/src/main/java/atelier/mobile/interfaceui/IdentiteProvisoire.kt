@@ -8,6 +8,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.text.font.FontWeight
 
 @Composable
 internal fun IdentiteProvisoire(contenu: @Composable () -> Unit) {
@@ -15,6 +16,7 @@ internal fun IdentiteProvisoire(contenu: @Composable () -> Unit) {
     val encre = colorResource(R.color.encre_provisoire)
     val relief = colorResource(R.color.relief_provisoire)
     val base = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
+    val typographie = Typography()
     MaterialTheme(
         colorScheme = base.copy(
             primary = encre,
@@ -39,10 +41,6 @@ internal fun IdentiteProvisoire(contenu: @Composable () -> Unit) {
             surfaceTint = encre,
             inverseSurface = encre,
             inverseOnSurface = fond,
-            error = encre,
-            onError = fond,
-            errorContainer = relief,
-            onErrorContainer = encre,
             outline = encre,
             outlineVariant = encre,
             surfaceBright = fond,
@@ -54,7 +52,9 @@ internal fun IdentiteProvisoire(contenu: @Composable () -> Unit) {
             surfaceContainerLowest = fond
         ),
         shapes = Shapes(),
-        typography = Typography(),
+        typography = typographie.copy(
+            bodySmall = typographie.bodySmall.copy(fontWeight = FontWeight.SemiBold)
+        ),
         content = contenu
     )
 }

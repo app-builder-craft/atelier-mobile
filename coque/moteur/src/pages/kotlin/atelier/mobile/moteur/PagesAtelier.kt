@@ -33,14 +33,15 @@ class PagesAtelier internal constructor(
     suspend fun agir(
         chemin: String,
         session: Long,
-        message: String
+        message: String,
+        nonEnvoye: () -> Unit = {}
     ): ResultatAppel<ReponsePage, Unit> {
         if (message.length > LIMITE_REFUS_PAGE ||
             message.encodeToByteArray().size > LIMITE_REFUS_PAGE
         ) {
             return ResultatAppel.RequeteInvalide
         }
-        return appeler(ecriture, chemin, session, message)
+        return appeler(ecriture, chemin, session, message, nonEnvoye)
     }
 
     suspend fun image(
@@ -64,7 +65,8 @@ class PagesAtelier internal constructor(
         operation: OperationPage,
         chemin: String,
         session: Long,
-        message: String? = null
+        message: String? = null,
+        nonEnvoye: () -> Unit = {}
     ): ResultatAppel<ReponsePage, Unit> = fil.appel(
         operation.id,
         operation.verbe,
@@ -81,7 +83,7 @@ class PagesAtelier internal constructor(
         Unit,
         { _, _ -> },
         adresse,
-        page = RequetePage(chemin, session, operation.medias),
+        page = RequetePage(chemin, session, operation.medias, nonEnvoye = nonEnvoye),
         preparer = {
             Pair(
                 { if (!operation.dansChemin) parametre("chemin", chemin) },

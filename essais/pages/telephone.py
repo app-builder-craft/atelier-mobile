@@ -428,6 +428,7 @@ def jouer(app, etat, apk, dossier):
     app.shell("input", "keyevent", "KEYCODE_BACK")
     clic(app, "Envoyer")
     voir(app, "Nom trop court", False)
+    assert trouver(app, "Corrige le champ indiqué.", False) is None
     assert trouver(app, "Ne pas montrer", False) is None
     assert etat.gestes[-1]["context"] == {"nom": "Mi"}
     capture(app, dossier, "refus")
@@ -457,6 +458,7 @@ def jouer(app, etat, apk, dossier):
     voir(app, "Mina")
     app.shell("input", "keyevent", "KEYCODE_BACK")
     etat.coupure = True
+    etat.lecture_coupee = True
     attendues = len(etat.lecture)
     clic(app, "Envoyer")
     attendre(lambda: len(etat.lecture) > attendues, "relecture après écriture interrompue")
@@ -465,6 +467,14 @@ def jouer(app, etat, apk, dossier):
         {"nom": "Mi"}, {"nom": "Mina"},
     ]
     etat.coupure = False
+    etat.lecture_coupee = False
+    etat.relis()
+    attendre(
+        lambda: trouver(
+            app, "Aucune réponse à ton envoi. Vérifie le résultat avant de réessayer.", False
+        ) is None,
+        "l’issue inconnue s’efface après la relecture",
+    )
     voir(app, "Mina", False)
     clic(app, "Envoyer")
     voir(app, "Nom enregistre")
