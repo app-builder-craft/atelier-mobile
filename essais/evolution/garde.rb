@@ -151,12 +151,12 @@ Dir.mktmpdir do |travail|
   raise resultat unless !statut.success? && resultat.include?('Essais sans appel dans verify.yml : essais/evolution/verifier')
 
   FileUtils.cp_r(File.join(reel, 'essais'), travail)
-  relais = 'essais/evolution/relais'
-  File.write(File.join(travail, relais), "exec ./essais/evolution/verifier\n")
-  File.write(sortie, File.read(fichier).sub('./essais/evolution/verifier', "./#{relais}"))
-  jouer('ruby essais/moteur/ci.rb verify.yml', env)
-  File.write(File.join(travail, relais), "# exec ./essais/evolution/verifier\n")
-  jouer('ruby essais/moteur/ci.rb verify.yml', env, 'Essais sans appel dans verify.yml : essais/evolution/verifier')
+  # Le nom ne compte pas : deux preuves écrites ne s’appelaient pas « verifier ».
+  oublie = File.join(travail, 'essais/evolution/oublie.py')
+  File.write(oublie, "if __name__ == '__main__':\n    pass\n")
+  FileUtils.cp(fichier, sortie)
+  jouer('ruby essais/moteur/ci.rb verify.yml', env, 'Essais sans appel dans verify.yml : essais/evolution/oublie.py')
+  FileUtils.rm(oublie)
 end
 
 puts 'Garde mobile, suivi de version et appel des essais vérifiés.'

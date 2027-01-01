@@ -1,4 +1,3 @@
-require 'shellwords'
 require 'tmpdir'
 require 'yaml'
 
@@ -9,40 +8,33 @@ obligatoires = jobs.keys - %w[verify livrer]
 raise 'Tâches attendues' unless (%w[coque moteur android dessiner] - obligatoires).empty?
 consommateurs = obligatoires - ['publication']
 
-# Les points d’entrée portent le nom verifier. Suivre les appels littéraux, sans lancer les essais.
-def appels(script, dossier = nil)
-  script.lines.flat_map do |ligne|
-    next [] if ligne.lstrip.start_with?('#')
-    mots = Shellwords.split(ligne)
-    mots.shift while mots.first&.match?(/\A(?:[A-Z_][A-Z_0-9]*=.*|exec|if|!)\z/)
-    if mots.first == 'timeout'
-      mots.shift
-      mots.shift while mots.first&.start_with?('--')
-      mots.shift
-    end
-    mots.shift if %w[bash ruby python3 perl].include?(mots.first)
-    chemin = mots.first.to_s.delete_prefix('./')
-    if dossier && chemin.match?(/\A\$essais?\//)
-      chemin = File.expand_path(chemin.split('/', 2).last, dossier).delete_prefix(Dir.pwd + '/')
-    end
-    chemin.match?(/\Aessais\/[\w.\/-]+\z/) && File.file?(chemin) ? [chemin] : []
-  rescue ArgumentError
-    []
+# Un programme d’essai compte s’il est nommé par verify.yml, ou par un autre programme joué.
+def nomme?(texte, essai, depuis = nil)
+  code = texte.lines.reject { |ligne| ligne.lstrip.start_with?('#') }.join
+  noms = [essai.split('/').last(2).join('/')]
+  # Dans le même dossier, le nom suffit. Python importe un module sans son « .py ».
+  if depuis && File.dirname(depuis) == File.dirname(essai)
+    noms << File.basename(essai)
+    return true if code.match?(/^.*\b(?:from|import|unittest)\b.*\b#{Regexp.escape(File.basename(essai, '.*'))}\b/)
   end
+  noms.any? { |nom| code.match?(/(?<![\w-])#{Regexp.escape(nom)}(?![\w.-])/) }
 end
 
-etapes = ->(job) { job.fetch('steps').reject { |s| s['if'] || s['continue-on-error'] } }
-joues = obligatoires.flat_map do |nom|
-  job = jobs.fetch(nom)
-  next [] if job['if'] || job['continue-on-error']
-  etapes.call(job).flat_map { |s| appels(s.fetch('run', '')) }
-end.uniq
-raise 'Branchez essais/moteur/ci.rb dans verify.yml' unless joues.include?('essais/moteur/ci.rb')
-joues.each do |chemin|
-  suivants = appels(File.read(chemin), File.dirname(chemin)) - joues
-  joues.concat(suivants.uniq)
+essais = Dir.glob('essais/**/*').select do |chemin|
+  File.file?(chemin) && (File.executable?(chemin) || chemin.match?(/\.(py|rb|pl)\z/))
 end
-orphelins = (Dir.glob('essais/*/verifier') + Dir.glob('essais/*').select { |p| File.file?(p) && File.executable?(p) }) - joues
+etapes = ->(job) { job.fetch('steps').reject { |s| s['if'] || s['continue-on-error'] } }
+commandes = obligatoires.flat_map do |nom|
+  job = jobs.fetch(nom)
+  job['if'] || job['continue-on-error'] ? [] : etapes.call(job).map { |s| s.fetch('run', '') }
+end.join("\n")
+joues = essais.select { |essai| nomme?(commandes, essai) }
+joues.each do |depuis|
+  joues.concat((essais - joues).select { |essai| nomme?(File.read(depuis), essai, depuis) })
+end
+# Le programme principal d’un dossier est appelé directement : un autre peut citer son nom sans le jouer.
+principaux = essais.grep(%r{\Aessais/[^/]+/verifier[^.]*\z})
+orphelins = (essais - joues) | principaux.reject { |essai| nomme?(commandes, essai) }
 raise "Essais sans appel dans verify.yml : #{orphelins.join(', ')}" unless orphelins.empty?
 
 raise 'Dépôt Ivy obligatoire' unless consommateurs.all? do |nom|

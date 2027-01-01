@@ -49,7 +49,7 @@ jobs:
           tete = evenement.dig('pull_request', 'head', 'sha')
           prefixe = ENV.fetch('MOBILE')
           base = fusion = nil
-          5.times do |tentative|
+          12.times do |tentative|
             pr = api(route)
             abort 'La tête de la PR a changé. Attendez le nouveau contrôle.' unless pr.dig('head', 'sha') == tete
             abort 'Résolvez les conflits de la PR puis relancez la garde.' if pr['mergeable'] == false
@@ -61,7 +61,7 @@ jobs:
               break if parents == [base, tete]
             end
             fusion = nil
-            sleep 2 if tentative < 4
+            sleep 5 if tentative < 11
           end
           abort 'Fusion de test indisponible. Relancez la garde.' unless fusion
 
