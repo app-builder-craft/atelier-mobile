@@ -261,7 +261,7 @@ jobs:
     name: Langues sur Android ${{ matrix.api }}
     needs: publication
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 19
     strategy:
       fail-fast: false
       matrix:
