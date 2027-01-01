@@ -92,7 +92,8 @@ def preparer(projet):
 
 
 def regler(app, langue):
-    resultat = app.shell("cmd", "locale", "set-app-locales", PAQUET, "--user", "0", "--locales", langue)
+    choix = ("--locales", langue) if langue else ()
+    resultat = app.shell("cmd", "locale", "set-app-locales", PAQUET, "--user", "0", *choix)
     assert "Error" not in resultat, resultat
 
 
@@ -175,7 +176,7 @@ def jouer(app, etat, apk, preuves):
 
 
 def allemand(app, etat):
-    regler(app, "''")
+    regler(app, "")
     redemarrage = app.adb("root")
     assert "cannot run as root" not in redemarrage, redemarrage
     app.adb("wait-for-device", delai=30)
