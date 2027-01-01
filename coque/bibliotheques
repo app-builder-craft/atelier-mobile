@@ -50,13 +50,18 @@ for essai in 1 2 3; do
     fi
     sleep $(( essai * 20 ))
 done
-verdict=$(jq -r --rawfile base "$base" --rawfile inventaire "$inventaire" '
+# Sans licence précise dans deps.dev, lire celle que l’éditeur déclare.
+inconnue='((.licenses // []) - ["UNKNOWN", "non-standard"] | length) == 0'
+jq -r ".results[].packages[] | select($inconnue) | .package | \"\(.name):\(.version)\"" "$travail/rapport" |
+    python3 gradle/licences.py > "$travail/declarees"
+verdict=$(jq -r --rawfile declarees "$travail/declarees" --rawfile base "$base" --rawfile inventaire "$inventaire" '
     [.results[].packages[]] as $paquets |
     if ([$paquets[] | .package | "\(.name):\(.version)"] | sort) !=
         ($inventaire | split("\n") | map(select(length > 0) | split("=")[0]) | sort)
     then error("Inventaire OSV incomplet") else
         $paquets[] | . as $p | "\(.package.name):\(.package.version)" as $nom |
-        (if (.licenses // [] | length) == 0 then "\($nom) : licence inconnue"
+        (if ($declarees | split("\n") | index($nom)) != null then empty
+         elif (.licenses // [] | length) == 0 then "\($nom) : licence inconnue"
          elif (.license_violations // [] | length) > 0 then
             "\($nom) : licence non permissive (\(.license_violations | join(", ")))"
          else empty end),

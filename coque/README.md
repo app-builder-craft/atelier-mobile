@@ -132,6 +132,8 @@ coordonnées Maven et versions. Le graphe isolé du moteur publié attribue à
 l’atelier ses propres dépendances, aux versions qu’il résout sans l’application.
 Sur PR, le verrou release du parent sert de référence : une PR qui ne change aucune
 bibliothèque livrée n’interroge aucun service, et une faille déjà présente ne la bloque pas.
+Sans licence précise dans deps.dev, celle que l’éditeur déclare dans son POM est lue. Les licences
+acceptées sont permissives, avec celle des bibliothèques officielles de Google pour Android.
 `./bibliotheques` sans référence vérifie toutes les failles graves du périmètre.
 
 La coque livre `.github/workflows/verify.yml`. Sur chaque demande de fusion,
