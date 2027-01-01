@@ -82,10 +82,14 @@ def preparer(projet, port):
             "android.permission.USE_LOCATION_BUTTON = Afficher le bouton système de localisation ponctuelle.\n"
             "android.permission.POST_NOTIFICATIONS = Afficher l’avis que la personne demande.\n"
         )
+    catalogue = projet / "gradle/libs.versions.toml"
+    ecrire(catalogue, "[libraries]", '''[libraries]
+porte-position = { module = "com.google.android.gms:play-services-location", version = "21.4.0" }
+porte-bouton-position = { module = "androidx.core.locationbutton:locationbutton-compose", version = "1.0.0-alpha01" }''')
     gradle = projet / "interface/build.gradle.kts"
     ecrire(gradle, "    implementation(libs.activity.compose)", '''    implementation(libs.activity.compose)
-    implementation("com.google.android.gms:play-services-location:21.4.0")
-    implementation("androidx.core.locationbutton:locationbutton-compose:1.0.0-alpha01")''')
+    implementation(libs.porte.position)
+    implementation(libs.porte.bouton.position)''')
     modele = ESSAI.parent / "moteur/port"
     contrat = json.loads((modele / "contrats/port.json").read_text())
     operations = {op["id"]: op for op in contrat["operations"]}

@@ -2,6 +2,7 @@ package atelier.mobile.interfaceui
 
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.POST_NOTIFICATIONS
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -39,10 +41,10 @@ import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
+import java.io.File
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import java.io.File
 
 class PhotoTemoin : FileProvider()
 
@@ -54,22 +56,29 @@ class ActivitePrincipale : ComponentActivity() {
     private lateinit var service: Service
     private var envoi: Job? = null
     private var recherche: CancellationTokenSource? = null
+
+    // Le lanceur appartient à ComponentActivity.
+    @SuppressLint("InvalidFragmentVersionForActivityResult")
     private val notification =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             if (it) notifier() else afficher(R.string.notification_refusee)
         }
+
+    // Le lanceur appartient à ComponentActivity.
+    @SuppressLint("InvalidFragmentVersionForActivityResult")
     private val appareil =
         registerForActivityResult(ActivityResultContracts.TakePicture()) { prise ->
             envoi =
                 lifecycleScope.launch {
                     try {
                         val piece = if (prise && autorise()) lireFichier(uriPhoto()) else null
+                        val resultat = piece?.let { service.deposer(it) }
                         afficher(
-                            when {
-                                piece == null -> R.string.photo_annulee
-                                service.deposer(piece) is ResultatAppel.Succes -> R.string.photo_envoyee
+                            when (resultat) {
+                                null -> R.string.photo_annulee
+                                is ResultatAppel.Succes -> R.string.photo_envoyee
                                 else -> R.string.photo_refusee
-                            },
+                            }
                         )
                     } finally {
                         photo.delete()
@@ -83,19 +92,21 @@ class ActivitePrincipale : ComponentActivity() {
         setContent {
             MaterialTheme {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 36.dp)) {
-                    bouton(R.string.connexion) {
+                    Bouton(R.string.connexion) {
                         agir { service.entrer(Entree("Mina", "secret-invente")) }
                     }
-                    bouton(R.string.regler) { agir { if (autorise()) memoriser() } }
-                    bouton(R.string.relire) { agir { service.actualiserSession() } }
-                    bouton(R.string.sortie) { agir { service.sortir() } }
-                    bouton(R.string.photo) { if (autorise()) photographier() }
+                    Bouton(R.string.regler) { agir { if (autorise()) memoriser() } }
+                    Bouton(R.string.relire) { agir { service.actualiserSession() } }
+                    Bouton(R.string.sortie) { agir { service.sortir() } }
+                    Bouton(R.string.photo) { if (autorise()) photographier() }
                     LocationButton(
                         modifier = Modifier.width(270.dp).height(56.dp),
                         textType = LocationButtonTextType.UsePreciseLocation,
-                        onPermissionResult = { if (it) position() else afficher(R.string.position_refusee) },
+                        onPermissionResult = {
+                            if (it) position() else afficher(R.string.position_refusee)
+                        }
                     )
-                    bouton(R.string.notifier) { demanderNotification() }
+                    Bouton(R.string.notifier) { demanderNotification() }
                     Text(stringResource(etat.intValue))
                 }
             }
@@ -115,11 +126,8 @@ class ActivitePrincipale : ComponentActivity() {
         }
     }
 
-    @androidx.compose.runtime.Composable
-    private fun bouton(
-        texte: Int,
-        action: () -> Unit,
-    ) {
+    @Composable
+    private fun Bouton(texte: Int, action: () -> Unit) {
         Button(onClick = action) { Text(stringResource(texte)) }
     }
 
@@ -129,6 +137,7 @@ class ActivitePrincipale : ComponentActivity() {
         if (::service.isInitialized) lifecycleScope.launch { action() }
     }
 
+    @SuppressLint("UseKtx") // Le message de réussite dépend du résultat de commit().
     private fun memoriser() {
         val valeur = "preference-fictive-Mina"
         check(reglage.edit().putString("choix", valeur).commit())
@@ -168,7 +177,9 @@ class ActivitePrincipale : ComponentActivity() {
                 .getFusedLocationProviderClient(this)
                 .getCurrentLocation(demande, rechercheCourante.token)
                 .addOnSuccessListener(this) { lieu ->
-                    if (lieu != null && checkSelfPermission(ACCESS_FINE_LOCATION) == PERMISSION_GRANTED) {
+                    if (lieu != null &&
+                        checkSelfPermission(ACCESS_FINE_LOCATION) == PERMISSION_GRANTED
+                    ) {
                         // L’AVD fournit les seules coordonnées lues. Aucune position sur disque.
                         if (lieu.latitude in 47.9..48.1 && lieu.longitude in 1.9..2.1) {
                             afficher(R.string.position_lue)
@@ -185,7 +196,9 @@ class ActivitePrincipale : ComponentActivity() {
     }
 
     private fun demanderNotification() {
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(POST_NOTIFICATIONS) != PERMISSION_GRANTED) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(POST_NOTIFICATIONS) != PERMISSION_GRANTED
+        ) {
             notification.launch(POST_NOTIFICATIONS)
         } else {
             notifier()
@@ -194,7 +207,10 @@ class ActivitePrincipale : ComponentActivity() {
 
     private fun notifier() {
         val gestionnaire = getSystemService(NotificationManager::class.java)
-        if ((Build.VERSION.SDK_INT >= 33 && checkSelfPermission(POST_NOTIFICATIONS) != PERMISSION_GRANTED) ||
+        if ((
+                Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(POST_NOTIFICATIONS) != PERMISSION_GRANTED
+                ) ||
             !gestionnaire.areNotificationsEnabled()
         ) {
             afficher(R.string.notification_refusee)
@@ -204,8 +220,8 @@ class ActivitePrincipale : ComponentActivity() {
             NotificationChannel(
                 "preuve",
                 getString(R.string.notifier),
-                NotificationManager.IMPORTANCE_DEFAULT,
-            ),
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
         )
         val avis =
             NotificationCompat
