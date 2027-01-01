@@ -16,10 +16,11 @@ import subprocess
 import sys
 import tempfile
 import threading
+import zlib
 
 ESSAI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ESSAI.parent / "android"))
-from appareil import attendre, demarrer
+from appareil import Appareil, attendre, demarrer
 from service import Requete
 
 PAQUET = "example.lanterne.mobile"
@@ -59,6 +60,16 @@ def lien(url):
     return {"functionCall": {"call": "openUrl", "args": {"url": url}}}
 
 
+
+def png(largeur, hauteur):
+    def morceau(nom, valeur):
+        return struct.pack(">I", len(valeur)) + nom + valeur + struct.pack(">I", zlib.crc32(nom + valeur))
+
+    entete = struct.pack(">IIBBBBB", largeur, hauteur, 8, 0, 0, 0, 0)
+    pixels = zlib.compress(bytes((largeur + 1) * hauteur))
+    return b"\x89PNG\r\n\x1a\n" + morceau(b"IHDR", entete) + morceau(b"IDAT", pixels) + morceau(b"IEND", b"")
+
+
 class Etat:
     def __init__(self):
         self.nom = ""
@@ -66,7 +77,12 @@ class Etat:
         self.nouveau = False
         self.droit = True
         self.coupure = False
+        self.reponse_geste_invalide = False
         self.limite = None
+        self.reponse = None
+        self.appels_externes = 0
+        self.port = 0
+        self.images = []
         self.titre_ardoise = ""
         self.lecture = []
         self.gestes = []
@@ -104,6 +120,8 @@ class Etat:
             ])
         if chemin == "atelier":
             return page("atelier", [texte("root", "Visite")])
+        if self.reponse is not None:
+            return self.reponse
         champs = [
             dict(id="champ", component="TextField", label="Nom entier", value={"path": "/nom"}),
             dict(id="temoin", component="TextField", label="Autre champ", value={"path": "/autre"}),
@@ -124,6 +142,9 @@ class Pages(Requete):
         methode = self.command
         from urllib.parse import unquote, urlsplit
         chemin = unquote(urlsplit(self.path).path)
+        if chemin == "/hors-page":
+            etat.appels_externes += 1
+            return self.repondre(404)
         assert self.headers["User-Agent"] == f"{PAQUET}/1", self.headers
         if (methode, chemin) == ("POST", "/connexion"):
             assert json.loads(self.lire()) == dict(identifiant="Mina", motDePasse="fictif")
@@ -138,6 +159,11 @@ class Pages(Requete):
             profil = etat.session()
             del profil["jeton"]
             return self.repondre(200, profil)
+        if chemin.startswith("/pages/images/"):
+            nom = chemin.rsplit("/", 1)[-1]
+            tailles = {"petite.png": (16, 16), "large.png": (2049, 1), "dense.png": (2048, 1025)}
+            etat.images.append(nom)
+            return self.repondre(200, png(*tailles[nom]), "image/png")
         if chemin == "/signal":
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
@@ -199,6 +225,9 @@ class Pages(Requete):
             ]}, "application/problem+json")
         etat.nom = nom
         etat.titre = "Nom enregistre"
+        if etat.reponse_geste_invalide:
+            etat.titre = "Geste relu après réponse invalide"
+            return self.repondre(200, b'[{', MEDIA)
         return self.repondre(200, etat.document(cible), MEDIA)
 
     do_GET = do_POST = do_DELETE = traiter
@@ -208,6 +237,7 @@ class Pages(Requete):
 def servir(etat, port):
     with ThreadingHTTPServer(("127.0.0.1", port), Pages) as serveur:
         serveur.etat = etat
+        etat.port = serveur.server_port
         fil = threading.Thread(target=serveur.serve_forever, daemon=True)
         fil.start()
         try:
@@ -312,10 +342,76 @@ def jouer(app, etat, apk, dossier):
     capture(app, dossier, "clair")
     print("Natif prioritaire et gzip à 128 Kio accepté, +1 rejeté", flush=True)
 
+
+    cas = {
+        "json cassé": b'[{',
+        "composant inconnu": page("contact", [dict(id="root", component="Inconnu")]),
+        "boucle": page("contact", [colonne("root")]),
+        "profondeur": page("contact", [
+            dict(id="root" if i == 0 else f"v{i}", component="Card", child=f"v{i+1}")
+            for i in range(16)
+        ] + [texte("v16", "Fin interdite")]),
+        "129 vues": page("contact", [
+            dict(id="root", component="Column", children=dict(componentId="ligne", path="/lignes")),
+            texte("ligne", {"path": "nom"}),
+        ], {"lignes": [{"nom": "Vue interdite"}] * 128}),
+    }
+    app.shell("input", "keyevent", "KEYCODE_BACK")
+    for nom, reponse in cas.items():
+        lectures = len(etat.lecture)
+        etat.reponse = reponse
+        clic(app, "Ouvrir contact")
+        attendre(lambda: len(etat.lecture) > lectures, nom)
+        voir(app, "Ouvrir contact")
+        assert trouver(app, "Formulaire initial") is None
+        print(f"{nom} : retour au menu", flush=True)
+
+    url = f"http://localhost:{etat.port}/hors-page"
+    etat.reponse = page("contact", [
+        colonne("titre", "image", "video", "audio", "automatique", "exterieur"),
+        texte("titre", "Effets bornés"),
+        dict(id="image", component="Image", url=url, description="Image externe"),
+        dict(id="video", component="Video", url=url),
+        dict(id="audio", component="AudioPlayer", url=url),
+        texte("automatique", {"call": "openUrl", "args": {"url": "/atelier/ardoise"}}),
+        *bouton("exterieur", "Lien externe", lien(url)),
+    ])
+    clic(app, "Ouvrir contact")
+    voir(app, "Effets bornés")
+    clic(app, "Lien externe")
+    voir(app, "Effets bornés")
+    assert etat.appels_externes == 0
+    assert etat.lecture[-1] == "contact"
+    assert [g["name"] for g in etat.gestes] == ["ardoise.depot.v2"]
+    print("Lien absolu, image et médias externes, navigation passive : zéro requête", flush=True)
+    app.shell("input", "keyevent", "KEYCODE_BACK")
+    etat.reponse = page("contact", [colonne("petite", "large", "dense")] + [
+        dict(id=nom, component="Image", url=f"/pages/images/{nom}.png", description=description, variant="icon")
+        for nom, description in (("petite", "PNG décodé"), ("large", "PNG trop large"), ("dense", "PNG trop dense"))
+    ])
+    clic(app, "Ouvrir contact")
+    attendre(lambda: set(etat.images) == {"petite.png", "large.png", "dense.png"}, "GET des images du service")
+    attendre(lambda: any(n.get("class") == "android.widget.ImageView" and n.get("content-desc") == "PNG décodé"
+                         for n in app.ecran()), "PNG décodé")
+    voir(app, "PNG trop large")
+    voir(app, "PNG trop dense")
+    assert all(n.get("content-desc") not in {"PNG trop large", "PNG trop dense"}
+               for n in app.ecran() if n.get("class") == "android.widget.ImageView")
+    print("ImageDecoder : le PNG témoin est décodé, les deux dépassements restent en texte", flush=True)
+    app.shell("input", "keyevent", "KEYCODE_BACK")
+    etat.reponse = None
+    clic(app, "Ouvrir contact")
+    voir(app, "Formulaire initial")
+
     clic(app, "Lien refuse")
     voir(app, "Formulaire initial")
     assert "inconnue" not in etat.lecture
     entrer_dans(app, "Nom entier")
+    rapide = "Abcdefghijklmnopqrstuvwxyz012345"
+    app.shell("input", "text", rapide)
+    voir(app, rapide)
+    print("Saisie rapide : 32 caractères dans le champ Material", flush=True)
+    app.shell("input", "keyevent", "KEYCODE_MOVE_END", *["KEYCODE_DEL"] * len(rapide))
     app.shell("input", "text", "Mi")
     voir(app, "Mi")
     app.shell("input", "keyevent", "KEYCODE_BACK")
@@ -366,10 +462,16 @@ def jouer(app, etat, apk, dossier):
     voir(app, "Luciole deposee")
     app.shell("input", "keyevent", "KEYCODE_BACK")
     voir(app, "Nom enregistre")
+    etat.reponse_geste_invalide = True
+    gestes_avant = len(etat.gestes)
+    clic(app, "Envoyer")
+    voir(app, "Geste relu après réponse invalide")
+    assert len(etat.gestes) == gestes_avant + 1
+    print("Réponse au geste invalide : relecture sans second envoi", flush=True)
     etat.droit = False
     etat.relis()
     voir(app, "Nouvelle ardoise")
-    assert trouver(app, "Nom enregistre") is None
+    assert trouver(app, "Geste relu après réponse invalide") is None
     clic(app, "Quitter")
     voir(app, "Entrer")
     attendre(lambda: "DELETE" in etat.sessions, "déconnexion")
@@ -379,6 +481,7 @@ def jouer(app, etat, apk, dossier):
 def main():
     options = ArgumentParser(description=__doc__)
     options.add_argument("--api", default="36")
+    options.add_argument("--serie", help="Réutiliser un appareil de test démarré par le pilote.")
     options.add_argument("--diagnostics", type=Path)
     options.add_argument("--apk", type=Path)
     options.add_argument("--port", type=int, default=0)
@@ -407,9 +510,22 @@ def main():
                 f"-PadresseLocale.lanterne=http://127.0.0.1:{port}",
             ], cwd=projet, check=True, timeout=420)
             apk = projet / "interface/build/outputs/apk/debug/interface-debug.apk"
-        with demarrer(travail, sdk, image, None, dossier) as app:
+        @contextmanager
+        def appareil():
+            if args.serie:
+                app = Appareil(sdk / "platform-tools/adb", dict(os.environ), 5037, None)
+                app.cible = ["-s", args.serie]
+                yield app
+            else:
+                with demarrer(travail, sdk, image, None, dossier) as app:
+                    yield app
+
+        with appareil() as app:
             app.adb("reverse", "--no-rebind", f"tcp:{port}", f"tcp:{port}")
-            jouer(app, etat, apk, dossier)
+            try:
+                jouer(app, etat, apk, dossier)
+            finally:
+                app.adb("reverse", "--remove", f"tcp:{port}", check=False)
 
 
 def interrompre(_signal, _cadre):

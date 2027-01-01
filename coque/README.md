@@ -139,14 +139,33 @@ il a besoin et, si la page ne contient pas de liste, le défilement approprié.
 
 Publie une surface Basic v0.9 ou v0.9.1 par réponse. Envoie `createSurface` en premier, puis
 `updateComponents` et, si nécessaire, `updateDataModel` à la racine, dans l’un ou l’autre ordre.
-Le profil de l’atelier accepte
-Row, Column, List en racine à enfants explicites, Card, Divider, Text, Icon, Button, TextField et CheckBox.
-Les liaisons ciblent des valeurs scalaires absolues. Un bouton émet un événement avec ses
-liaisons, ou appelle `openUrl` avec un chemin littéral du menu. L’enfant du bouton est un
-texte ou une icône. Garde en natif les pages avec une image ou une longue liste issue des données.
-Les médias, les gabarits de liste, les calculs et les expressions régulières sont exclus.
-Budgets par page de 128 Kio décompressés, 128 composants, 16 niveaux de vue et
-2 048 caractères par texte. Un 422 porte un `errors` avec des pointeurs vers le modèle
+Le catalogue officiel Basic fournit texte, icônes du catalogue, images, lignes, colonnes,
+cartes, séparateurs, listes, onglets, fenêtres, boutons et champs. Les champs
+couvrent le texte, la case, le menu de choix, la date, l’heure et le curseur.
+Les contrôles A2UI `required`, `length`, `numeric` et `email` aident à corriger
+une saisie. Le service valide la saisie et le droit à chaque geste.
+
+Pour une image, publie un PNG sous `/pages/images/nom.png` sur le service du
+contrat avec un texte de remplacement. Le lecteur le demande avec le jeton de
+la page. Le service publie au plus quatre images. Le transport borne chaque réponse image à 256 Kio.
+Android lit les dimensions avec ImageDecoder, dans la limite de 2 048 pixels par côté
+et 2 097 152 pixels par image. Le décodage est dimensionné à la place disponible.
+
+Un gabarit officiel dans `children` répète une vue par objet du modèle.
+Il couvre jusqu’à 24 objets par gabarit et 128 vues au total après expansion.
+Une liaison relative lit la donnée de la ligne. Un bouton de ligne peut
+envoyer son identifiant de donnée au service. Une liste d’actions vide ne
+produit aucun bouton. Mets `List` à la racine et donne-lui la place de défiler.
+
+Le bouton émet un événement ou appelle `openUrl` vers un chemin littéral
+autorisé par le menu. Le service publie le titre de chaque entrée de menu.
+Garde en natif les longues listes, les mots de passe, la vidéo et le son.
+La politique de publication refuse les images externes, les SVG libres, les regex
+distantes et les appels automatiques. DivKit reste une option pour un masque de
+saisie, une mise en page conditionnelle ou un dessin absent d’A2UI.
+
+Le transport borne la réponse à 128 Kio décompressés. Le lecteur borne le rendu
+à 128 vues et 16 niveaux. Un 422 porte un `errors` avec des pointeurs vers le modèle
 ou vers `/action/context/<clé>`. Les messages de refus s’affichent auprès du champ lié.
 
 Le faux service fabriqué accepte un tableau JSON par opération, par exemple
@@ -157,5 +176,25 @@ Dans un parcours, teste un nouveau nom d’action en changeant exclusivement les
 [Material 3 A2UI](https://developer.android.com/jetpack/androidx/releases/compose-material3)
 fournit le catalogue Android et son rendu. A2UI Engine donne accès au modèle de saisie. Material 3 1.5.0 garantit les API utilisées par cet
 alpha. Lifecycle ViewModel conserve le brouillon en mémoire à la recréation de l’activité.
-Lifecycle Compose relit aux retours au premier plan. Kotlinx Serialization valide la forme
-bornée du document et écrit le message réseau. [Cycle de vie du ViewModel](https://developer.android.com/topic/libraries/architecture/viewmodel)
+Lifecycle Compose relit aux retours au premier plan. AndroidX lit les messages et applique son catalogue. Kotlinx Serialization lit
+le tableau HTTP et écrit le message réseau. [Cycle de vie du ViewModel](https://developer.android.com/topic/libraries/architecture/viewmodel)
+
+### Mettre à jour A2UI
+
+1. Consulte les notes d’AndroidX et la version A2UI prise en charge. Mets à jour
+   `material3A2ui` dans `gradle/libs.versions.toml` pour le moteur et le rendu
+   Material. Vérifie aussi la version Material 3 requise par le nouvel alpha.
+2. Avec une coque avec pages, régénère `interface/gradle-pages-a2ui.lockfile`
+   avec `./gradlew :interface:dependencies --write-locks --no-daemon`.
+   Le verrou par défaut `interface/gradle.lockfile` reste celui de la coque sans pages.
+   Compare les APK sans réglage avant et après.
+3. Rejoue `essais/pages/verifier`, `essais/pages/telephone.py` et le catalogue
+   sur appareil. Le test du contexte nullable et le bouton dans un gabarit
+   permettent de retirer les adaptations alpha03 quand AndroidX transmet les
+   liaisons d’origine. Réessaie alors avec le bouton Material standard.
+4. Pour une évolution du protocole, épingle les schémas officiels côté serveur
+   et rejoue les variantes des versions déjà installées. Il n’y a aucun profil
+   à recopier dans le téléphone. Les contrats des opérations et le code des
+   sessions suivent les besoins du service.
+
+[Notes de version AndroidX A2UI Compose](https://developer.android.com/jetpack/androidx/releases/a2ui-compose)

@@ -1,20 +1,26 @@
 package atelier.mobile.pages
 
+import androidx.a2ui.model.protocol.A2uiDataPath
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [37], manifest = Config.NONE)
 class StudioTest {
-    private fun lire(page: String) = lireDocument(
+    private fun lire(page: String) = requireNotNull(lireDocument(
         requireNotNull(javaClass.getResourceAsStream("/studio-$page-2026-12-31.json"))
             .use { it.readBytes() }
-    )
+    ))
 
     @Test
     fun pagesPublieesParLeStudioAvecLesDonneesApresLesComposants() {
-        assertEquals("annonce", lire("annonce").surface)
+        assertEquals("annonce", lire("annonce").creation.surfaceId)
         val page = lire("reservation")
-        assertEquals(Champ.Texte, page.champs.getValue("/creneau"))
-        assertEquals("nord-proche", page.donnees.getValue("/creneau").content)
-        assertEquals(Geste("reserver", mapOf("creneau" to "/creneau")), page.gestes.getValue("envoyer"))
+        val chemin = A2uiDataPath("/creneau")
+        assertEquals(chemin, page.champs.getValue("champ"))
+        assertEquals("nord-proche", page.donnees?.value.valeur(chemin))
     }
 }

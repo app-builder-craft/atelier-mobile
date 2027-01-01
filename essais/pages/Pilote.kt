@@ -106,6 +106,74 @@ class PilotePages {
     }
 
     @Test(timeout = 20_000)
+    fun imageSurLeTransportAuthentifie() =
+        runBlocking {
+            val recus = mutableListOf<HttpRequestData>()
+            val taille = 256 * 1024
+            var corps = ByteArray(taille)
+            var media = "image/png"
+            var statut = HttpStatusCode.OK
+            val moteur =
+                MockEngine { requete ->
+                    recus += requete
+                    if (requete.url.encodedPath == "/api/connexion") {
+                        respond(donnees, headers = json)
+                    } else {
+                        respond(
+                            ByteReadChannel(corps),
+                            statut,
+                            headersOf(
+                                HttpHeaders.ContentType to listOf(media),
+                                HttpHeaders.ContentLength to listOf("1"),
+                                HttpHeaders.Location to listOf("https://images.example/ailleurs.png"),
+                            ),
+                        )
+                    }
+                }
+            val service = Service.creer(moteur)
+            try {
+                assertTrue(service.entrer(Identifiants("Mina", "fictif")) is ResultatAppel.Succes)
+                val pont = service.pagesAtelier
+                val identite = requireNotNull(pont.session.value)
+
+                suspend fun lire() = pont.image("/a", identite, "/pages/images/lucioles.png")
+                assertEquals(
+                    ResultatAppel.RequeteInvalide,
+                    pont.image(
+                        "/a",
+                        identite,
+                        "https://images.example/ailleurs.png",
+                    ),
+                )
+                assertEquals(
+                    ResultatAppel.DroitManquant,
+                    pont.image(
+                        "/absente",
+                        identite,
+                        "/pages/images/lucioles.png",
+                    ),
+                )
+                assertEquals(1, recus.size)
+                assertEquals(taille, (lire() as ResultatAppel.Succes).valeur.size)
+                assertEquals("/api/pages/images/lucioles.png", recus.last().url.encodedPath)
+                assertEquals("Bearer secret-fictif", recus.last().headers[HttpHeaders.Authorization])
+                assertEquals("image/png, application/problem+json", recus.last().headers[HttpHeaders.Accept])
+                corps += 0.toByte()
+                assertEquals(ResultatAppel.HorsContrat(200), lire())
+                corps = doc
+                media = "application/json"
+                assertEquals(ResultatAppel.HorsContrat(200), lire())
+                statut = HttpStatusCode.Found
+                val avant = recus.size
+                assertEquals(ResultatAppel.Injoignable, lire())
+                assertEquals(avant + 1, recus.size)
+            } finally {
+                service.fermerTransport()
+                moteur.close()
+            }
+        }
+
+    @Test(timeout = 20_000)
     fun arreteLaLectureSansAttendreLaFinDuFlux() = runBlocking {
         val flux = ByteChannel(autoFlush = true)
         val moteur = MockEngine { requete ->

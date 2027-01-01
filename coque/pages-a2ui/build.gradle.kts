@@ -34,3 +34,24 @@ dependencies {
     implementation(libs.serialization.json)
     testImplementation(libs.junit)
 }
+
+val sdkRobolectric by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+dependencies {
+    sdkRobolectric(libs.sdk.robolectric)
+    testImplementation(libs.robolectric)
+}
+
+tasks.withType<Test>().configureEach {
+    inputs.files(sdkRobolectric)
+    systemProperty("robolectric.offline", "true")
+    doFirst {
+        systemProperty(
+            "robolectric.dependency.dir",
+            sdkRobolectric.singleFile.parentFile.absolutePath
+        )
+    }
+}
