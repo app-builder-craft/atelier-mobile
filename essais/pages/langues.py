@@ -1,6 +1,7 @@
 """Parcours bilingue de l’APK témoin sur un AVD isolé."""
 from argparse import ArgumentParser
 from http.server import ThreadingHTTPServer
+import json
 import os
 from pathlib import Path
 import platform
@@ -9,7 +10,7 @@ import threading
 from urllib.parse import unquote, urlsplit
 
 from telephone import (
-    Etat, Pages, PAQUET, MEDIA, attendre, bouton, clic, colonne, demarrer, entrer_dans,
+    Etat, JETON, Pages, PAQUET, MEDIA, attendre, bouton, clic, colonne, demarrer, entrer_dans,
     evenement, image_ecran, page, texte, trouver, voir,
 )
 
@@ -21,11 +22,19 @@ class Bilingue(Pages):
         assert langue in {"fr", "en"}, langue
         chemin = unquote(urlsplit(self.path).path)
         etat.appels.append((self.command, chemin, langue, self.headers.get("If-None-Match")))
-        if chemin == "/session" and self.command == "GET":
-            if self.headers.get("If-None-Match") == '"fixe"':
+        assert self.headers.get("User-Agent") == f"{PAQUET}/1"
+        connexion = (self.command, chemin) == ("POST", "/connexion")
+        if not connexion:
+            assert self.headers.get("Authorization") == f"Bearer {JETON}"
+        if connexion or (chemin == "/session" and self.command == "GET"):
+            if not connexion and self.headers.get("If-None-Match") == '"fixe"':
                 return self.repondre(304, ETag='"fixe"')
             projection = etat.session()
-            projection.pop("jeton")
+            if connexion:
+                assert json.loads(self.lire()) == dict(identifiant="Mina", motDePasse="fictif")
+                etat.connecte = True
+            else:
+                projection.pop("jeton")
             if langue == "en":
                 for item in projection["menu"]:
                     item["titre"] = {"/contact": "Open contact", "/catalogue": "Native choice"}[item["chemin"]]
@@ -88,7 +97,8 @@ def regler(app, langue):
 
 def jouer(app, etat, apk, preuves):
     app.adb("install", str(apk), delai=60)
-    app.shell("am", "start", "-W", "-n", f"{PAQUET}/atelier.mobile.interfaceui.ActivitePrincipale")
+    app.shell("am", "start", "-W", "-n",
+              f"{PAQUET}/atelier.mobile.interfaceui.ActivitePrincipale", delai=75)
     voir(app, "Temporary identity")
     voir(app, "15 January 2027")
     voir(app, "1,234.5")
@@ -107,8 +117,9 @@ def jouer(app, etat, apk, preuves):
     (preuves / "francais.png").write_bytes(image_ecran(app))
 
     app.shell("am", "start", "-a", "android.settings.APP_LOCALE_SETTINGS", "-d", f"package:{PAQUET}")
-    clic(app, "English")
-    app.shell("input", "keyevent", "KEYCODE_BACK")
+    clic(app, "English", False)
+    app.shell("am", "start", "-W", "--activity-reorder-to-front", "-n",
+              f"{PAQUET}/atelier.mobile.interfaceui.ActivitePrincipale", delai=75)
     voir(app, "Temporary identity")
     attendre(lambda: ("GET", "/pages/contact", "en", None) in etat.appels, "page anglaise demandée")
     assert trouver(app, "Formulaire de contact") is None
@@ -130,6 +141,7 @@ def jouer(app, etat, apk, preuves):
     app.adb("reverse", "--remove", route)
     regler(app, "fr")
     voir(app, "Identité provisoire")
+    voir(app, "Aucune réponse à ton envoi", False)
     assert trouver(app, "Contact form") is None
     app.adb("reverse", route, route)
     app.shell("svc", "wifi", "disable")
@@ -150,11 +162,37 @@ def jouer(app, etat, apk, preuves):
     print(etat.appels, flush=True)
 
 
+def allemand(app, etat):
+    regler(app, "''")
+    redemarrage = app.adb("root")
+    assert "cannot run as root" not in redemarrage, redemarrage
+    app.adb("wait-for-device", delai=30)
+    app.shell("setprop", "persist.sys.locale", "de-DE")
+    app.adb("reboot")
+    app.adb("wait-for-device", delai=80)
+    attendre(
+        lambda: app.shell("getprop", "sys.boot_completed", check=False) == "1",
+        "redémarrage en allemand", 100,
+    )
+    assert app.shell("getprop", "persist.sys.locale") == "de-DE"
+    app.shell("wm", "dismiss-keyguard")
+    route = f"tcp:{etat.port}"
+    app.adb("reverse", route, route)
+    app.shell("am", "start", "-W", "-n",
+              f"{PAQUET}/atelier.mobile.interfaceui.ActivitePrincipale", delai=75)
+    voir(app, "Identité provisoire")
+    avant = len(etat.appels)
+    clic(app, "Entrer")
+    attendre(lambda: ("POST", "/connexion", "fr", None) in etat.appels[avant:], "repli français")
+    print("Système de-DE, texte affiché et en-tête français", flush=True)
+
+
 def main():
     cli = ArgumentParser(description=__doc__)
     cli.add_argument("apk", type=Path)
     cli.add_argument("preuves", type=Path)
     cli.add_argument("--port", type=int, required=True)
+    cli.add_argument("--allemand", action="store_true")
     args = cli.parse_args()
     sdk = Path(os.environ["ANDROID_HOME"])
     abi = "arm64-v8a" if platform.machine() == "arm64" else "x86_64"
@@ -173,6 +211,8 @@ def main():
                     route = f"tcp:{etat.port}"
                     app.adb("reverse", route, route)
                     jouer(app, etat, args.apk, args.preuves)
+                    if args.allemand:
+                        allemand(app, etat)
         finally:
             etat.page_anglaise.set()
             etat.sortie.set()

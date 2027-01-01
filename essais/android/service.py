@@ -85,6 +85,7 @@ class Requete(BaseHTTPRequestHandler):
         etat = self.server.etat
         chemin = urlsplit(self.path).path
         methode = self.command
+        assert self.headers.get_all("Accept-Language") == ["fr"], (methode, chemin)
         if chemin == "/politique":
             etat.entrees.append((methode, chemin, None))
             return self.repondre(204)

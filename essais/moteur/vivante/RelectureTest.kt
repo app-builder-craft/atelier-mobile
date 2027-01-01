@@ -105,7 +105,9 @@ class RelectureTest {
         val disque = Disque()
         val service = Service.raccorder(moteur, emptyMap(), disque)
         try {
-            service.entrer(Entree("temoin", "mot"))
+            check(service.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes) {
+                "La connexion doit annoncer le français une seule fois"
+            }
             service.actualiserSession()
             service.actualiserSession()
             service.changerLangue("en")

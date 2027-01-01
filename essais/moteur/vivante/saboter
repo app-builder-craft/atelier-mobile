@@ -37,7 +37,7 @@ variantes = [
      "dixMinutesHorsLigne", "La projection et le droit doivent rester après dix minutes hors ligne"),
     ("Concurrence", "Fil.kt", "relecture.withLock { lire() }", "lire()",
      "relecturesSerialisees", "Une seule relecture doit partir à la fois"),
-    ("Identite", "Fil.kt", "remplacer(ouverture.dansLangue(langueAuDepart.balise))",
+    ("Identite", "Fil.kt", "remplacer(ouverture.dansLangue(langueAuDepart.balise.takeIf { memeLangue }))",
      "remplacer(Connexion(ouverture.jeton, ouverture.vue, ouverture.etapes, connexion?.etag))",
      "cacheEtValidateurLiesAUneSession", "Une nouvelle ouverture doit repartir sans validateur"),
     ("Reseau", "SuiviSession.kt", "id?.takeIf { enLigne }?.let { it to choix }", "id?.takeIf { enLigne || choix.revision >= 0 }?.let { it to choix }",

@@ -74,7 +74,7 @@ internal class Fil<P, D>(
     private var connexion = conservation?.lire()
     private val langue = MutableStateFlow(LangueAffichee(balise))
     val langueAffichee = langue.asStateFlow()
-    private val langueARelire = MutableStateFlow(connexion?.langue?.let { it != balise } == true)
+    private val langueARelire = MutableStateFlow(connexion?.let { it.langue != balise } == true)
     val actualisationLangue = langueARelire.asStateFlow()
     private val vue = MutableStateFlow(connexion?.vue?.takeUnless { langueARelire.value })
     private val generationConnectee = MutableStateFlow(if (connexion != null) 0L else null)
@@ -104,6 +104,9 @@ internal class Fil<P, D>(
             langueARelire.value = connexion != null
             vue.value = null
             langue.value = LangueAffichee(balise, avant.revision + 1)
+            connexion?.dansLangue(null)?.let { enAttente ->
+                remplacer(enAttente, memeSession = true)
+            }
         }
     }
 
@@ -388,7 +391,7 @@ internal class Fil<P, D>(
 
                     ouverture != null -> {
                         langueARelire.value = !memeLangue
-                        remplacer(ouverture.dansLangue(langueAuDepart.balise))
+                        remplacer(ouverture.dansLangue(langueAuDepart.balise.takeIf { memeLangue }))
                     }
 
                     lue?.defi != null -> remplacer(null, lue.defi)

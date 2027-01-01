@@ -61,7 +61,7 @@ NOM_COQUE=$nom perl -i -pe '
     }
     s{(<string name="app_name" formatted="false">).*?(</string>)}{$1"$nom"$2};
 ' "$destination/interface/src/main/res/"values*/strings.xml
-PYTHONDONTWRITEBYTECODE=1 python3 "$atelier/langues/signer.py" "$destination"
+python3 "$destination/gradle/traductions.py" "$destination/interface/src/main/res" --initialiser
 IDENTIFIANT_COQUE=$identifiant perl -i -pe 's/^identifiant=.*/identifiant=$ENV{IDENTIFIANT_COQUE}/' \
     "$destination/gradle.properties"
 

@@ -23,5 +23,6 @@ for langue in langues:
         shutil.copyfile(modele, fichier)
     else:
         racine = xml.Element("resources")
+        xml.SubElement(racine, "string", name="app_name", formatted="false").text = "Coque mobile"
         xml.SubElement(racine, "string", name="langue_affichee").text = langue
         xml.ElementTree(racine).write(fichier, encoding="utf-8", xml_declaration=True)

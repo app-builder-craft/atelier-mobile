@@ -78,7 +78,7 @@ internal class Conservation<P, D>(
         val menu: List<Entree>,
         val adresses: Map<String, String>,
         val droits: List<String> = emptyList(),
-        val langue: String = "fr"
+        val langue: String? = "fr"
     )
 
     @Serializable

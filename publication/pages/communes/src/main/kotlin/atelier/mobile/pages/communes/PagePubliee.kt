@@ -227,6 +227,7 @@ private class PageEnMemoire(
     suspend fun relire() = verrou.withLock { lire() }
 
     private suspend fun lire(apresEnvoi: Boolean = false) {
+        if (langue != service.revisionLangue) return
         pret = false
         val revision = brouillon.revision
         if (!apresEnvoi && brouillon.dernierEnvoi == null) {
