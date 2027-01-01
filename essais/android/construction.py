@@ -36,7 +36,7 @@ def certificats(travail):
 
 def preparer(travail, ca, port_tls):
     projet = travail / "coque"
-    lancer(ATELIER / "creer.sh", "Moteur Android témoin", PAQUET, projet)
+    lancer(ATELIER / "creer.sh", "Moteur Android témoin", PAQUET, projet, delai=300)
     sources = projet / "interface/src/main" / INTERFACE_UI
     (sources / "ActivitePrincipale.kt").unlink()
     shutil.copy(ESSAI / "Temoin.kt", sources / "ActiviteRaccord.kt")
