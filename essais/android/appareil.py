@@ -230,7 +230,7 @@ class Appareil:
 
 
 @contextmanager
-def demarrer(travail, sdk, image, console, diagnostics):
+def demarrer(travail, sdk, image, console, diagnostics, *, camera=False):
     debut = time.monotonic()
     maison = travail / "android"
     racine = maison / "avd"
@@ -247,13 +247,15 @@ def demarrer(travail, sdk, image, console, diagnostics):
         "hw.ramSize=2048\nhw.cpu.ncore=4\nhw.lcd.width=720\nhw.lcd.height=1280\n"
         # L’émulateur impose 6 Gio au premier démarrage dès l’API 24.
         "hw.lcd.density=240\ndisk.dataPartition.size=6G\n"
+        + ("hw.camera.back=emulated\nhw.camera.front=none\n" if camera else "")
     )
     adb_port = port_libre()
     if console is None:
         console = next((p for p in range(5570, 5586, 2) if libres(p, p+1)), None)
     if console is None or not libres(console, console + 1):
         raise RuntimeError(f"Port console indisponible : {console}")
-    env = dict(os.environ, ANDROID_USER_HOME=str(maison), ANDROID_EMULATOR_HOME=str(maison),
+    env = dict(os.environ, ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk),
+               ANDROID_USER_HOME=str(maison), ANDROID_EMULATOR_HOME=str(maison),
                ANDROID_AVD_HOME=str(racine), ANDROID_ADB_SERVER_PORT=str(adb_port), TMPDIR=str(maison),
                ADB_USB="0", ADB_MDNS="0", ADB_MDNS_AUTO_CONNECT="",
                ADB_LOCAL_TRANSPORT_MAX_PORT=str(max(5585, console + 1)),
