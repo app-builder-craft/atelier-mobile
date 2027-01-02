@@ -15,15 +15,19 @@ interface FournisseurService {
 
 /** Fournit le service commun et charge son aperçu local avant le premier écran. */
 suspend fun Context.obtenirService(): Service = withContext(Dispatchers.IO) {
-    (applicationContext as? FournisseurService)?.service ?: synchronized(verrou) {
-        service ?: applicationContext.creerService().also { cree ->
+    val langue = Raccord.langueAffichee(this@obtenirService)
+    val application = applicationContext
+    val courant = (application as? FournisseurService)?.service ?: synchronized(verrou) {
+        service ?: application.creerService(langue).also { cree ->
             service = cree
-            Raccord.suivre(applicationContext, Service.sessionVivante,
-                { cree.reprendreSession() }, { cree.suivreSession(it) })
+            Raccord.suivre(application, Service.sessionVivante, Service.sessionRelisible,
+                { if (Service.appareil) cree.reprendreSession() }, { cree.suivreSession(it) })
         }
     }
+    courant.changerLangue(langue)
+    courant
 }
 
-private fun Context.creerService(): Service = Raccord.creer(
-    this, @ADRESSES@, Service.appareil, @PAGES@, Service.Companion::raccorder
-)
+private fun Context.creerService(langue: String): Service = Raccord.creer(
+    this, @ADRESSES@, Service.appareil, @PAGES@
+) { moteur, adresses, stockage -> Service.raccorder(moteur, adresses, stockage, langue) }

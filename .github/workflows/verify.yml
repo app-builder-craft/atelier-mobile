@@ -186,7 +186,8 @@ jobs:
       - *depots
       - *pieces
       - *depot_ivy
-      - name: Activer KVM
+      - &kvm
+        name: Activer KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
@@ -197,7 +198,11 @@ jobs:
         timeout-minutes: 4
         run: |
           outils="$ANDROID_HOME/cmdline-tools/22.0/bin/sdkmanager"
-          "$outils" --sdk_root="$ANDROID_HOME" --channel=0 --install emulator "system-images;android-$VERSION_ANDROID;google_apis;x86_64"
+          # Google coupe parfois ce téléchargement.
+          for essai in 1 2 3; do
+            "$outils" --sdk_root="$ANDROID_HOME" --channel=0 --install emulator "system-images;android-$VERSION_ANDROID;google_apis;x86_64" && break
+            (( essai < 3 ))
+          done
           test -s "$ANDROID_HOME/$M3B_IMAGE/source.properties"
           "$ANDROID_HOME/emulator/emulator" -accel-check
       - name: Essayer le raccord Android et le parcours Compose
@@ -237,18 +242,17 @@ jobs:
       - *depots
       - *pieces
       - *depot_ivy
-      - name: Activer KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          sudo udevadm settle
-          test -r /dev/kvm && test -w /dev/kvm
-      - name: Installer l’image officielle
+      - *kvm
+      - &image_pages
+        name: Installer l’image officielle
         timeout-minutes: 4
         run: |
-          "$ANDROID_HOME/cmdline-tools/22.0/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --channel=0 \
-            --install emulator 'system-images;android-${{ matrix.api }};google_apis;x86_64'
+          # Google coupe parfois ce téléchargement.
+          for essai in 1 2 3; do
+            "$ANDROID_HOME/cmdline-tools/22.0/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --channel=0 \
+              --install emulator 'system-images;android-${{ matrix.api }};google_apis;x86_64' && break
+            (( essai < 3 ))
+          done
           "$ANDROID_HOME/emulator/emulator" -accel-check
       - name: Publier une page et un geste avec un APK déjà installé
         run: |
@@ -261,6 +265,36 @@ jobs:
         with:
           name: pages-a2ui-${{ matrix.api }}
           path: ${{ runner.temp }}/pages/
+          retention-days: 7
+
+  langues:
+    name: Langues sur Android ${{ matrix.api }}
+    needs: publication
+    runs-on: ubuntu-latest
+    timeout-minutes: 19
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ['30', '36']
+    steps:
+      - *checkout
+      - *java
+      - *sdk
+      - *depots
+      - *pieces
+      - *depot_ivy
+      - *kvm
+      - *image_pages
+      - name: Vérifier les changements de langue et de droits
+        run: |
+          TMPDIR="$RUNNER_TEMP" PYTHONDONTWRITEBYTECODE=1 timeout --foreground --kill-after=35s 780s \
+            python3 essais/pages/langues.py --api '${{ matrix.api }}' --diagnostics "$RUNNER_TEMP/langues"
+      - name: Conserver les preuves de langue
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: langues-android-${{ matrix.api }}
+          path: ${{ runner.temp }}/langues/
           retention-days: 7
 
   dessiner:
@@ -301,10 +335,11 @@ jobs:
       - *depot_ivy
       - run: ./essais/evolution/verifier
       - run: ./essais/luth/verifier
+      - run: ./essais/langues/verifier-k7
 
   verify:
     name: verify
-    needs: [publication, coque, bibliotheques, moteur, vivante, android, pages, dessiner, evolution]
+    needs: [publication, coque, bibliotheques, moteur, vivante, android, pages, langues, dessiner, evolution]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 1
@@ -318,11 +353,12 @@ jobs:
           VIVANTE: ${{ needs.vivante.result }}
           ANDROID: ${{ needs.android.result }}
           PAGES: ${{ needs.pages.result }}
+          LANGUES: ${{ needs.langues.result }}
           DESSINER: ${{ needs.dessiner.result }}
           EVOLUTION: ${{ needs.evolution.result }}
         run: |
-          printf 'Coque et frontière : %s\nBibliothèques livrées : %s\nMoteur : %s\nSession vivante : %s\nAndroid : %s\nPages A2UI : %s\nDessiner : %s\nÉvolution : %s\n' "$COQUE" "$BIBLIOTHEQUES" "$MOTEUR" "$VIVANTE" "$ANDROID" "$PAGES" "$DESSINER" "$EVOLUTION"
-          [[ "$PUBLICATION" == success && "$COQUE" == success && "$BIBLIOTHEQUES" == success && "$MOTEUR" == success && "$VIVANTE" == success && "$ANDROID" == success && "$PAGES" == success && "$DESSINER" == success && "$EVOLUTION" == success ]]
+          printf 'Coque et frontière : %s\nBibliothèques livrées : %s\nMoteur : %s\nSession vivante : %s\nAndroid : %s\nPages A2UI : %s\nLangues : %s\nDessiner : %s\nÉvolution : %s\n' "$COQUE" "$BIBLIOTHEQUES" "$MOTEUR" "$VIVANTE" "$ANDROID" "$PAGES" "$LANGUES" "$DESSINER" "$EVOLUTION"
+          [[ "$PUBLICATION" == success && "$COQUE" == success && "$BIBLIOTHEQUES" == success && "$MOTEUR" == success && "$VIVANTE" == success && "$ANDROID" == success && "$PAGES" == success && "$LANGUES" == success && "$DESSINER" == success && "$EVOLUTION" == success ]]
 
   livrer:
     name: Publier les pièces vérifiées

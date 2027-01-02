@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+essai=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+atelier=$(cd -- "$essai/../.." && pwd -P)
+travail=$(mktemp -d)
+trap 'rm -rf -- "$travail"' EXIT
+"$atelier/creer.sh" --langues en 'Lanterne' example.preuve.langues "$travail/app"
+cd "$travail/app"
+res=interface/src/main/res
+python3 gradle/traductions.py "$res"
+perl -pi -e 's/Identité provisoire/Bienvenue/' "$res/values/strings.xml"
+if python3 gradle/traductions.py "$res" > "$travail/k7.log" 2>&1; then
+    exit 1
+fi
+grep -E 'values-en/strings.xml: accueil à revoir' "$travail/k7.log"

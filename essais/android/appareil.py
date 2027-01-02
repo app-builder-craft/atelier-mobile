@@ -255,6 +255,7 @@ def demarrer(travail, sdk, image, console, diagnostics):
         raise RuntimeError(f"Port console indisponible : {console}")
     env = dict(os.environ, ANDROID_USER_HOME=str(maison), ANDROID_EMULATOR_HOME=str(maison),
                ANDROID_AVD_HOME=str(racine), ANDROID_ADB_SERVER_PORT=str(adb_port), TMPDIR=str(maison),
+               ADB_USB="0", ADB_MDNS="0", ADB_MDNS_AUTO_CONNECT="",
                ADB_LOCAL_TRANSPORT_MAX_PORT=str(max(5585, console + 1)),
                ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL="5")
     appareil = Appareil(sdk / "platform-tools/adb", env, adb_port, console)

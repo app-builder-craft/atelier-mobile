@@ -279,3 +279,28 @@ le tableau HTTP et écrit le message réseau. [Cycle de vie du ViewModel](https:
    sessions suivent les besoins du service.
 
 [Notes de version AndroidX A2UI Compose](https://developer.android.com/jetpack/androidx/releases/a2ui-compose)
+
+
+## Langues
+
+Le français est la source. Ajoute ou retire un dossier `values-en/` ou `values-b+zh+Hant/` pour changer les langues livrées. Traduis toutes les chaînes et renseigne `langue_affichee` avec la balise BCP 47. `./verifier` contrôle aussi la fraîcheur des traductions avec Python 3. Après relecture, reporte le commentaire `based_on` donné par `./verifier` dans la chaîne traduite. Précise le contexte dans un commentaire XML avant la source et reprends le glossaire du projet. Pour une date ou un nombre, construis la locale de formatage à partir de `langue_affichee`. Android suit la langue du téléphone et propose un réglage par application dès Android 13. Le moteur annonce la langue affichée aux services déclarés.
+
+Pendant `service.actualisationLangue`, garde la destination et la saisie et affiche un état d’attente. Sans opération de relecture déclarée, invite la personne à se reconnecter. Les pages déclarées gèrent leur propre brouillon.
+
+Pour proposer un choix dès Android 11, ajoute `implementation(libs.appcompat)` à
+`interface/build.gradle.kts` et exécute `./actualiser-atelier` pour régénérer le
+verrou. Fais hériter l’activité d’`AppCompatActivity` et `Theme.Coque` de
+`Theme.AppCompat.Light.NoActionBar`. Garde `Theme.Coque.Demarrage`, son
+`postSplashScreenTheme` et l’appel à `installSplashScreen()` avant `super.onCreate()`.
+Déclare dans `<application>` le service de persistance d’AppCompat.
+
+```xml
+<service android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+    android:enabled="false" android:exported="false">
+    <meta-data android:name="autoStoreLocales" android:value="true" />
+</service>
+```
+
+`BuildConfig.LANGUES_LIVREES` suit les dossiers de ressources. Dessine le choix
+selon le besoin et applique-le avec AppCompat, qui dialogue avec les réglages
+Android à partir d’Android 13. [Documentation Android](https://developer.android.com/guide/topics/resources/app-languages)

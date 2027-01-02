@@ -1,6 +1,7 @@
 package atelier.mobile.android
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -19,6 +20,15 @@ private val cycle = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
 /** Utilisé par le raccord fabriqué pour l’application. */
 object Raccord {
+    fun langueAffichee(contexte: Context): String {
+        val info = contexte.packageManager.getApplicationInfo(
+            contexte.packageName,
+            PackageManager.GET_META_DATA
+        )
+        val ressource = info.metaData?.getInt("atelier.mobile.langue") ?: 0
+        return if (ressource == 0) "fr" else contexte.getString(ressource)
+    }
+
     fun <T> creer(
         contexte: Context,
         adresses: Map<String, String>,
@@ -42,13 +52,14 @@ object Raccord {
     fun suivre(
         contexte: Context,
         vivante: Boolean,
+        relisible: Boolean,
         reprendre: suspend () -> Unit,
         suivre: suspend (Flow<Boolean>) -> Unit
     ) {
         if (!vivante) {
             cycle.launch(Dispatchers.IO) { reprendre() }
-            return
         }
+        if (!relisible) return
         cycle.launch {
             val reseau = requireNotNull(contexte.getSystemService(ConnectivityManager::class.java))
             ProcessLifecycleOwner.get().repeatOnLifecycle(Lifecycle.State.STARTED) {

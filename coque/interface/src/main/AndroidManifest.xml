@@ -8,6 +8,8 @@
         android:networkSecurityConfig="${reseau}"
         android:theme="@style/Theme.Coque">
 
+        <meta-data android:name="atelier.mobile.langue" android:resource="@string/langue_affichee" />
+
         <activity
             android:name=".ActivitePrincipale"
             android:exported="true"

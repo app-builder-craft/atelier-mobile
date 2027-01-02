@@ -37,6 +37,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
@@ -55,15 +56,17 @@ fun SourcePages.PagePubliee(
     val menu by session.collectAsState()
     val obligation by etape.collectAsState()
     val identite by pagesAtelier.session.collectAsState()
+    val enRelecture by pagesAtelier.actualisationLangue.collectAsState()
+    val langue by pagesAtelier.changementsLangue.collectAsState(pagesAtelier.revisionLangue)
     val courant = identite
-    if (courant == null || menu == null || obligation != null) {
+    if (courant == null || (menu == null && !enRelecture) || obligation != null) {
         etat(EtatPage.Indisponible(null))
         return
     }
 
     key(this, chemin, courant) {
         val vue = LocalView.current
-        val memoire = remember(vue) {
+        val memoire = remember(vue, langue) {
             val proprietaire = requireNotNull(vue.findViewTreeViewModelStoreOwner())
             val fabrique = viewModelFactory { initializer { BrouillonsPages() } }
             val brouillons = ViewModelProvider.create(
@@ -74,6 +77,7 @@ fun SourcePages.PagePubliee(
                 pagesAtelier,
                 chemin,
                 courant,
+                langue,
                 brouillons.obtenir(this, courant, chemin),
                 lecteurs
             )
@@ -83,7 +87,10 @@ fun SourcePages.PagePubliee(
         val reseau = requireNotNull(
             LocalContext.current.getSystemService(ConnectivityManager::class.java)
         )
-        LaunchedEffect(memoire, vie, actions, reseau) {
+        val visible = pagesAtelier.permet(chemin, courant) && menu != null &&
+            langue == pagesAtelier.revisionLangue
+        LaunchedEffect(memoire, vie, actions, reseau, visible, enRelecture) {
+            if (enRelecture) return@LaunchedEffect
             vie.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 try {
                     merge(pagesAtelier.signal.map { Unit }, reseau.reseauDisponible())
@@ -94,11 +101,15 @@ fun SourcePages.PagePubliee(
             }
         }
         val envois = rememberCoroutineScope()
-        val visible = pagesAtelier.permet(chemin, courant)
-        val courantEtat = if (visible) {
-            memoire.etat
-        } else {
-            memoire.etat as? EtatPage.Indisponible ?: EtatPage.Indisponible(null)
+        val courantEtat = when {
+            enRelecture -> memoire.brouillon.envoiARelire ?: EtatPage.Chargement(false)
+
+            visible -> memoire.etat
+
+            langue == pagesAtelier.revisionLangue ->
+                memoire.etat as? EtatPage.Indisponible ?: EtatPage.Indisponible(null)
+
+            else -> EtatPage.Indisponible(null)
         }
         key(memoire.occurrence) {
             if (courantEtat is EtatPage.Refus && courantEtat.auChamp) {
@@ -164,6 +175,7 @@ private class PageEnMemoire(
     private val service: PagesAtelier,
     private val chemin: String,
     private val identite: Long,
+    private val langue: Long,
     val brouillon: BrouillonPage,
     private val lecteurs: Map<String, LecteurPage>
 ) {
@@ -177,7 +189,8 @@ private class PageEnMemoire(
     private var pret = false
 
     private fun autorisee(document: PageLue) =
-        brouillon.page === document && service.permet(chemin, identite)
+        langue == service.revisionLangue && brouillon.page === document &&
+            service.permet(chemin, identite)
 
     fun saisir(document: PageLue, champ: String, valeur: Any, initial: Any?) {
         if (!autorisee(document)) return
@@ -215,13 +228,16 @@ private class PageEnMemoire(
     suspend fun relire() = verrou.withLock { lire() }
 
     private suspend fun lire(apresEnvoi: Boolean = false) {
+        if (langue != service.revisionLangue) return
         pret = false
+        // Lire avant le retour de la session dans cette langue ne dirait rien des droits.
+        service.actualisationLangue.first { !it }
         val revision = brouillon.revision
         if (!apresEnvoi && brouillon.dernierEnvoi == null) {
             etat = EtatPage.Chargement(brouillon.page != null)
         }
         val resultat = service.lire(chemin, identite)
-        if (revision != brouillon.revision) return
+        if (revision != brouillon.revision || langue != service.revisionLangue) return
         if (brouillon.dernierEnvoi is EtatPage.NonEnvoye && resultat != ResultatAppel.Injoignable) {
             brouillon.dernierEnvoi = null
         }
@@ -257,9 +273,12 @@ private class PageEnMemoire(
             pret = false
             etat = EtatPage.Envoi
             // Une fermeture de l’écran pendant l’envoi laisse aussi une issue inconnue.
+            brouillon.garderIssue = false
             brouillon.dernierEnvoi = EtatPage.SansReponse
             var nonEnvoye = false
-            when (val resultat = service.agir(chemin, identite, geste.corps) { nonEnvoye = true }) {
+            val resultat = service.agir(chemin, identite, geste.corps) { nonEnvoye = true }
+            if (langue != service.revisionLangue) return
+            when (resultat) {
                 is ResultatAppel.Succes -> {
                     if (autorisee(document)) {
                         envoyees.forEach { (champ, envoye) ->
@@ -353,7 +372,11 @@ private class PageEnMemoire(
     ): Boolean {
         val suivante =
             withContext(Dispatchers.Default) { lecteurs[reponse.media]?.lire(reponse.octets) }
-        if (revision != brouillon.revision || !service.permet(chemin, identite)) return false
+        if (revision != brouillon.revision || langue != service.revisionLangue ||
+            !service.permet(chemin, identite)
+        ) {
+            return false
+        }
         if (suivante == null) return false
         val champs = suivante.saisies
         brouillon.valeurs.keys.retainAll(champs)
@@ -361,7 +384,7 @@ private class PageEnMemoire(
         val refusSansChamp = (brouillon.dernierEnvoi as? EtatPage.Refus)?.auChamp == true &&
             brouillon.erreurs.isEmpty()
         if (apresSucces || refusSansChamp ||
-            brouillon.envoiARelire != null
+            (brouillon.envoiARelire != null && !brouillon.garderIssue)
         ) {
             brouillon.dernierEnvoi = null
         }
@@ -377,12 +400,14 @@ private class PageEnMemoire(
     }
 
     private fun masquer(message: String? = null) {
+        if (langue != service.revisionLangue) return
         pret = false
         brouillon.invaliderPage()
         etat = brouillon.envoiARelire ?: EtatPage.Indisponible(message)
     }
 
     private fun retirer(message: String?) {
+        if (langue != service.revisionLangue) return
         brouillon.effacer()
         pret = false
         etat = EtatPage.Indisponible(message)

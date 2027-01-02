@@ -3,6 +3,7 @@ package atelier.mobile.moteur
 import io.ktor.http.ContentType
 import io.ktor.http.content.TextContent
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 
 internal class OperationPage(
     val id: String,
@@ -25,6 +26,9 @@ class PagesAtelier internal constructor(
 ) {
     val session: StateFlow<Long?> = fil.identite
     val signal: StateFlow<Long> = fil.relirePages
+    val actualisationLangue: StateFlow<Boolean> = fil.actualisationLangue
+    val changementsLangue = fil.langueAffichee.map { it.revision }
+    val revisionLangue get() = fil.langueAffichee.value.revision
 
     fun permet(chemin: String, session: Long): Boolean = fil.pageAutorisee(chemin, session)
 

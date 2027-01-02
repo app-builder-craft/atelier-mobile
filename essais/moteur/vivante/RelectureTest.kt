@@ -73,6 +73,67 @@ class RelectureTest {
     }
 
     @Test
+    fun langueRelueSansValidateur() = runBlocking {
+        val lectures = mutableListOf<Pair<List<String>?, String?>>()
+        val moteur = MockEngine { requete ->
+            val langue = requete.headers.getAll(HttpHeaders.AcceptLanguage)
+            when (requete.url.encodedPath) {
+                "/sessions" -> {
+                    check(langue == listOf("fr")) { "La connexion doit annoncer le français une seule fois" }
+                    respond("{\"jeton\":\"cle-test\"," + vue.removePrefix("{"), headers = media)
+                }
+
+                "/session-courante" -> {
+                    val etag = requete.headers[HttpHeaders.IfNoneMatch]
+                    lectures += langue to etag
+                    val reponse = if (langue == listOf("en")) {
+                        vue.replace("Atelier", "Workshop")
+                    } else {
+                        vue
+                    }
+                    respond(
+                        reponse, headers = headersOf(
+                            HttpHeaders.ContentType to listOf("application/json"),
+                            HttpHeaders.ETag to listOf("\"fixe\"")
+                        )
+                    )
+                }
+
+                else -> error("Appel inattendu : ${requete.url}")
+            }
+        }
+        val disque = Disque()
+        val service = Service.raccorder(moteur, emptyMap(), disque)
+        try {
+            check(service.entrer(Entree("temoin", "mot")) is ResultatAppel.Succes) {
+                "La connexion doit annoncer le français une seule fois"
+            }
+            service.actualiserSession()
+            service.actualiserSession()
+            service.changerLangue("en")
+            check(service.actualisationLangue.value && service.session.value == null)
+            check(!service.peut(droit))
+            service.actualiserSession()
+            check(service.session.value?.menu?.single()?.titre == "Workshop")
+            val autreMoteur = MockEngine { error("L’aperçu doit être masqué avant un appel") }
+            val restaure = Service.raccorder(autreMoteur, emptyMap(), disque, "fr")
+            check(restaure.actualisationLangue.value && restaure.session.value == null)
+            restaure.fermerTransport()
+            autreMoteur.close()
+            service.changerLangue("fr")
+            service.actualiserSession()
+            check(service.session.value?.menu?.single()?.titre == "Atelier")
+            check(lectures == listOf(
+                listOf("fr") to null, listOf("fr") to "\"fixe\"",
+                listOf("en") to null, listOf("fr") to null
+            )) { "Chaque changement doit relire sans validateur" }
+        } finally {
+            service.fermerTransport()
+            moteur.close()
+        }
+    }
+
+    @Test
     fun etapeAbsente() {
         val incomplete = vue.replace(",\"changer\":false", "")
         val obligation = vue.replace("\"changer\":false", "\"changer\":true")
