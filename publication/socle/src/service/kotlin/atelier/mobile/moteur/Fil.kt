@@ -211,9 +211,13 @@ internal class Fil<P, D>(
                 if (!fermer && !action.actualisation && etapeCourante != action.etape) {
                     return ResultatAppel.SessionFermee
                 }
-                if ((!fermer && !action.actualisation && langueARelire.value) ||
-                    !avant.vue.autorise(requis)
-                ) {
+                if (!fermer && !action.actualisation && langueARelire.value) {
+                    // La session revient dans la nouvelle langue : le droit n’est pas perdu.
+                    page?.nonEnvoye?.invoke()
+                    suivi?.demander()
+                    return ResultatAppel.Injoignable
+                }
+                if (!avant.vue.autorise(requis)) {
                     suivi?.demander()
                     return ResultatAppel.DroitManquant
                 }

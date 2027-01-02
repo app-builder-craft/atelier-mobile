@@ -132,6 +132,32 @@ class PilotePages {
     }
 
     @Test(timeout = 20_000)
+    fun changementDeLangueNeRetireAucunDroit() = runBlocking {
+        var appels = 0
+        val moteur = MockEngine {
+            appels++
+            respond(donnees, headers = json)
+        }
+        val service = Service.creer(moteur)
+        try {
+            assertTrue(service.entrer(Identifiants("Mina", "fictif")) is ResultatAppel.Succes)
+            val pont = service.pagesAtelier
+            val identite = requireNotNull(pont.session.value)
+            val route = "/atelier/contact"
+            service.changerLangue("en")
+            // Un droit manquant ferait effacer la saisie de la personne.
+            assertEquals(ResultatAppel.Injoignable, pont.lire(route, identite))
+            var nonEnvoye = false
+            assertEquals(ResultatAppel.Injoignable, pont.agir(route, identite, "{}") { nonEnvoye = true })
+            assertTrue(nonEnvoye)
+            assertEquals(1, appels)
+        } finally {
+            service.fermerTransport()
+            moteur.close()
+        }
+    }
+
+    @Test(timeout = 20_000)
     fun imageSurLeTransportAuthentifie() =
         runBlocking {
             val recus = mutableListOf<HttpRequestData>()
