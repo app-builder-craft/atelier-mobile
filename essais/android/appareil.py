@@ -42,7 +42,8 @@ def arreter(processus):
 
 
 class Appareil:
-    def __init__(self, adb, env, port, console):
+    def __init__(self, adb, env, port, console, paquet=PAQUET):
+        self.paquet = paquet
         self.commande = [adb, "-P", str(port)]
         self.env = env
         self.cible = ["-s", f"emulator-{console}"]
@@ -92,7 +93,7 @@ class Appareil:
         # Dit si Android a recréé l’écran ou arrêté l’application pendant l’essai.
         evenements = self.adb("logcat", "-d", "-b", "events", "-v", "time", check=False, delai=6)
         (dossier / f"{nom}-evenements.log").write_text(
-            "\n".join(ligne for ligne in evenements.splitlines() if PAQUET in ligne)[-8000:] + "\n")
+            "\n".join(ligne for ligne in evenements.splitlines() if self.paquet in ligne)[-8000:] + "\n")
         resultat = subprocess.run(self.commande + self.cible + ["exec-out", "screencap", "-p"],
                                   env=self.env, timeout=8, capture_output=True)
         if resultat.returncode == 0 and resultat.stdout.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -103,7 +104,7 @@ class Appareil:
     def observer(self, attendu, delai=25):
         def observe():
             journal = self.recent()
-            assert f"Process: {PAQUET}," not in journal, journal
+            assert f"Process: {self.paquet}," not in journal, journal
             return attendu in journal.splitlines()
         try:
             attendre(observe, attendu, delai)
@@ -115,7 +116,7 @@ class Appareil:
         if action:
             arguments += ["--es", "essai", action]
         resultat = self.shell("am", "start", "-W", "--activity-single-top", "-n",
-                              f"{PAQUET}/atelier.mobile.interfaceui.ActiviteRaccord", *arguments)
+                              f"{self.paquet}/atelier.mobile.interfaceui.ActiviteRaccord", *arguments)
         assert "Error" not in resultat, resultat
 
     def action(self, action, attendu, **extras):
@@ -124,8 +125,8 @@ class Appareil:
         self.observer(f"{action}:{attendu}")
 
     def tuer(self):
-        self.shell("am", "force-stop", PAQUET)
-        assert not self.shell("pidof", PAQUET, check=False)
+        self.shell("am", "force-stop", self.paquet)
+        assert not self.shell("pidof", self.paquet, check=False)
 
     def rouvrir(self, profil):
         self.tuer()
@@ -157,19 +158,25 @@ class Appareil:
             return []
         return noeuds
 
+    def premier_plan(self):
+        """La fenêtre qui reçoit vraiment les gestes, selon Android."""
+        fenetres = self.shell("dumpsys", "window", check=False)
+        return next((ligne.strip() for ligne in fenetres.splitlines() if "mCurrentFocus=" in ligne), "")
+
     def piloter(self, test, description):
         try:
             return attendre(test, description, 65)
         except AssertionError:
             print([(n.get("text"), n.get("content-desc"), n.get("resource-id"))
-                   for n in self.noeuds() if n.get("text") or n.get("content-desc")], flush=True)
+                   for n in self.noeuds() if n.get("text") or n.get("content-desc")],
+                  self.premier_plan(), flush=True)
             raise
 
     def traverser(self, gestes, description, clavier=lambda _: False):
         # Un appui donné pendant une animation se perd sans erreur. Chaque tour relit
         # l’écran et fait le geste suivant, jusqu’au retour dans l’application.
         def dans_application(noeuds):
-            return any(n.get("package") == PAQUET for n in noeuds)
+            return any(n.get("package") == self.paquet for n in noeuds)
 
         def ouvert():
             noeuds = self.ecran()
@@ -230,7 +237,7 @@ class Appareil:
 
 
 @contextmanager
-def demarrer(travail, sdk, image, console, diagnostics, *, camera=False):
+def demarrer(travail, sdk, image, console, diagnostics, *, camera=False, paquet=PAQUET):
     debut = time.monotonic()
     maison = travail / "android"
     racine = maison / "avd"
@@ -260,7 +267,7 @@ def demarrer(travail, sdk, image, console, diagnostics, *, camera=False):
                ADB_USB="0", ADB_MDNS="0", ADB_MDNS_AUTO_CONNECT="",
                ADB_LOCAL_TRANSPORT_MAX_PORT=str(max(5585, console + 1)),
                ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL="5")
-    appareil = Appareil(sdk / "platform-tools/adb", env, adb_port, console)
+    appareil = Appareil(sdk / "platform-tools/adb", env, adb_port, console, paquet)
     journal = travail / "emulateur.log"
     with (travail / "adb.log").open("w") as log_adb, journal.open("w") as log_emu:
         adb = subprocess.Popen(appareil.commande + ["--one-device", nom, "nodaemon", "server"], env=env,

@@ -8,10 +8,14 @@ suite=interface/src/essais/kotlin/atelier/mobile/interfaceui
 activite=interface/src/main/java/atelier/mobile/interfaceui/ActivitePrincipale.kt
 gradle() { ./gradlew --no-daemon --console=plain --max-workers=2 "$@"; }
 telephone() {
+    local resultats=interface/build/outputs/androidTest-results code=0
+    rm -rf -- "$resultats"
     gradle :interface:accessibiliteDebugAndroidTest \
-        "-Pandroid.testoptions.manageddevices.emulator.gpu=${ATELIER_GPU_EMULATEUR:-swiftshader_indirect}" "$@" || return
-    local resultat=interface/build/outputs/androidTest-results/managedDevice/debug/accessibilite/test-result.pb
-    test -s "$resultat" || { printf 'L’émulateur n’a produit aucun résultat Android.\n' >&2; return 1; }
+        "-Pandroid.testoptions.manageddevices.emulator.gpu=${ATELIER_GPU_EMULATEUR:-swiftshader_indirect}" "$@" || code=$?
+    test -s "$resultats/managedDevice/debug/accessibilite/test-result.pb" || { printf 'L’émulateur n’a produit aucun résultat Android.\n' >&2; return 1; }
+    # Gradle dit qu’un essai a échoué sans dire pourquoi : la raison est dans ses résultats.
+    ((code == 0)) || { grep -rahoE '[[:print:]]*(Exception|Error|Reported by)[[:print:]]*' "$resultats" | sort -u | head -n 40 || true; }
+    return "$code"
 }
 refuser() {
     local diagnostic=$1

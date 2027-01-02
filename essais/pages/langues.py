@@ -338,7 +338,7 @@ def main():
                 apk = args.apk or compiler(travail / "application", etat.port)
                 print(f"APK prêt après {time.monotonic()-debut:.1f} s", flush=True)
                 os.environ.update(ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk))
-                with demarrer(travail / "avd", sdk, image, None, args.diagnostics) as app:
+                with demarrer(travail / "avd", sdk, image, None, args.diagnostics, paquet=PAQUET) as app:
                     route = f"tcp:{etat.port}"
                     app.adb("reverse", route, route)
                     try:

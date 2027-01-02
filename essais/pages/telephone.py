@@ -602,11 +602,11 @@ def main():
         def appareil():
             if args.serie:
                 adb_port = int(os.environ.get("ANDROID_ADB_SERVER_PORT", "5037"))
-                app = Appareil(sdk / "platform-tools/adb", dict(os.environ), adb_port, None)
+                app = Appareil(sdk / "platform-tools/adb", dict(os.environ), adb_port, None, PAQUET)
                 app.cible = ["-s", args.serie]
                 yield app
             else:
-                with demarrer(travail, sdk, image, None, dossier) as app:
+                with demarrer(travail, sdk, image, None, dossier, paquet=PAQUET) as app:
                     yield app
 
         with appareil() as app:
