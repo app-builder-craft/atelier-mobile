@@ -33,6 +33,9 @@ class Bilingue(Pages):
         if connexion or (chemin == "/session" and self.command == "GET"):
             if not connexion and self.headers.get("If-None-Match") == '"fixe"':
                 return self.repondre(304, ETag='"fixe"')
+            if not connexion and langue == "fr":
+                # Une connexion déjà ouverte survit au retrait du tunnel : retenir la réponse ici.
+                assert etat.session_francaise.wait(60), "Session française non libérée"
             projection = etat.session()
             if connexion:
                 assert json.loads(self.lire()) == dict(identifiant="Mina", motDePasse="fictif")
@@ -220,11 +223,13 @@ def jouer(app, etat, apk, preuves, api):
     etat.droit = False
     route = f"tcp:{etat.port}"
     app.adb("reverse", "--remove", route)
+    etat.session_francaise.clear()
     choisir(app, "français", "English")
     voir(app, "Identité provisoire")
     voir(app, "Aucune réponse à ton envoi", False)
     assert trouver(app, "Contact form") is None
     app.adb("reverse", route, route)
+    etat.session_francaise.set()
     etat.page_anglaise.set()
     app.shell("svc", "wifi", "disable")
     app.shell("svc", "wifi", "enable")
@@ -320,6 +325,8 @@ def main():
     etat = Etat()
     etat.appels = []
     etat.page_anglaise = threading.Event()
+    etat.session_francaise = threading.Event()
+    etat.session_francaise.set()
     with ThreadingHTTPServer(("127.0.0.1", args.port), Bilingue) as serveur:
         serveur.etat = etat
         etat.port = serveur.server_port
@@ -344,6 +351,7 @@ def main():
                         app.adb("reverse", "--remove", route, check=False)
         finally:
             etat.page_anglaise.set()
+            etat.session_francaise.set()
             etat.sortie.set()
             serveur.shutdown()
             fil.join(timeout=5)
