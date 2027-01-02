@@ -308,18 +308,15 @@ def capture(app, dossier, nom):
 
 
 def envoyer(app, etat, resultat):
-    """Rouvre le tunnel si ADB l’a perdu. S’il est ouvert, « rien n’a été envoyé » est un défaut."""
+    """Appuie une seconde fois seulement si ADB avait perdu le tunnel. Sinon, c’est un défaut."""
     rien = "Pas de connexion. Rien n’a été envoyé."
-    route = f"tcp:{etat.port}"
-    avant = len(etat.gestes)
+    avant, pertes = len(etat.gestes), app.pertes
     clic(app, "Envoyer")
     attendre(lambda: trouver(app, resultat) is not None or trouver(app, rien) is not None, resultat, 65)
     if trouver(app, resultat) is None:
         assert len(etat.gestes) == avant, "Un geste annoncé non envoyé est arrivé au service"
-        tunnels = app.adb("reverse", "--list")
-        assert route not in tunnels, f"Le tunnel est ouvert et l’application n’envoie rien : {tunnels}"
-        print("ADB a perdu son tunnel : rouvert, puis second appui", flush=True)
-        app.adb("reverse", route, route)
+        assert app.pertes > pertes, "Le tunnel est resté ouvert et l’application n’a rien envoyé"
+        print("Second appui après la perte du tunnel", flush=True)
         etat.relis()
         attendre(lambda: trouver(app, rien) is None, "le message s’efface au retour du service", 65)
         assert len(etat.gestes) == avant
@@ -503,15 +500,14 @@ def jouer(app, etat, apk, dossier):
 
     # Sans route vers le service, le téléphone sait que le geste n’est pas parti.
     rien = "Pas de connexion. Rien n’a été envoyé."
-    route = f"tcp:{etat.port}"
     avant = len(etat.gestes)
-    app.adb("reverse", "--remove", route)
+    app.tunnel(etat.port, False)
     for _ in range(2):
         clic(app, "Envoyer")
         voir(app, rien)
     voir(app, "Mina", False)
     assert len(etat.gestes) == avant
-    app.adb("reverse", "--no-rebind", route, route)
+    app.tunnel(etat.port)
     etat.relis()
     attendre(lambda: trouver(app, rien) is None, "le message s’efface au retour du service")
     assert len(etat.gestes) == avant
@@ -617,7 +613,7 @@ def main():
                     yield app
 
         with appareil() as app:
-            app.adb("reverse", "--no-rebind", f"tcp:{port}", f"tcp:{port}")
+            app.tunnel(port)
             try:
                 jouer(app, etat, apk, dossier)
             finally:

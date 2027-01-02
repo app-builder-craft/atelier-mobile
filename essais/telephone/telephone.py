@@ -185,7 +185,7 @@ def reglage_absent(appareil):
 
 
 def parcours(appareil, apk, port, api, etat):
-    appareil.adb("reverse", f"tcp:{port}", f"tcp:{port}")
+    appareil.tunnel(port)
     appareil.adb("install", str(apk), delai=50)
     ouvrir(appareil)
 

@@ -44,6 +44,8 @@ def arreter(processus):
 class Appareil:
     def __init__(self, adb, env, port, console, paquet=PAQUET):
         self.paquet = paquet
+        self.tunnels = set()
+        self.pertes = 0
         self.commande = [adb, "-P", str(port)]
         self.env = env
         self.cible = ["-s", f"emulator-{console}"]
@@ -68,6 +70,27 @@ class Appareil:
     def shell(self, *args, **kw):
         return self.adb("shell", *args, **kw)
 
+    def tunnel(self, port, ouvert=True):
+        route = f"tcp:{port}"
+        if ouvert:
+            self.adb("reverse", route, route)
+            self.tunnels.add(route)
+        else:
+            self.tunnels.discard(route)
+            self.adb("reverse", "--remove", route)
+
+    def retablir(self):
+        """ADB coupe parfois sa liaison avec l’émulateur et oublie ses tunnels : les rouvrir."""
+        if not self.tunnels:
+            return
+        ouverts = self.adb("reverse", "--list", check=False).split()
+        for route in sorted(self.tunnels):
+            if route not in ouverts:
+                self.adb("reverse", route, route, check=False)
+                if route in self.adb("reverse", "--list", check=False).split():
+                    self.pertes += 1
+                    print(f"ADB avait perdu le tunnel {route} : rouvert", flush=True)
+
     def historique(self, **options):
         journal = self.adb("logcat", "-d", "-s", "-v", "raw", "M3bTemoin:I", "AndroidRuntime:E", **options)
         for secret in (JETON, JETON.split("|", 1)[-1], MOT_DE_PASSE):
@@ -81,7 +104,9 @@ class Appareil:
         self.shell("log", "-p", "i", "-t", "M3bTemoin", self.repere)
 
     def recent(self):
-        journal = self.historique()
+        self.retablir()
+        # Une lecture manquée pendant une coupure d’ADB se refait au tour suivant.
+        journal = self.historique(check=False)
         return journal.rpartition(self.repere)[2] if self.repere and self.repere in journal else ""
 
     def diagnostics(self, dossier, nom):
@@ -109,7 +134,7 @@ class Appareil:
         try:
             attendre(observe, attendu, delai)
         except AssertionError as erreur:
-            raise AssertionError(f"{erreur}\n{self.historique()[-3500:]}") from erreur
+            raise AssertionError(f"{erreur}\n{self.historique(check=False)[-3500:]}") from erreur
 
     def lancer(self, action=None, **extras):
         arguments = [partie for cle, valeur in extras.items() for partie in ("--es", cle, str(valeur))]
@@ -149,6 +174,7 @@ class Appareil:
         self.shell("input", "tap", str((x1+x2)//2), str((y1+y2)//2))
 
     def ecran(self):
+        self.retablir()
         noeuds = self.noeuds()
         if any(n.get("text") == "System UI isn't responding" for n in noeuds):
             patienter = next((n for n in noeuds if n.get("resource-id") == "android:id/aerr_wait"), None)
@@ -313,6 +339,8 @@ def demarrer(travail, sdk, image, console, diagnostics, *, camera=False, paquet=
             print(extrait, flush=True)
             if diagnostics:
                 (diagnostics / f"{travail.name}-emulateur.log").write_text(extrait + "\n")
+                (diagnostics / f"{travail.name}-adb.log").write_text(
+                    (travail / "adb.log").read_text(errors="replace")[-8000:])
                 if emu and emu.poll() is None:
                     try:
                         appareil.diagnostics(diagnostics, travail.name)
