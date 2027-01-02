@@ -141,9 +141,26 @@ def toucher(appareil, criteres, description=None):
     appareil.piloter(trouver, description or "bouton")
 
 
+def porte(noeud, mots):
+    attendus = {m.casefold() for m in mots}
+    return any(noeud.get(cle, "").strip().casefold() in attendus for cle in ("text", "content-desc"))
+
+
 def texte(appareil, *mots):
-    toucher(appareil, lambda n: n.get("text", "").strip().casefold() in {m.casefold() for m in mots}
-            or n.get("content-desc", "").strip().casefold() in {m.casefold() for m in mots}, "/".join(mots))
+    toucher(appareil, lambda n: porte(n, mots), "/".join(mots))
+
+
+def repondre(appareil, *mots):
+    """Android ignore un appui pendant l’ouverture de sa fenêtre : insister jusqu’à sa fermeture."""
+    texte(appareil, *mots)
+
+    def fermee():
+        noeuds = appareil.ecran()
+        cible = next((n for n in noeuds if porte(n, mots)), None)
+        if cible is not None:
+            appareil.toucher(cible)
+        return bool(noeuds) and cible is None
+    appareil.piloter(fermee, "réponse à Android : " + "/".join(mots))
 
 
 def id_bouton(appareil, identifiant):
@@ -206,11 +223,11 @@ def parcours(appareil, apk, port, api, etat):
     position = "Use precise location"
     appareil.reperer()
     texte(appareil, position, "Utiliser la position précise")
-    texte(appareil, "Don’t allow", "Don't allow", "Deny")
+    repondre(appareil, "Don’t allow", "Don't allow", "Deny")
     appareil.observer("Position refusée")
     appareil.reperer()
     texte(appareil, position, "Utiliser la position précise")
-    texte(appareil, "While using the app")
+    repondre(appareil, "While using the app")
 
     def coordonnee():
         appareil.adb("emu", "geo", "fix", "2", "48")
@@ -228,7 +245,7 @@ def parcours(appareil, apk, port, api, etat):
     ouvrir(appareil)
     appareil.reperer()
     texte(appareil, position, "Utiliser la position précise")
-    texte(appareil, "Don’t allow", "Don't allow", "Deny")
+    repondre(appareil, "Don’t allow", "Don't allow", "Deny")
     appareil.observer("Position refusée")
     reglage_absent(appareil)
     print("Position : refus, lecture de la coordonnée simulée et retrait dans les réglages.", flush=True)
@@ -240,12 +257,12 @@ def parcours(appareil, apk, port, api, etat):
     if api >= 33:
         appareil.reperer()
         texte(appareil, "Notifier")
-        texte(appareil, "Don’t allow", "Don't allow", "Deny")
+        repondre(appareil, "Don’t allow", "Don't allow", "Deny")
         appareil.observer("Notification refusée")
         assert not notification_presente()
         appareil.reperer()
         texte(appareil, "Notifier")
-        texte(appareil, "Allow")
+        repondre(appareil, "Allow")
         appareil.observer("Notification publiée")
     else:
         action("Notifier", "Notification publiée")
