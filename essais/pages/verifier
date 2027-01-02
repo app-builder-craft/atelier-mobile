@@ -9,8 +9,8 @@ publication="$essai/../../publication"
 mkdir -p moteur/src/test/kotlin interface/src/testDebug/kotlin interface/src/testDebug/resources
 cp "$essai/Pilote.kt" moteur/src/test/kotlin/
 cp "$essai/FauxPagesTest.kt" interface/src/essais-jvm/kotlin/atelier/mobile/essai/
-cp "$essai/StudioTest.kt" "$publication/pages/a2ui/src/test/kotlin/atelier/mobile/pages/"*.kt \
-    interface/src/testDebug/kotlin/
+cp "$essai/StudioTest.kt" interface/src/testDebug/kotlin/
+cp -R "$publication/pages/a2ui/src/test/kotlin/." interface/src/testDebug/kotlin/
 cp "$essai"/studio-*-2026-12-31.json interface/src/testDebug/resources/
 cat "$essai/lecteurs.gradle.kts" >> interface/build.gradle.kts
 cat "$essai/../moteur/amis.gradle.kts" >> moteur/build.gradle.kts
@@ -28,13 +28,19 @@ gradle() {
 
 gradle :moteur:test :interface:testDebugUnitTest :interface:verifierFrontiere
 
-for rapport in \
-    interface/build/test-results/testDebugUnitTest/TEST-atelier.mobile.pages.DocumentTest.xml \
-    interface/build/test-results/testDebugUnitTest/TEST-atelier.mobile.pages.StudioTest.xml \
-    interface/build/test-results/testDebugUnitTest/TEST-atelier.mobile.pages.ActionTest.xml \
-    moteur/build/test-results/test/TEST-atelier.mobile.moteur.PilotePages.xml \
-    interface/build/test-results/testDebugUnitTest/TEST-atelier.mobile.essai.FauxPagesTest.xml; do
-    grep -m 1 -F '<testsuite ' "$rapport"
+resultats=interface/build/test-results/testDebugUnitTest
+rapports=(
+    "$resultats/TEST-atelier.mobile.pages.StudioTest.xml"
+    "$resultats/TEST-atelier.mobile.essai.FauxPagesTest.xml"
+    moteur/build/test-results/test/TEST-atelier.mobile.moteur.PilotePages.xml
+)
+# Chaque essai du lecteur doit avoir tourné, y compris un essai ajouté plus tard.
+while IFS= read -r chemin; do
+    classe=${chemin%.kt}
+    rapports+=("$resultats/TEST-${classe//\//.}.xml")
+done < <(cd "$publication/pages/a2ui/src/test/kotlin" && find atelier -name '*Test.kt' | sort)
+for rapport in "${rapports[@]}"; do
+    grep -m 1 -F '<testsuite ' "$rapport" || { printf 'Essai jamais lancé : %s\n' "$rapport" >&2; exit 1; }
 done
 
 source=interface/src/main/java/atelier/mobile/interfaceui/Detour.kt

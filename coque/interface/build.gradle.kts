@@ -56,10 +56,13 @@ android {
         buildConfigField("String", "LANGUES_LIVREES", "\"$balises\"")
     }
 
-    if (avecContrats) {
-        defaultConfig.testInstrumentationRunner = "atelier.mobile.essai.LanceurEssais"
-        testOptions.unitTests.isIncludeAndroidResources = true
-        sourceSets.maybeCreate("testDebug").resources.directories.add("src/essais-jvm/resources")
+    defaultConfig.testInstrumentationRunner = "atelier.mobile.essai.LanceurEssais"
+    testOptions.unitTests.isIncludeAndroidResources = true
+    sourceSets.maybeCreate("testDebug").resources.directories.add("src/essais-jvm/resources")
+    testOptions.managedDevices.localDevices.create("accessibilite") {
+        device = "Pixel 6"
+        apiLevel = 36
+        systemImageSource = "google"
     }
 
     androidResources {
@@ -161,57 +164,61 @@ androidComponents.onVariants { variante ->
             this.journaux.set(journaux)
             dependsOn(testJvm)
         }
+    }
+    if (variante.buildType == "debug") {
         val jvm = variante.hostTests[HostTestBuilder.UNIT_TEST_TYPE]
         val appareil = variante.androidTest
         jvm?.sources?.kotlin?.addStaticSourceDirectory("src/essais-jvm/kotlin")
         appareil?.sources?.kotlin?.addStaticSourceDirectory("src/essais-android/kotlin")
         listOfNotNull(jvm, appareil).forEach { test ->
             test.sources.kotlin?.addStaticSourceDirectory("src/essais/kotlin")
-            test.sources.kotlin?.addGeneratedSourceDirectory(
-                fabrication!!,
-                Produire::essais
-            )
+            if (fabrication != null) {
+                test.sources.kotlin?.addStaticSourceDirectory("src/essais-service/kotlin")
+                test.sources.kotlin?.addGeneratedSourceDirectory(fabrication, Produire::essais)
+            } else {
+                test.sources.kotlin?.addStaticSourceDirectory("src/essais-sans-service/kotlin")
+            }
         }
     }
 }
 
-if (avecContrats) {
-    // Le framework d’accessibilité apporte Guava, qui contient déjà ListenableFuture.
-    configurations.matching { "AndroidTest" in it.name }.configureEach {
-        exclude(group = "com.google.guava", module = "listenablefuture")
+// Le framework d’accessibilité apporte Guava, qui contient déjà ListenableFuture.
+configurations.matching { "AndroidTest" in it.name }.configureEach {
+    exclude(group = "com.google.guava", module = "listenablefuture")
+}
+val sdkRobolectric = configurations.create("androidRobolectric") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies {
+    constraints {
+        // AndroidX Test partage les dépendances installées dans l’application debug.
+        add("debugImplementation", "androidx.concurrent:concurrent-futures:1.2.0")
     }
-    val sdkRobolectric = configurations.create("androidRobolectric") {
-        isCanBeConsumed = false
-        isTransitive = false
-    }
-    dependencies {
-        constraints {
-            // AndroidX Test partage les dépendances installées dans l’application debug.
-            add("debugImplementation", "androidx.concurrent:concurrent-futures:1.2.0")
-        }
-        add(sdkRobolectric.name, libs.sdk.robolectric)
-        listOf("testDebugImplementation", "androidTestImplementation").forEach { cible ->
-            add(cible, platform(libs.compose.bom))
-            add(cible, libs.compose.ui.test.junit4)
-            add(cible, libs.androidx.test.core)
-            add(cible, libs.androidx.test.junit)
+    add(sdkRobolectric.name, libs.sdk.robolectric)
+    listOf("testDebugImplementation", "androidTestImplementation").forEach { cible ->
+        add(cible, platform(libs.compose.bom))
+        add(cible, libs.compose.ui.test.junit4)
+        add(cible, libs.androidx.test.core)
+        add(cible, libs.androidx.test.junit)
+        if (avecContrats) {
             add(cible, libs.ktor.mock)
             add(cible, libs.serialization.json)
         }
-        add("testDebugImplementation", libs.robolectric)
-        add("androidTestImplementation", libs.androidx.test.runner)
-        add("androidTestImplementation", libs.compose.ui.test.junit4.accessibility)
     }
-    tasks.withType<Test>().configureEach {
-        inputs.files(sdkRobolectric)
-        systemProperty("robolectric.offline", "true")
-        doFirst {
-            // Robolectric ouvre le chemin encodé du SDK quand il contient des espaces.
-            systemProperty(
-                "robolectric.dependency.dir",
-                sdkRobolectric.singleFile.parentFile.absolutePath
-            )
-        }
+    add("testDebugImplementation", libs.robolectric)
+    add("androidTestImplementation", libs.androidx.test.runner)
+    add("androidTestImplementation", libs.compose.ui.test.junit4.accessibility)
+}
+tasks.withType<Test>().configureEach {
+    inputs.files(sdkRobolectric)
+    systemProperty("robolectric.offline", "true")
+    doFirst {
+        // Robolectric ouvre le chemin encodé du SDK quand il contient des espaces.
+        systemProperty(
+            "robolectric.dependency.dir",
+            sdkRobolectric.singleFile.parentFile.absolutePath
+        )
     }
 }
 

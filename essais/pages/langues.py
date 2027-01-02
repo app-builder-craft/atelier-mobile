@@ -221,14 +221,13 @@ def jouer(app, etat, apk, preuves, api):
     clic(app, "Send")
     voir(app, "Aucune réponse à ton envoi", False)
     etat.droit = False
-    route = f"tcp:{etat.port}"
-    app.adb("reverse", "--remove", route)
+    app.tunnel(etat.port, False)
     etat.session_francaise.clear()
     choisir(app, "français", "English")
     voir(app, "Identité provisoire")
     voir(app, "Aucune réponse à ton envoi", False)
     assert trouver(app, "Contact form") is None
-    app.adb("reverse", route, route)
+    app.tunnel(etat.port)
     etat.session_francaise.set()
     etat.page_anglaise.set()
     app.shell("svc", "wifi", "disable")
@@ -283,8 +282,7 @@ def allemand(app, etat):
         lambda: any("launcher" in n.get("package", "") for n in app.ecran()),
         "lanceur disponible après le redémarrage", 65,
     )
-    route = f"tcp:{etat.port}"
-    app.adb("reverse", route, route)
+    app.tunnel(etat.port)
     ouvrir(app)
     voir(app, "Identité provisoire")
     avant = len(etat.appels)
@@ -338,9 +336,8 @@ def main():
                 apk = args.apk or compiler(travail / "application", etat.port)
                 print(f"APK prêt après {time.monotonic()-debut:.1f} s", flush=True)
                 os.environ.update(ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk))
-                with demarrer(travail / "avd", sdk, image, None, args.diagnostics) as app:
-                    route = f"tcp:{etat.port}"
-                    app.adb("reverse", route, route)
+                with demarrer(travail / "avd", sdk, image, None, args.diagnostics, paquet=PAQUET) as app:
+                    app.tunnel(etat.port)
                     try:
                         jouer(app, etat, apk, args.diagnostics, int(args.api))
                         allemand(app, etat)
@@ -348,7 +345,7 @@ def main():
                         print("Derniers appels :", etat.appels[-18:], flush=True)
                         raise
                     finally:
-                        app.adb("reverse", "--remove", route, check=False)
+                        app.adb("reverse", "--remove", f"tcp:{etat.port}", check=False)
         finally:
             etat.page_anglaise.set()
             etat.session_francaise.set()

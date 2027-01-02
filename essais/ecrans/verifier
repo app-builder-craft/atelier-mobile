@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+set -euo pipefail
+essai=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+atelier=$(cd -- "$essai/../.." && pwd -P)
+mode=${1:?natif ou a2ui}
+projet=${2:?dossier temporaire neuf}
+suite=interface/src/essais/kotlin/atelier/mobile/interfaceui
+activite=interface/src/main/java/atelier/mobile/interfaceui/ActivitePrincipale.kt
+gradle() { ./gradlew --no-daemon --console=plain --max-workers=2 "$@"; }
+telephone() {
+    local resultats=interface/build/outputs/androidTest-results/managedDevice/debug/accessibilite code=0
+    rm -rf -- "$resultats"
+    gradle :interface:accessibiliteDebugAndroidTest \
+        "-Pandroid.testoptions.manageddevices.emulator.gpu=${ATELIER_GPU_EMULATEUR:-swiftshader_indirect}" "$@" || code=$?
+    test -s "$resultats/TEST-accessibilite.xml" || { printf 'L’émulateur n’a produit aucun résultat Android.\n' >&2; return 1; }
+    # Gradle dit qu’un essai a échoué sans dire pourquoi : son rapport le dit.
+    ((code == 0)) || cat "$resultats/TEST-accessibilite.xml"
+    return "$code"
+}
+refuser() {
+    local diagnostic=$1
+    shift
+    if "$@" > mutation.log 2>&1 || ! grep -Ei "$diagnostic" mutation.log; then
+        cat mutation.log >&2
+        printf 'Le refus attendu est absent (%s).\n' "$diagnostic" >&2
+        exit 1
+    fi
+}
+
+case "$mode" in
+    natif)
+        "$atelier/creer.sh" 'Témoin écrans' example.ecrans.natif "$projet"
+        cd "$projet"
+        cp "$essai/strings_ecrans.xml" interface/src/main/res/values/
+        cp "$essai/Natif.kt" "$activite"
+        printf '\nandroid.buildTypes.getByName("debug").enableUnitTestCoverage = false\n' >> interface/build.gradle.kts
+        refuser 'composable « Fiche ».*ActivitePrincipaleParcoursTest.kt' gradle :interface:assembleRelease
+        mkdir -p "$suite"
+        cp "$essai/NatifTest.kt" "$suite/"
+        catalogue=gradle/libs.versions.toml
+        sed '/^\[libraries\]$/a\
+compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
+' "$catalogue" > "$catalogue.tmp"
+        mv "$catalogue.tmp" "$catalogue"
+        printf '\ndependencies { implementation(libs.compose.ui.tooling.preview) }\n' >> interface/build.gradle.kts
+        "$atelier/essais/livraison/preparer" "$PWD"
+        sources=$(dirname -- "$activite")
+        cp "$essai/Apercu.kt" "$sources/"
+        ./verifier --max-workers=2
+        telephone
+        refuser 'SpeakableTextPresentCheck|speakable text' telephone -Pandroid.testInstrumentationRunnerArguments.defaut=sans-nom
+        refuser 'TouchTargetSizeCheck|touch target' telephone -Pandroid.testInstrumentationRunnerArguments.defaut=petite
+        cp "$essai/Dialogue.kt" "$sources/"
+        refuser 'composable « Dialogue ».*DialogueParcoursTest.kt' gradle :interface:testReleaseUnitTest
+        ;;
+    a2ui)
+        "$atelier/essais/pages/preparer" "$projet"
+        "$atelier/essais/livraison/preparer" "$projet"
+        cd "$projet"
+        cp "$essai/Decrite.kt" "$activite"
+        ressources=interface/src/main/res/values/strings.xml
+        sed '/name="accueil"/d' "$ressources" > "$ressources.tmp"
+        mv "$ressources.tmp" "$ressources"
+        refuser 'composable « Contact » jamais exécuté' ./verifier --max-workers=2
+        mkdir -p "$suite"
+        cp "$essai/DecriteTest.kt" "$suite/"
+        ./verifier --max-workers=2
+        telephone
+        ;;
+    *) exit 2 ;;
+esac

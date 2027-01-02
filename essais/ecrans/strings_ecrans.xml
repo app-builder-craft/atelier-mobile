@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ecrans_ouvrir">Ouvrir la fiche</string>
+    <string name="ecrans_fiche">Fiche native</string>
+    <string name="ecrans_petite">Petite cible</string>
+</resources>

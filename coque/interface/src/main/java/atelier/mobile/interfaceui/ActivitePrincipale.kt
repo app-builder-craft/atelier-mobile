@@ -20,22 +20,20 @@ class ActivitePrincipale : ComponentActivity() {
         installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent {
-            IdentiteProvisoire {
-                Accueil()
-            }
-        }
+        setContent { Accueil() }
     }
 }
 
 @Composable
 private fun Accueil() {
-    Surface(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier.fillMaxSize().safeDrawingPadding(),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(stringResource(R.string.accueil))
+    IdentiteProvisoire {
+        Surface(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(stringResource(R.string.accueil))
+            }
         }
     }
 }

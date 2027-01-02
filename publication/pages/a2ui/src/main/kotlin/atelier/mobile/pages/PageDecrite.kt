@@ -33,7 +33,6 @@ import atelier.mobile.pages.communes.PagePubliee
 import atelier.mobile.pages.communes.encoderGeste
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
@@ -162,7 +161,9 @@ internal fun SurfaceDistante(document: Document, hote: HotePage, modifier: Modif
                 }
             }
         }
-        launch(Dispatchers.Default) { moteur.collectMessages() }
+        // Sur le fil de l’écran : rempli ailleurs pendant la première lecture, un composant
+        // reste vide, car Compose ignore un changement dont personne n’a encore lu la case.
+        launch { moteur.collectMessages() }
         moteur.processMessage(document.creation)
         document.donnees?.let { moteur.processMessage(it) }
         saisie.forEach { (champ, valeur) ->

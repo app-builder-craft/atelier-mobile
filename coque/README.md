@@ -86,7 +86,7 @@ version précédente.
 
 ## Écrire un parcours
 
-Dans une coque raccordée, placez les parcours partagés dans
+Placez les parcours partagés dans
 `interface/src/essais/kotlin`. Ouvrez l’activité habituelle et utilisez ses
 libellés visibles. Programmez les réponses typées sur `parcours.faux` avant
 `ouvrir()` si l’écran appelle le service. Par exemple, avec le contrat Luth,
@@ -124,12 +124,21 @@ class ParcoursTemoinTest {
 
 ## Vérifier l’interface
 
+Chaque morceau d’écran est affiché par un parcours, y compris le contenu racine
+extrait dans une fonction composable nommée et appelée depuis `setContent`.
+Le greffon vérifie les composables essayés avec `check`, les essais JVM release
+et l’assemblage de la version livrée.
+
 - `./verifier` relève les opérations dans les classes compilées et les compare aux
   requêtes reçues au transport. Chaque écriture appelée doit avoir une réponse
   HTTP acceptée et une refusée. Le faux service reste dans les sources d’essai.
 - Les parcours tournent en clair et en sombre à 200 %. `./verifier-telephone`
   les joue dès Android 11. AndroidX contrôle les noms et les cibles des actions
   à partir d’Android 14. La commande affiche un avis sur les versions antérieures.
+  AndroidX requiert ici un appareil API 34 ou plus. Sur PR, lorsqu’un changement
+  touche les sources ou les dépendances de l’interface, le job `verify` rejoue
+  les parcours sur un émulateur API 36 géré par Gradle avec KVM. La JVM et son
+  cache Gradle suffisent pour `./verifier --offline`.
 - Défilez avec le clavier ouvert à 200 %. Vérifiez le contraste sur le fond réel.
   Avec TalkBack, écoutez l’ordre de lecture et le motif d’une erreur de champ.
 

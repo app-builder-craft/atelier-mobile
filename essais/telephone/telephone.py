@@ -150,17 +150,23 @@ def texte(appareil, *mots):
     toucher(appareil, lambda n: porte(n, mots), "/".join(mots))
 
 
-def repondre(appareil, *mots):
-    """Android ignore un appui pendant l’ouverture de sa fenêtre : insister jusqu’à sa fermeture."""
+def repondre(appareil, attendu, *mots, geste=lambda: None):
+    """Répond à Android jusqu’à ce que l’application reçoive la réponse.
+
+    Android ignore un appui pendant l’ouverture de sa fenêtre, et la lecture d’écran peut
+    encore montrer cette fenêtre après sa fermeture. Seule l’application dit que c’est fait."""
     texte(appareil, *mots)
 
-    def fermee():
-        noeuds = appareil.ecran()
-        cible = next((n for n in noeuds if porte(n, mots)), None)
-        if cible is not None:
-            appareil.toucher(cible)
-        return bool(noeuds) and cible is None
-    appareil.piloter(fermee, "réponse à Android : " + "/".join(mots))
+    def recue():
+        geste()
+        if attendu in appareil.recent().splitlines():
+            return True
+        if PAQUET not in appareil.premier_plan():
+            cible = next((n for n in appareil.ecran() if porte(n, mots)), None)
+            if cible is not None:
+                appareil.toucher(cible)
+        return False
+    appareil.piloter(recue, f"{attendu}, après « {mots[0]} »")
 
 
 def id_bouton(appareil, identifiant):
@@ -169,7 +175,7 @@ def id_bouton(appareil, identifiant):
 
 def ouvrir(appareil):
     appareil.reperer()
-    appareil.shell("am", "start", "-W", "-n", ACTIVITE)
+    appareil.shell("am", "start", "-W", "-n", ACTIVITE, delai=45)
     appareil.observer("Droit absent")
 
 
@@ -179,7 +185,7 @@ def reglage_absent(appareil):
 
 
 def parcours(appareil, apk, port, api, etat):
-    appareil.adb("reverse", f"tcp:{port}", f"tcp:{port}")
+    appareil.tunnel(port)
     appareil.adb("install", str(apk), delai=50)
     ouvrir(appareil)
 
@@ -223,16 +229,11 @@ def parcours(appareil, apk, port, api, etat):
     position = "Use precise location"
     appareil.reperer()
     texte(appareil, position, "Utiliser la position précise")
-    repondre(appareil, "Don’t allow", "Don't allow", "Deny")
-    appareil.observer("Position refusée")
+    repondre(appareil, "Position refusée", "Don’t allow", "Don't allow", "Deny")
     appareil.reperer()
     texte(appareil, position, "Utiliser la position précise")
-    repondre(appareil, "While using the app")
-
-    def coordonnee():
-        appareil.adb("emu", "geo", "fix", "2", "48")
-        return "Position lue" in appareil.recent().splitlines()
-    attendre(coordonnee, "coordonnées synthétiques reçues", 22)
+    repondre(appareil, "Position lue", "While using the app",
+             geste=lambda: appareil.adb("emu", "geo", "fix", "2", "48"))
     appareil.shell("am", "start", "-W", "-a", "android.settings.APPLICATION_DETAILS_SETTINGS",
                    "-d", f"package:{PAQUET}")
     texte(appareil, "Permissions")
@@ -245,8 +246,7 @@ def parcours(appareil, apk, port, api, etat):
     ouvrir(appareil)
     appareil.reperer()
     texte(appareil, position, "Utiliser la position précise")
-    repondre(appareil, "Don’t allow", "Don't allow", "Deny")
-    appareil.observer("Position refusée")
+    repondre(appareil, "Position refusée", "Don’t allow", "Don't allow", "Deny")
     reglage_absent(appareil)
     print("Position : refus, lecture de la coordonnée simulée et retrait dans les réglages.", flush=True)
 
@@ -257,13 +257,11 @@ def parcours(appareil, apk, port, api, etat):
     if api >= 33:
         appareil.reperer()
         texte(appareil, "Notifier")
-        repondre(appareil, "Don’t allow", "Don't allow", "Deny")
-        appareil.observer("Notification refusée")
+        repondre(appareil, "Notification refusée", "Don’t allow", "Don't allow", "Deny")
         assert not notification_presente()
         appareil.reperer()
         texte(appareil, "Notifier")
-        repondre(appareil, "Allow")
-        appareil.observer("Notification publiée")
+        repondre(appareil, "Notification publiée", "Allow")
     else:
         action("Notifier", "Notification publiée")
     attendre(notification_presente, "avis remis à Android")
@@ -292,7 +290,7 @@ def main():
             fil.start()
             try:
                 apk = preparer(travail / "coque", serveur.server_port)
-                with demarrer(travail, sdk, image, None, options.diagnostics, camera=True) as appareil:
+                with demarrer(travail, sdk, image, None, options.diagnostics, camera=True, paquet=PAQUET) as appareil:
                     parcours(appareil, apk, serveur.server_port, options.api, etat)
             finally:
                 serveur.shutdown()

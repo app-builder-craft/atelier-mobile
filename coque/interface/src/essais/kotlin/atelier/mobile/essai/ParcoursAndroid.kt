@@ -8,19 +8,10 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
-import atelier.mobile.android.FournisseurService
-import atelier.mobile.moteur.Service
 import kotlinx.coroutines.runBlocking
 import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
-
-class ApplicationEssais :
-    Application(),
-    FournisseurService {
-    @Volatile
-    override var service: Service? = null
-}
 
 /** Relance chaque parcours à 200 %, dans les deux thèmes. */
 class ParcoursAndroid<A : ComponentActivity>(private val activite: Class<A>) : TestRule {
