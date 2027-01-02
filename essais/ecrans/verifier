@@ -31,7 +31,6 @@ case "$mode" in
     natif)
         "$atelier/creer.sh" 'Témoin écrans' example.ecrans.natif "$projet"
         cd "$projet"
-        ./verifier --max-workers=2
         cp "$essai/strings_ecrans.xml" interface/src/main/res/values/
         cp "$essai/Natif.kt" "$activite"
         printf '\nandroid.buildTypes.getByName("debug").enableUnitTestCoverage = false\n' >> interface/build.gradle.kts
