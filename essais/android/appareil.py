@@ -169,7 +169,7 @@ class Appareil:
         except AssertionError:
             print([(n.get("text"), n.get("content-desc"), n.get("resource-id"))
                    for n in self.noeuds() if n.get("text") or n.get("content-desc")],
-                  self.premier_plan(), flush=True)
+                  self.premier_plan(), "tunnels :", self.adb("reverse", "--list", check=False), flush=True)
             raise
 
     def traverser(self, gestes, description, clavier=lambda _: False):

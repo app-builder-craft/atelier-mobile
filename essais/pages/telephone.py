@@ -308,14 +308,21 @@ def capture(app, dossier, nom):
 
 
 def envoyer(app, etat, resultat):
-    """Appuie une seconde fois si l’application dit que rien n’est parti, comme une personne."""
+    """Rouvre le tunnel si ADB l’a perdu. S’il est ouvert, « rien n’a été envoyé » est un défaut."""
     rien = "Pas de connexion. Rien n’a été envoyé."
+    route = f"tcp:{etat.port}"
     avant = len(etat.gestes)
     clic(app, "Envoyer")
     attendre(lambda: trouver(app, resultat) is not None or trouver(app, rien) is not None, resultat, 65)
     if trouver(app, resultat) is None:
         assert len(etat.gestes) == avant, "Un geste annoncé non envoyé est arrivé au service"
-        print("Tunnel de l’émulateur indisponible un instant : second appui", flush=True)
+        tunnels = app.adb("reverse", "--list")
+        assert route not in tunnels, f"Le tunnel est ouvert et l’application n’envoie rien : {tunnels}"
+        print("ADB a perdu son tunnel : rouvert, puis second appui", flush=True)
+        app.adb("reverse", route, route)
+        etat.relis()
+        attendre(lambda: trouver(app, rien) is None, "le message s’efface au retour du service", 65)
+        assert len(etat.gestes) == avant
         clic(app, "Envoyer")
     voir(app, resultat)
 
