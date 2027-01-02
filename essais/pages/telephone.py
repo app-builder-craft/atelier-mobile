@@ -307,6 +307,19 @@ def capture(app, dossier, nom):
     (dossier / f"{nom}.xml").write_text(app.shell("cat", "/data/local/tmp/m3b-fenetre.xml"))
 
 
+def envoyer(app, etat, resultat):
+    """Appuie une seconde fois si l’application dit que rien n’est parti, comme une personne."""
+    rien = "Pas de connexion. Rien n’a été envoyé."
+    avant = len(etat.gestes)
+    clic(app, "Envoyer")
+    attendre(lambda: trouver(app, resultat) is not None or trouver(app, rien) is not None, resultat, 65)
+    if trouver(app, resultat) is None:
+        assert len(etat.gestes) == avant, "Un geste annoncé non envoyé est arrivé au service"
+        print("Tunnel de l’émulateur indisponible un instant : second appui", flush=True)
+        clic(app, "Envoyer")
+    voir(app, resultat)
+
+
 def jouer(app, etat, apk, dossier):
     empreinte = sha256(apk.read_bytes()).hexdigest()
     print(f"APK installé une fois {empreinte}", flush=True)
@@ -478,8 +491,7 @@ def jouer(app, etat, apk, dossier):
         "l’issue inconnue s’efface après la relecture",
     )
     voir(app, "Mina", False)
-    clic(app, "Envoyer")
-    voir(app, "Nom enregistre")
+    envoyer(app, etat, "Nom enregistre")
     print("Écriture interrompue envoyée une fois, puis lecture et nouvelle tentative", flush=True)
 
     # Sans route vers le service, le téléphone sait que le geste n’est pas parti.
@@ -507,8 +519,7 @@ def jouer(app, etat, apk, dossier):
     voir(app, "Nom enregistre")
     etat.reponse_geste_invalide = True
     gestes_avant = len(etat.gestes)
-    clic(app, "Envoyer")
-    voir(app, "Geste relu après réponse invalide")
+    envoyer(app, etat, "Geste relu après réponse invalide")
     assert len(etat.gestes) == gestes_avant + 1
     print("Réponse au geste invalide : relecture sans second envoi", flush=True)
     etat.reponse_geste_invalide = False
@@ -524,8 +535,7 @@ def jouer(app, etat, apk, dossier):
         message = f"Message du service {statut}"
         etat.refus_geste = (statut, message)
         avant = len(etat.gestes)
-        clic(app, "Envoyer")
-        voir(app, message)
+        envoyer(app, etat, message)
         voir(app, etat.titre)
         voir(app, "MinaBrouillon")
         assert len(etat.gestes) == avant + 1

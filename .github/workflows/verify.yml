@@ -60,6 +60,8 @@ jobs:
       - name: Fabriquer les pièces et contrôler les sources de l’atelier
         id: pieces
         run: |
+          ruby essais/moteur/ci.rb .github/workflows/verify.yml
+          ./.github/verifier-fichiers
           version=$(./.github/verifier-version)
           ./publication/construire "$version" "$RUNNER_TEMP/ivy" --max-workers=2 :socle:test :verifierFormat
           echo "version=$version" >> "$GITHUB_OUTPUT"

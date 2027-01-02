@@ -1,11 +1,43 @@
 require 'tmpdir'
 require 'yaml'
 
+Encoding.default_external = Encoding::UTF_8
 jobs = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true).fetch('jobs')
+Dir.chdir(File.expand_path('../..', __dir__))
 verify = jobs.fetch('verify')
 obligatoires = jobs.keys - %w[verify livrer]
 raise 'Tâches attendues' unless (%w[coque moteur android dessiner] - obligatoires).empty?
 consommateurs = obligatoires - ['publication']
+
+# Un programme d’essai compte s’il est nommé par verify.yml, ou par un autre programme joué.
+def nomme?(texte, essai, depuis = nil)
+  code = texte.lines.reject { |ligne| ligne.lstrip.start_with?('#') }.join
+  noms = [essai.split('/').last(2).join('/')]
+  # Dans le même dossier, le nom suffit. Python importe un module sans son « .py ».
+  if depuis && File.dirname(depuis) == File.dirname(essai)
+    noms << File.basename(essai)
+    return true if code.match?(/^.*\b(?:from|import|unittest)\b.*\b#{Regexp.escape(File.basename(essai, '.*'))}\b/)
+  end
+  noms.any? { |nom| code.match?(/(?<![\w-])#{Regexp.escape(nom)}(?![\w.-])/) }
+end
+
+essais = Dir.glob('essais/**/*').select do |chemin|
+  File.file?(chemin) && (File.executable?(chemin) || chemin.match?(/\.(py|rb|pl)\z/))
+end
+etapes = ->(job) { job.fetch('steps').reject { |s| s['if'] || s['continue-on-error'] } }
+commandes = obligatoires.flat_map do |nom|
+  job = jobs.fetch(nom)
+  job['if'] || job['continue-on-error'] ? [] : etapes.call(job).map { |s| s.fetch('run', '') }
+end.join("\n")
+joues = essais.select { |essai| nomme?(commandes, essai) }
+joues.each do |depuis|
+  joues.concat((essais - joues).select { |essai| nomme?(File.read(depuis), essai, depuis) })
+end
+# Le programme principal d’un dossier est appelé directement : un autre peut citer son nom sans le jouer.
+principaux = essais.grep(%r{\Aessais/[^/]+/verifier[^.]*\z})
+orphelins = (essais - joues) | principaux.reject { |essai| nomme?(commandes, essai) }
+raise "Essais sans appel dans verify.yml : #{orphelins.join(', ')}" unless orphelins.empty?
+
 raise 'Dépôt Ivy obligatoire' unless consommateurs.all? do |nom|
   jobs.fetch(nom).fetch('needs') == 'publication'
 end

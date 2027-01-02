@@ -26,6 +26,8 @@ MUTATIONS = [
 
 
 TRANSPORT = [
+    ("LangueEnAttente", "Fil.kt", "!action.actualisation && langueARelire.value", "false",
+     "changementDeLangueNeRetireAucunDroit"),
     ("Flux", "Fil.kt", "limite.toLong() + 1", "Long.MAX_VALUE",
      "arreteLaLectureSansAttendreLaFinDuFlux"),
     ("Media", "Fil.kt", "if (media !in attendu) return@execute ResultatAppel.HorsContrat(code)",
