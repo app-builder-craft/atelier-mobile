@@ -72,6 +72,9 @@ val sdkRobolectric by configurations.creating {
 dependencies {
     sdkRobolectric(libs.sdk.robolectric)
     testImplementation(libs.robolectric)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.activity.compose)
 }
 
 tasks.withType<Test>().configureEach {
